@@ -16,6 +16,13 @@ export function screen(point: Point, view: Camera, size: Size): XY {
 }
 const min = world([85.17, 27.83]);
 const max = world([85.53, 27.54]);
+
+/** The GPS service accepts a wider area than the locally drawn streets. */
+export function inMap(point: Point) {
+  const { x, y } = world(point);
+  return x >= min.x && x <= max.x && y >= min.y && y <= max.y;
+}
+
 const clamp = (x: number, lo: number, hi: number) =>
   lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(x, hi));
 
@@ -58,7 +65,16 @@ export function fit(points: Point[], size: Size, preferred = 0.17, labels = fals
     Math.max(labels ? 40 : 120, size.height - topInset - bottomInset) / Math.max(bottom - top, 1),
   );
   const y = (top + bottom) / 2 - (topInset - bottomInset) / (2 * scale);
-  return constrain({ x: (left + right) / 2, y, scale }, size);
+  const view = constrain({ x: (left + right) / 2, y, scale }, size);
+  if (points.length === 1 && inMap(points[0])) {
+    // Keep a selected stop or vehicle clear of the search bar and map tools
+    // even at the extract boundary. Never move the marker off its actual fix.
+    const dx = Math.max(0, size.width / 2 - 100) / view.scale;
+    const dy = Math.max(0, size.height / 2 - 125) / view.scale;
+    view.x = clamp(view.x, left - dx, left + dx);
+    view.y = clamp(view.y, top - dy, top + dy);
+  }
+  return view;
 }
 
 export function scaleBar(scale: number) {

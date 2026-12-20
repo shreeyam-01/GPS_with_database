@@ -16,6 +16,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
+import { inMap } from "../map/viewport";
 import { Badge, Empty, type Favorites, Save, VehicleRow } from "./common";
 import { useLanguage } from "./language";
 import type { Selection } from "./navigation";
@@ -129,6 +130,17 @@ export function LineDetails({
             {network.demo &&
               ` · ${vehicle.simulated ? t("Simulated", "सिमुलेसन") : t("GPS device", "जीपीएस उपकरण")}`}
           </p>
+          {!inMap(vehicle.point) && (
+            <p className="warning" role="status">
+              {t(
+                "Outside map coverage. Showing the route.",
+                "नक्साको क्षेत्र बाहिर छ। मार्ग देखाइएको छ।",
+              )}
+              <span className="block" dir="ltr">
+                {vehicle.point[1].toFixed(5)}°&nbsp;N, {vehicle.point[0].toFixed(5)}°&nbsp;E
+              </span>
+            </p>
+          )}
           {vehicle.offRoute || stale ? (
             <p className="warning flex items-center gap-2">
               <TriangleAlert />

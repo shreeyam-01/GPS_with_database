@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Point } from "@aayo/transit";
 import { routes } from "@aayo/transit/network";
-import { constrain, fit, scaleBar, screen, world, zoom } from "./viewport";
+import { constrain, fit, inMap, scaleBar, screen, world, zoom } from "./viewport";
 
 const size = { width: 390, height: 380 };
 const stop: Point = [85.31622, 27.70615];
@@ -41,6 +41,22 @@ test("pan is bounded by Greater Kathmandu but both terminals fit on small screen
 test("distance bar stays in metres at street zoom and in km at valley zoom", () => {
   expect(scaleBar(0.118)).toEqual({ label: "500 m", width: 59 });
   expect(scaleBar(0.014)).toEqual({ label: "5 km", width: 70 });
+});
+
+test("a selected fix is visible up to each map edge, with wider GPS bounds kept distinct", () => {
+  for (const x of [85.17, 85.53]) {
+    for (const y of [27.54, 27.83]) {
+      const point: Point = [x, y];
+      expect(inMap(point)).toBe(true);
+      const pin = screen(point, fit([point], size, 0.28), size);
+      expect(pin.x).toBeGreaterThan(99);
+      expect(pin.x).toBeLessThan(size.width - 99);
+      expect(pin.y).toBeGreaterThan(124);
+      expect(pin.y).toBeLessThan(size.height - 124);
+    }
+  }
+  expect(inMap([85.55, 27.705])).toBe(false);
+  expect(inMap([85.32, 27.84])).toBe(false);
 });
 
 test("short paths use street zoom without changing the ceiling for longer corridors", () => {

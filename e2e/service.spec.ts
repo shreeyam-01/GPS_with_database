@@ -178,6 +178,31 @@ test("a fresh off-route sample stays inspectable without offering a departure", 
   await expect(details.getByText("Due", { exact: true })).toHaveCount(0);
 });
 
+test("a GPS fix outside street coverage shows coordinates and returns to the map on entry", async ({
+  page,
+}) => {
+  const data = await network(page);
+  let snapshot = report(data, { point: [85.55, 27.705], offRoute: true });
+  await page.route("**/api/live", (r) => r.fulfill({ json: snapshot }));
+  await page.clock.install();
+  await page.goto("/routes?line=B1&vehicle=probe-1");
+  const panel = page.getByRole("complementary");
+  const map = page.getByRole("region", { name: "Transit map" });
+  await expect(panel.getByRole("status")).toContainText("Outside map coverage");
+  await expect(panel.getByText("27.70500° N, 85.55000° E")).toBeVisible();
+  await expect(map.locator(".map-bus.active")).toHaveCount(0);
+  await expect(map.getByRole("button", { name: "Bhaktapur" })).toBeInViewport();
+  await expect(panel.locator(".eta")).toHaveCount(0);
+  snapshot = report(data, { point: [85.53, 27.83], offRoute: true });
+  await page.clock.fastForward(5100);
+  await expect(map.locator(".map-bus.active")).toBeInViewport();
+  await expect(panel.getByText(/Outside map coverage/)).toHaveCount(0);
+  await expect(panel.getByText("Off route. Predictions paused.")).toBeVisible();
+  snapshot = report(data);
+  await page.clock.fastForward(5100);
+  await expect(panel.getByText("Next stop", { exact: true })).toBeVisible();
+});
+
 test("a changed network refreshes before matching a new snapshot", async ({ page }) => {
   const data = await network(page);
   const replacement: Network = {

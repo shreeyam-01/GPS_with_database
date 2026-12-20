@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TransitMap } from "../map/TransitMap";
+import { inMap } from "../map/viewport";
 import { useAccount } from "./account";
 import { Empty, type Filter, ModeFilter, RouteRow, StopRow, useSaved } from "./common";
 import { LineDetails } from "./LineDetails";
@@ -127,7 +128,7 @@ export function Rider() {
           ? journey.legs.map((l) => l.line.route.id)
           : lines.map((l) => l.route.id),
     );
-    return feed.fresh.filter((v) => included.has(v.routeId));
+    return feed.fresh.filter((v) => included.has(v.routeId) && inMap(v.point));
   }, [line, lines, journey, feed.fresh]);
   const savedStops = network.stops.filter((s) => favorites.saved.has(`stop:${s.id}`));
   const savedLines = lines.filter((l) => favorites.saved.has(`line:${l.route.id}`));
@@ -377,7 +378,7 @@ export function Rider() {
             stop={tab === "/" && !line ? stop : undefined}
             line={line}
             reverse={selection.reverse}
-            vehicle={vehicle}
+            vehicle={vehicle && inMap(vehicle.point) ? vehicle : undefined}
             focusKey={focusKey}
             location={location}
             journey={journey}
