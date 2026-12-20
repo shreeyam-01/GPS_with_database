@@ -490,7 +490,7 @@ export function Rider() {
                   <RouteRow
                     key={l.route.id}
                     line={l}
-                    count={counts.get(l.route.id) ?? 0}
+                    count={feed.loading ? undefined : (counts.get(l.route.id) ?? 0)}
                     onSelect={() => {
                       go(tab, { line: l.route.id });
                       setSheet("normal");
@@ -570,6 +570,7 @@ export function Rider() {
               <Planner
                 from={from}
                 to={to}
+                loading={feed.loading}
                 choose={setSearch}
                 now={feed.now}
                 options={options}
@@ -631,6 +632,7 @@ export function Rider() {
         <Search
           target={search}
           vehicles={feed.vehicles}
+          loading={feed.loading}
           now={feed.now}
           onClose={() => setSearch(null)}
           onStop={(s) => selectResult(s, search)}

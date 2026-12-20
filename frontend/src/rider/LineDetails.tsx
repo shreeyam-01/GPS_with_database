@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { inMap } from "../map/viewport";
-import { Badge, Empty, type Favorites, Save, VehicleRow } from "./common";
+import { Badge, Empty, type Favorites, LoadingVehicles, Save, VehicleRow } from "./common";
 import { useLanguage } from "./language";
 import type { Selection } from "./navigation";
 import { type Feed, useNetwork } from "./network";
@@ -193,12 +193,15 @@ export function LineDetails({
           {t("Stops", "बिसौनीहरू")}
         </button>
         <button type="button" aria-pressed={list} onClick={() => setList(true)}>
-          {t("Vehicles", "सवारीहरू")} ({units.length})
+          {t("Vehicles", "सवारीहरू")}
+          {!feed.loading && ` (${units.length})`}
         </button>
       </div>
       {!list && <h2 className="section-label">{timelineLabel}</h2>}
       {list ? (
-        units.length ? (
+        feed.loading ? (
+          <LoadingVehicles />
+        ) : units.length ? (
           units.map((v) => (
             <VehicleRow
               key={v.id}

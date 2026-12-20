@@ -68,6 +68,43 @@ test("a crowded phone map exposes clear stop targets with vehicles hidden or aft
   await expect(page.getByRole("heading", { name: "Bhadrakali" })).toBeVisible();
 });
 
+test("a slow first report keeps directions usable without claiming the feed is empty", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/live", async (route) => {
+    await pending;
+    await route.continue();
+  });
+  const panel = page.getByRole("complementary");
+  const search = page.getByRole("dialog");
+  await page.goto("/plan?from=sankhu&to=aakashdhara");
+  try {
+    await expect(panel.getByText(/Change at Chabahil/)).toBeVisible();
+    await expect(panel).not.toContainText("No full live connection");
+    await expect(panel.getByRole("status")).toContainText("Checking departures");
+    await page.getByRole("button", { name: "Routes", exact: true }).click();
+    const line = panel.getByRole("button", { name: /^B1 Ratna Park/ });
+    await expect(line).not.toContainText("0 reporting");
+    await line.click();
+    await expect(panel.getByRole("listitem")).toHaveCount(20);
+    await panel.getByRole("button", { name: "Vehicles", exact: true }).click();
+    await expect(panel.getByRole("status")).toContainText("Loading vehicles");
+    await expect(panel).not.toContainText("No recent signals");
+    await page.getByRole("button", { name: /Search stops/ }).click();
+    await search.getByRole("searchbox").fill("demo-0001");
+    await expect(search.getByRole("status")).toContainText("Loading vehicles");
+    await expect(search).not.toContainText("No results");
+  } finally {
+    release();
+  }
+  await search.getByRole("button", { name: /KTM 0001/ }).click();
+  await expect(panel.getByText(/Vehicle ID: demo-0001/)).toBeVisible();
+});
+
 test("catalogue and live requests recover independently, including the first empty feed", async ({
   page,
 }) => {
@@ -102,7 +139,9 @@ test("catalogue and live requests recover independently, including the first emp
   await expect(panel.getByRole("listitem").last()).toContainText("Bhaktapur");
   await expect(panel.locator(".eta")).toHaveCount(0);
   await page.goto("/plan?from=kirtipur&to=bhaktapur");
-  await expect(page.getByText(/Wait time is excluded/)).toBeVisible();
+  await expect(panel.getByRole("status")).toHaveText(
+    "No full live connection. Wait time is excluded.",
+  );
   await expect(page.getByText(/Reach by/)).toHaveCount(0);
 });
 

@@ -168,6 +168,15 @@ export function StopRow({ stop, onSelect }: { stop: Stop; onSelect: () => void }
   );
 }
 
+export function LoadingVehicles() {
+  const { t } = useLanguage();
+  return (
+    <p className="panel-note" role="status">
+      {t("Loading vehicles…", "सवारीको विवरण लोड हुँदैछ…")}
+    </p>
+  );
+}
+
 export function VehicleRow({
   vehicle,
   line,

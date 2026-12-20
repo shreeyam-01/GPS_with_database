@@ -2,7 +2,7 @@ import type { Line, Stop, TrackedVehicle } from "@aayo/transit";
 import { LocateFixed, Search as Magnifier, SearchX, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAccount } from "./account";
-import { Empty, RouteRow, StopRow, VehicleRow } from "./common";
+import { Empty, LoadingVehicles, RouteRow, StopRow, VehicleRow } from "./common";
 import { useLanguage } from "./language";
 import { useNetwork } from "./network";
 
@@ -11,6 +11,7 @@ export type SearchFor = "any" | "from" | "to";
 type Props = {
   target: SearchFor;
   vehicles: TrackedVehicle[];
+  loading: boolean;
   now: number;
   onClose: () => void;
   onStop: (s: Stop) => void;
@@ -126,6 +127,7 @@ function ranked<T>(items: Iterable<T>, score: (item: T) => number) {
 export function Search({
   target,
   vehicles,
+  loading,
   now,
   onClose,
   onStop,
@@ -279,11 +281,14 @@ export function Search({
             />
           </>
         )}
-        {!(stops.length || recent.length || lines.length || units.length) && (
-          <Empty icon={SearchX} title={t("No results", "नतिजा छैन")}>
-            {t("Try a stop name, a route like B1 or a vehicle ID.", "अर्को नाम वा नम्बर खोज्नुहोस्।")}
-          </Empty>
-        )}
+        {!(stops.length || recent.length || lines.length || units.length) &&
+          (any && loading ? (
+            <LoadingVehicles />
+          ) : (
+            <Empty icon={SearchX} title={t("No results", "नतिजा छैन")}>
+              {t("Try a stop name, a route like B1 or a vehicle ID.", "अर्को नाम वा नम्बर खोज्नुहोस्।")}
+            </Empty>
+          ))}
       </div>
     </Modal>
   );

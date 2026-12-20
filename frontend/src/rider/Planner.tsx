@@ -6,6 +6,7 @@ import { useLanguage } from "./language";
 type Props = {
   from?: Stop;
   to?: Stop;
+  loading: boolean;
   now: number;
   choose: (field: "from" | "to") => void;
   update: (from?: Stop, to?: Stop, option?: number) => void;
@@ -14,7 +15,7 @@ type Props = {
   onLeg: (leg: Leg) => void;
 };
 
-export function Planner({ from, to, now, choose, update, options, active, onLeg }: Props) {
+export function Planner({ from, to, loading, now, choose, update, options, active, onLeg }: Props) {
   const { t, name, mode, time, min, money, when } = useLanguage();
   const current = options[active];
   return (
@@ -93,13 +94,18 @@ export function Planner({ from, to, now, choose, update, options, active, onLeg 
               )}{" "}
               <span>· {money(current.fare)}</span>
             </h2>
-            <p>
-              {current.arrival === null
-                ? t(
-                    "No full live connection. Wait time is excluded.",
-                    "सबै सवारीको समय उपलब्ध छैन। प्रतीक्षा समय बाहेक।",
-                  )
-                : `${t("Reach by", "पुग्ने समय")} ${time(current.arrival)} · ${t("Estimated", "अनुमानित")}`}
+            <p role="status">
+              {current.arrival !== null
+                ? `${t("Reach by", "पुग्ने समय")} ${time(current.arrival)} · ${t("Estimated", "अनुमानित")}`
+                : loading
+                  ? t(
+                      "Checking departures… Wait time is excluded.",
+                      "प्रस्थान समय खोज्दैछौँ… प्रतीक्षा समय बाहेक।",
+                    )
+                  : t(
+                      "No full live connection. Wait time is excluded.",
+                      "सबै सवारीको समय उपलब्ध छैन। प्रतीक्षा समय बाहेक।",
+                    )}
             </p>
           </div>
           {current.legs.map((leg, i) => (

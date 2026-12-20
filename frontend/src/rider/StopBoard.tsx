@@ -166,7 +166,7 @@ export function StopBoard({
         {t("Find my nearest stop", "मेरो नजिकको बिसौनी")}
       </button>
       <p className="panel-note">
-        {untimed.length
+        {!feed.loading && untimed.length
           ? t(
               "We can’t estimate departures for routes shown without a time. Check service with the operator.",
               "समय नदेखाइएको दिशाका लागि ताजा विवरण छैन। सञ्चालकसँग सेवा पक्का गर्नुहोस्।",
