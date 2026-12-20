@@ -1,12 +1,30 @@
 import type { Journey, Line, Point, Stop, TrackedVehicle } from "@aayo/transit";
 import { useQuery } from "@tanstack/react-query";
-import { BusFront, Check, Crosshair, Focus, Layers, LocateFixed, Minus, Plus } from "lucide-react";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Check, Crosshair, Focus, Layers, LocateFixed, Minus, Plus } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { icons } from "../rider/common";
 import { useLanguage } from "../rider/language";
 import { useNetwork } from "../rider/network";
-import { loadGeography, paintBase, path, setup } from "./geography";
+import {
+  DETAIL_SCALE,
+  loadDetail,
+  loadGeography,
+  paintBase,
+  paintLabels,
+  path,
+  setup,
+} from "./geography";
 import { useGestures } from "./gestures";
-import { type Camera, constrain, fit, type Size, screen, type XY, zoom } from "./viewport";
+import {
+  type Camera,
+  constrain,
+  fit,
+  type Size,
+  scaleBar,
+  screen,
+  type XY,
+  zoom,
+} from "./viewport";
 import "./map.css";
 
 type Props = {
@@ -14,6 +32,7 @@ type Props = {
   vehicles: TrackedVehicle[];
   stop?: Stop;
   line?: Line;
+  reverse?: boolean;
   vehicle?: TrackedVehicle;
   journey?: Journey;
   origin?: Stop;
@@ -28,11 +47,10 @@ type Props = {
 function linePortion(journey: Journey) {
   return journey.legs.map((leg) => {
     const { route } = leg.line;
-    const start = route.shape.indexOf(leg.from.point);
     // The API decodes stops and geometry as separate coordinate arrays.
     const vertex = (stop: Stop) =>
       leg.line.vertices.indexOf(leg.line.offsets[route.stops.indexOf(stop.id)]);
-    const from = start < 0 ? vertex(leg.from) : start;
+    const from = vertex(leg.from);
     const to = vertex(leg.to);
     return {
       line: leg.line,
@@ -50,21 +68,31 @@ function place(
   vehicles: TrackedVehicle[],
   view: Camera,
   size: Size,
-  station: XY | undefined,
+  pins: XY[],
+  mobile: boolean,
   selected?: TrackedVehicle,
 ) {
   const symbols: { vehicle: TrackedVehicle; xy: XY }[] = [];
-  const gap = size.width < 600 ? 53 : 67;
+  const gap = size.width < 600 ? 62 : 75;
   const candidates = selected ? [selected, ...vehicles] : vehicles;
   for (const vehicle of candidates) {
     const xy = screen(vehicle.point, view, size);
-    if (!visible(xy, size, 8)) continue;
+    if (!visible(xy, size, 21)) continue;
+    if (vehicle !== selected) {
+      if (
+        mobile
+          ? xy.y < 77 || (xy.x > size.width - 70 && xy.y < 132) || xy.y > size.height - 45
+          : ((xy.x < 294 || xy.x > size.width - 88) && xy.y < 85) || xy.y > size.height - 42
+      )
+        continue;
+      if (xy.x > size.width - 84 && xy.y > size.height - (mobile ? 143 : 257)) continue;
+    }
     if (
       vehicle !== selected &&
-      station &&
-      Math.abs(xy.x - station.x) < 85 &&
-      xy.y - station.y < 30 &&
-      xy.y - station.y > -82
+      pins.some(
+        (station) =>
+          Math.abs(xy.x - station.x) < 85 && xy.y - station.y < 34 && xy.y - station.y > -82,
+      )
     )
       continue;
     if (
@@ -79,33 +107,66 @@ function place(
   return symbols;
 }
 
-/** The street layer is independent of GPS refreshes and is reused between gestures. */
-const Streets = memo(function Streets({ view, size }: { view: Camera; size: Size }) {
+/** Keep the expensive street layer independent of GPS refreshes and rider selections. */
+function useStreets(view: Camera, size: Size) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const previous = useRef<{ view: Camera; size: Size; detailed: boolean } | null>(null);
   const { data, isError } = useQuery({
     queryKey: ["geography"],
     queryFn: loadGeography,
     staleTime: Infinity,
     structuralSharing: false,
   });
-  const { t } = useLanguage();
+  const detailQuery = useQuery({
+    queryKey: ["streets"],
+    queryFn: loadDetail,
+    enabled: view.scale >= DETAIL_SCALE,
+    staleTime: Infinity,
+    structuralSharing: false,
+  });
+  const detail = view.scale >= DETAIL_SCALE ? detailQuery.data : undefined;
   useLayoutEffect(() => {
     const canvas = ref.current;
     if (!canvas || !data) return;
-    const handle = requestAnimationFrame(() => paintBase(canvas, size, view, data));
-    return () => cancelAnimationFrame(handle);
-  }, [data, size, view]);
-  return (
-    <>
-      <canvas ref={ref} />
-      {isError && (
-        <div className="map-error" role="status">
-          {t("Streets unavailable · route view only", "सडक नक्सा लोड हुन सकेन")}
-        </div>
-      )}
-    </>
+    // Paint a small margin once. Reuse those pixels on short pans and during a pinch;
+    // draw the new street resolution as soon as the gesture settles.
+    const pad = Math.min(128, Math.ceil(size.width * 0.16));
+    const width = size.width + 2 * pad,
+      height = size.height + 2 * pad;
+    const redraw = () => {
+      paintBase(canvas, { width, height }, view, data, detail);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      canvas.style.transform = `translate(${-pad}px,${-pad}px)`;
+      previous.current = { view, size, detailed: Boolean(detail) };
+    };
+    const old = previous.current;
+    if (old && old.size === size && old.detailed === Boolean(detail)) {
+      const ratio = view.scale / old.view.scale;
+      const dx = size.width / 2 - (width * ratio) / 2 + (old.view.x - view.x) * view.scale;
+      const dy = size.height / 2 - (height * ratio) / 2 + (old.view.y - view.y) * view.scale;
+      if (
+        ratio < 1.32 &&
+        dx <= 0 &&
+        dy <= 0 &&
+        dx + width * ratio >= size.width &&
+        dy + height * ratio >= size.height
+      ) {
+        canvas.style.transform = `translate(${dx}px,${dy}px) scale(${ratio})`;
+        if (ratio === 1) return;
+        const idle = window.setTimeout(redraw, 130);
+        return () => window.clearTimeout(idle);
+      }
+    }
+    redraw();
+  }, [data, detail, size, view]);
+  const showMinor = Boolean(detail && view.scale >= 0.8);
+  const labels = useMemo(
+    () => (showMinor && detail && data ? [...data.labels, ...detail.labels] : (data?.labels ?? [])),
+    [data, detail, showMinor],
   );
-});
+  return { ref, isError, labels };
+}
 
 function useViewport() {
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
@@ -126,6 +187,7 @@ export function TransitMap(props: Props) {
   const {
     stop,
     line,
+    reverse,
     vehicle,
     location,
     journey,
@@ -185,13 +247,53 @@ export function TransitMap(props: Props) {
     [focusKey],
   );
   const { dragging, ...gestures } = useGestures(size, change);
+  const lastCamera = useRef(view);
+  const moved =
+    lastCamera.current.scale !== view.scale ||
+    lastCamera.current.x !== view.x ||
+    lastCamera.current.y !== view.y;
+  useLayoutEffect(() => {
+    lastCamera.current = view;
+  }, [view]);
+  const streets = useStreets(view, size);
   const overlay = useRef<HTMLCanvasElement>(null);
+  const mobile = window.matchMedia("(max-width:760px)").matches;
+  const { labels } = streets;
+  const marked = useMemo(() => {
+    if (line && !vehicle) {
+      const ends = [line.stops[0], line.stops[line.stops.length - 1]];
+      return reverse ? ends.reverse() : ends;
+    }
+    if (stop && !line) return [stop];
+    return [...new Set([origin, destination].filter((s): s is Stop => Boolean(s)))];
+  }, [line, vehicle, reverse, stop, origin, destination]);
+  const pins = useMemo(() => marked.map((s) => screen(s.point, view, size)), [marked, view, size]);
+  const markers = useMemo(
+    () => (layers.vehicles ? place(vehicles, view, size, pins, mobile, vehicle) : []),
+    [layers.vehicles, vehicles, view, size, pins, mobile, vehicle],
+  );
   const selected = Boolean(line || journey);
   const stops = useMemo(() => {
     if (journey) return [journey.legs[0].from, ...journey.legs.map((leg) => leg.to)];
     if (line) return line.stops;
     return [...new Set(lines.flatMap((l) => l.stops))];
   }, [line, lines, journey]);
+  const symbols = useMemo(() => {
+    const results: { stop: Stop; xy: XY }[] = [];
+    if (!layers.stops) return results;
+    for (const s of stops) {
+      const xy = screen(s.point, view, size);
+      if (!visible(xy, size, 10) || marked.includes(s)) continue;
+      if (
+        !selected &&
+        view.scale < 0.05 &&
+        results.some(({ xy: p }) => Math.hypot(p.x - xy.x, p.y - xy.y) < 30)
+      )
+        continue;
+      results.push({ stop: s, xy });
+    }
+    return results;
+  }, [layers.stops, stops, view, size, marked, selected]);
   const shapes = useMemo(
     () => paths.map(({ line, points }) => ({ shape: path([points]), color: line.route.color })),
     [paths],
@@ -213,9 +315,7 @@ export function TransitMap(props: Props) {
     }
     if (layers.stops) {
       ctx.globalAlpha = 1;
-      for (const s of stops) {
-        const xy = screen(s.point, view, size);
-        if (!visible(xy, size, 0)) continue;
+      for (const { xy } of symbols) {
         ctx.beginPath();
         ctx.arc(
           (xy.x - size.width / 2) / view.scale + view.x,
@@ -231,7 +331,29 @@ export function TransitMap(props: Props) {
         ctx.stroke();
       }
     }
-  }, [shapes, selected, line, view, size, stops, layers.routes, layers.stops]);
+    paintLabels(
+      ctx,
+      size,
+      view,
+      labels,
+      pins,
+      markers.map((m) => m.xy),
+      mobile,
+    );
+  }, [
+    shapes,
+    selected,
+    line,
+    view,
+    size,
+    symbols,
+    layers.routes,
+    layers.stops,
+    labels,
+    pins,
+    markers,
+    mobile,
+  ]);
 
   useEffect(() => {
     if (!open) return;
@@ -251,50 +373,41 @@ export function TransitMap(props: Props) {
 
   const zoomBy = (factor: number) =>
     change((v) => zoom(v, size, factor, { x: size.width / 2, y: size.height / 2 }));
-  const station = stop && !line ? screen(stop.point, view, size) : undefined;
-  const marked =
-    line && !vehicle
-      ? [line.stops[0], line.stops[line.stops.length - 1]]
-      : stop && !line
-        ? [stop]
-        : [origin, destination].filter((s): s is Stop => Boolean(s));
-  const markers = layers.vehicles ? place(vehicles, view, size, station, vehicle) : [];
+  const scale = scaleBar(view.scale);
   const here = location && screen(location, view, size);
-  const allowStop = (s: Stop, xy: XY) =>
-    !marked.includes(s) &&
+  const allowStop = (xy: XY) =>
     visible(xy, size, 12) &&
-    !markers.some((m) => Math.abs(m.xy.x - xy.x) < 20 && Math.abs(m.xy.y - xy.y) < 20);
+    !markers.some((m) => Math.abs(m.xy.x - xy.x) < 24 && Math.abs(m.xy.y - xy.y) < 24);
   const buttons = [
     { label: t("Zoom in", "ठूलो बनाउनुहोस्"), icon: Plus, action: () => zoomBy(1.5) },
     { label: t("Zoom out", "सानो बनाउनुहोस्"), icon: Minus, action: () => zoomBy(1 / 1.5) },
   ];
   return (
     <section className="transit-map" ref={container} aria-label={t("Transit map", "यातायात नक्सा")}>
-      <div {...gestures} className={`map-surface ${dragging ? "moving" : ""}`}>
-        {size.width > 0 && <Streets view={view} size={size} />}
+      <div {...gestures} className={`map-surface ${dragging || moved ? "moving" : ""}`}>
+        <canvas ref={streets.ref} />
         <canvas ref={overlay} />
-        {layers.stops &&
-          stops.map((s) => {
-            const xy = screen(s.point, view, size);
-            if (!allowStop(s, xy)) return null;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                className="map-stop"
-                style={{ left: xy.x, top: xy.y }}
-                aria-label={`${t("Stop", "बिसौनी")}: ${name(s)}`}
-                title={name(s)}
-                onClick={() => onStop(s)}
-              />
-            );
-          })}
+        {symbols.map(({ stop: s, xy }) => {
+          if (!allowStop(xy)) return null;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              className="map-stop"
+              style={{ left: xy.x, top: xy.y }}
+              aria-label={`${t("Stop", "बिसौनी")}: ${name(s)}`}
+              title={name(s)}
+              onClick={() => onStop(s)}
+            />
+          );
+        })}
         {here && visible(here, size, 0) && (
           <span className="map-here" style={{ left: here.x, top: here.y }} />
         )}
         {markers.map(({ xy, vehicle: unit }) => {
           const route = index.lines.get(unit.routeId)?.route;
           if (!route) return null;
+          const Icon = icons[route.mode];
           const active = unit.id === vehicle?.id;
           return (
             <button
@@ -311,14 +424,14 @@ export function TransitMap(props: Props) {
             >
               <span className="vehicle-arrow" style={{ transform: `rotate(${unit.heading}deg)` }} />
               <span className="vehicle-icon" style={{ background: route.color }}>
-                <BusFront />
+                <Icon />
               </span>
               {active && <span className="vehicle-tag">{unit.name}</span>}
             </button>
           );
         })}
         {marked.map((s, i) => {
-          const xy = screen(s.point, view, size);
+          const xy = pins[i];
           if (!visible(xy, size, 0)) return null;
           return (
             <button
@@ -339,6 +452,14 @@ export function TransitMap(props: Props) {
           );
         })}
       </div>
+      {streets.isError && (
+        <p className="map-error" role="status">
+          {t("Streets unavailable · route view only", "सडक नक्सा लोड हुन सकेन")}
+        </p>
+      )}
+      <div className="map-scale" style={{ width: scale.width }}>
+        {scale.label}
+      </div>
       <div className="map-layers map-tool" ref={controls}>
         <button
           type="button"
@@ -351,6 +472,13 @@ export function TransitMap(props: Props) {
         </button>
         {open && (
           <div className="layer-options">
+            {mobile &&
+              buttons.map(({ label, icon: Icon, action }) => (
+                <button type="button" key={label} onClick={action}>
+                  {label}
+                  <Icon />
+                </button>
+              ))}
             {(["vehicles", "stops", "routes"] as const).map((key, i) => (
               <button
                 type="button"

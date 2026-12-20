@@ -10,6 +10,7 @@ function center(pointers: Map<number, XY>) {
 export function useGestures(size: Size, change: (fn: (view: Camera) => Camera) => void) {
   const surface = useRef<HTMLDivElement>(null);
   const points = useRef(new Map<number, XY>());
+  const moved = useRef(false);
   const [dragging, setDragging] = useState(false);
   const pos = (event: PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -33,16 +34,24 @@ export function useGestures(size: Size, change: (fn: (view: Camera) => Camera) =
   }, [change, size]);
 
   const down = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || (event.target as HTMLElement).closest("a,button,input")) return;
+    if (event.button !== 0) return;
     if (points.current.size >= 2) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    if (points.current.size === 0) moved.current = false;
+    else moved.current = true;
+    const target = (event.target as Element).closest("button") ?? event.currentTarget;
+    target.setPointerCapture(event.pointerId);
     points.current.set(event.pointerId, pos(event));
-    setDragging(true);
   };
   const move = (event: PointerEvent<HTMLDivElement>) => {
     if (!points.current.has(event.pointerId)) return;
     const before = center(points.current);
-    points.current.set(event.pointerId, pos(event));
+    const point = pos(event);
+    if (!moved.current && Math.hypot(point.x - before.x, point.y - before.y) < 5) return;
+    if (!event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.setPointerCapture(event.pointerId);
+    moved.current = true;
+    setDragging(true);
+    points.current.set(event.pointerId, point);
     const after = center(points.current);
     change((view) => {
       const moved = {
@@ -56,6 +65,7 @@ export function useGestures(size: Size, change: (fn: (view: Camera) => Camera) =
     });
   };
   const up = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.type === "lostpointercapture" && event.target !== event.currentTarget) return;
     points.current.delete(event.pointerId);
     if (points.current.size === 0) setDragging(false);
   };
@@ -67,5 +77,12 @@ export function useGestures(size: Size, change: (fn: (view: Camera) => Camera) =
     onLostPointerCapture: up,
     onPointerCancel: up,
     onPointerUp: up,
+    onClickCapture: (event: React.MouseEvent<HTMLDivElement>) => {
+      if (moved.current && event.detail > 0) {
+        event.stopPropagation();
+        event.preventDefault();
+      }
+      moved.current = false;
+    },
   };
 }

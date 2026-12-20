@@ -14,16 +14,13 @@ export function screen(point: Point, view: Camera, size: Size): XY {
     y: (y - view.y) * view.scale + size.height / 2,
   };
 }
-const min = world([85.23, 27.79]);
-const max = world([85.46, 27.615]);
+const min = world([85.17, 27.83]);
+const max = world([85.53, 27.54]);
 const clamp = (x: number, lo: number, hi: number) =>
   lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(x, hi));
 
 export function constrain(view: Camera, size: Size): Camera {
-  const minScale = Math.min(
-    0.15,
-    Math.max(size.width / (max.x - min.x), size.height / (max.y - min.y)),
-  );
+  const minScale = Math.min(0.15, size.width / (max.x - min.x), size.height / (max.y - min.y));
   const scale = clamp(view.scale, minScale, 1.5);
   const dx = size.width / (2 * scale);
   const dy = size.height / (2 * scale);
@@ -35,13 +32,18 @@ export function constrain(view: Camera, size: Size): Camera {
 }
 
 export function fit(points: Point[], size: Size, preferred = 0.17): Camera {
-  const xy = points.length ? points.map(world) : [{ x: 0, y: 0 }];
-  const xs = xy.map((p) => p.x),
-    ys = xy.map((p) => p.y);
-  const left = Math.min(...xs),
-    right = Math.max(...xs),
-    top = Math.min(...ys),
-    bottom = Math.max(...ys);
+  let left = Infinity,
+    right = -Infinity,
+    top = Infinity,
+    bottom = -Infinity;
+  for (const point of points) {
+    const { x, y } = world(point);
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
+  }
+  if (!points.length) return constrain({ x: 0, y: 0, scale: preferred }, size);
   const padding = size.width < 650 ? 62 : 96;
   const scale = Math.min(
     preferred,
@@ -49,6 +51,13 @@ export function fit(points: Point[], size: Size, preferred = 0.17): Camera {
     Math.max(120, size.height - 2 * padding) / Math.max(bottom - top, 1),
   );
   return constrain({ x: (left + right) / 2, y: (top + bottom) / 2, scale }, size);
+}
+
+export function scaleBar(scale: number) {
+  const value =
+    [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].filter((n) => n * scale <= 85).at(-1) ??
+    10;
+  return { label: value >= 1000 ? `${value / 1000} km` : `${value} m`, width: value * scale };
 }
 
 /** Keep the street beneath the pointer fixed during wheel and pinch gestures. */

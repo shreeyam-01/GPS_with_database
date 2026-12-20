@@ -14,7 +14,7 @@ import { useAccount } from "./account";
 import { useLanguage } from "./language";
 
 export type Filter = Mode | "all";
-const icons: Record<Mode, LucideIcon> = {
+export const icons: Record<Mode, LucideIcon> = {
   bus: BusFront,
   micro: Van,
   tempo: CarFront,

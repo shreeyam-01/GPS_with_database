@@ -299,12 +299,23 @@ export function Rider() {
         </div>
       </header>
       <main className="stage">
+        <div className="search-frame">
+          <button type="button" className="search-trigger" onClick={() => setSearch("any")}>
+            <Magnifier />
+            <span>{t("Search stops, routes or vehicles", "बिसौनी, मार्ग वा सवारी खोज्नुहोस्")}</span>
+            <kbd>/</kbd>
+          </button>
+        </div>
+        <button type="button" className="skip-map" onClick={() => panel.current?.focus()}>
+          {t("Skip map to travel information", "यात्रा जानकारी हेर्नुहोस्")}
+        </button>
         <div className="map-frame">
           <TransitMap
             lines={lines}
             vehicles={visible}
             stop={tab === "/" && !line ? stop : undefined}
             line={line}
+            reverse={selection.reverse}
             vehicle={vehicle}
             focusKey={focusKey}
             location={location}
@@ -324,13 +335,6 @@ export function Rider() {
             <Clock3 />
             {time(feed.now)} NPT
           </div>
-        </div>
-        <div className="search-frame">
-          <button type="button" className="search-trigger" onClick={() => setSearch("any")}>
-            <Magnifier />
-            <span>{t("Search stops, routes or vehicles", "बिसौनी, मार्ग वा सवारी खोज्नुहोस्")}</span>
-            <kbd>/</kbd>
-          </button>
         </div>
         <aside className="panel" aria-label={t("Travel information", "यात्रा जानकारी")}>
           <button
@@ -357,7 +361,7 @@ export function Rider() {
             <span />
             {sheet === "full" ? <ChevronDown /> : <ChevronUp />}
           </button>
-          <div className="panel-body" ref={panel}>
+          <div className="panel-body" ref={panel} tabIndex={-1}>
             {line ? (
               <LineDetails
                 key={line.route.id}

@@ -1,0 +1,44 @@
+import { expect, test } from "bun:test";
+import type { Point } from "@aayo/transit";
+import { routes } from "@aayo/transit/network";
+import { constrain, fit, scaleBar, screen, world, zoom } from "./viewport";
+
+const size = { width: 390, height: 380 };
+const stop: Point = [85.31622, 27.70615];
+
+test("wheel and pinch keep the street below the gesture fixed", () => {
+  const initial = fit([stop], size);
+  const point: Point = [85.31987, 27.71514];
+  const anchor = screen(point, initial, size);
+  const closer = zoom(initial, size, 1.7, anchor);
+  const same = screen(point, closer, size);
+  expect(same.x).toBeCloseTo(anchor.x, 7);
+  expect(same.y).toBeCloseTo(anchor.y, 7);
+  const far = zoom(closer, size, 1 / 1.7, anchor);
+  expect(far.x).toBeCloseTo(initial.x, 7);
+  expect(far.y).toBeCloseTo(initial.y, 7);
+});
+
+test("pan is bounded by Greater Kathmandu but both terminals fit on small screens", () => {
+  const edge = constrain({ x: 1e6, y: -1e6, scale: 2 }, size);
+  const ne = world([85.53, 27.83]);
+  expect(edge.x + size.width / (2 * edge.scale)).toBeCloseTo(ne.x);
+  expect(edge.y - size.height / (2 * edge.scale)).toBeCloseTo(ne.y);
+  for (const viewport of [size, { width: 320, height: 176 }, { width: 1110, height: 560 }]) {
+    for (const route of routes) {
+      const view = fit(route.shape, viewport);
+      for (const point of [route.shape[0], route.shape[route.shape.length - 1]]) {
+        const { x, y } = screen(point, view, viewport);
+        expect(x).toBeGreaterThan(0);
+        expect(x).toBeLessThan(viewport.width);
+        expect(y).toBeGreaterThan(0);
+        expect(y).toBeLessThan(viewport.height);
+      }
+    }
+  }
+});
+
+test("distance bar stays in metres at street zoom and in km at valley zoom", () => {
+  expect(scaleBar(0.118)).toEqual({ label: "500 m", width: 59 });
+  expect(scaleBar(0.014)).toEqual({ label: "5 km", width: 70 });
+});

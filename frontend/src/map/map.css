@@ -7,7 +7,7 @@
   height: 100%;
 }
 .transit-map {
-  background: #edece7;
+  background: #e9e9e5;
   overflow: hidden;
   isolation: isolate;
 }
@@ -22,6 +22,7 @@
 }
 .map-surface canvas {
   pointer-events: none;
+  transform-origin: top left;
 }
 .map-tool,
 .layer-options {
@@ -40,6 +41,7 @@
 }
 .map-layers {
   top: 22px;
+  z-index: 6;
 }
 .map-buttons {
   bottom: 36px;
@@ -186,6 +188,9 @@
 }
 .vehicle-tag {
   top: 46px;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .map-pin {
   position: absolute;
@@ -250,11 +255,40 @@
 }
 .map-error {
   position: absolute;
-  top: 12px;
-  left: 12px;
+  bottom: 40px;
+  left: 14px;
   padding: 8px 12px;
   background: white;
   border-radius: 10px;
+}
+.map-scale {
+  position: absolute;
+  left: 22px;
+  bottom: 18px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 620;
+  line-height: 14px;
+  pointer-events: none;
+  text-shadow: 0 0 4px #fff;
+  border-bottom: 2px solid #53647c;
+  background: #ffffffad;
+  border-radius: 4px 4px 0 0;
+}
+.map-scale::before,
+.map-scale::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 2px;
+  height: 5px;
+  background: #53647c;
+}
+.map-scale::before {
+  left: 0;
+}
+.map-scale::after {
+  right: 0;
 }
 @media (max-width: 760px) {
   .map-layers,
@@ -263,6 +297,14 @@
   }
   .map-layers {
     top: 72px;
+  }
+  .layer-options {
+    max-height: calc(100dvh - var(--header) - var(--nav) - var(--sheet) - 98px);
+    overflow: auto;
+  }
+  .map-scale {
+    left: 12px;
+    bottom: 40px;
   }
   .map-buttons {
     bottom: 36px;
