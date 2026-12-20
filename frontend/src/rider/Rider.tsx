@@ -1,0 +1,531 @@
+import { metres, type Point, plan, type Stop, type TrackedVehicle } from "@aayo/transit";
+import {
+  Bookmark,
+  BusFront,
+  ChevronDown,
+  ChevronUp,
+  Clock3,
+  Compass,
+  Info,
+  Languages,
+  Search as Magnifier,
+  Map as MapIcon,
+  MapPin,
+  Route,
+  Settings2,
+  WifiOff,
+  X,
+} from "lucide-react";
+import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { TransitMap } from "../map/TransitMap";
+import { Empty, type Filter, ModeFilter, RouteRow, StopRow, useSaved } from "./common";
+import { LineDetails } from "./LineDetails";
+import { useLanguage } from "./language";
+import { type Tab, useNavigation } from "./navigation";
+import { useFeed, useNetwork } from "./network";
+import { Planner } from "./Planner";
+import { Modal, Search, type SearchFor } from "./Search";
+import { StopBoard } from "./StopBoard";
+import "./rider.css";
+
+const tabs = [
+  { to: "/", label: "Map", ne: "नक्सा", icon: MapIcon },
+  { to: "/routes", label: "Routes", ne: "मार्ग", icon: BusFront },
+  { to: "/plan", label: "Plan trip", ne: "योजना", icon: Route },
+  { to: "/saved", label: "Saved", ne: "सुरक्षित", icon: Bookmark },
+] as const;
+
+type Sheet = "compact" | "normal" | "full";
+
+export function Rider() {
+  const { network, index } = useNetwork();
+  const feed = useFeed(index);
+  const { tab, selection, go } = useNavigation();
+  const { t, ne, toggle, time } = useLanguage();
+  const favorites = useSaved();
+  const [filter, setFilter] = useState<Filter>("all");
+  const [search, setSearch] = useState<SearchFor | null>(null);
+  const [info, setInfo] = useState(false);
+  const [sheet, setSheet] = useState<Sheet>("normal");
+  const [location, setLocation] = useState<Point>();
+  const [notice, setNotice] = useState("");
+  const [locating, setLocating] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const startY = useRef<number | null>(null);
+  const suppressClick = useRef(false);
+  const line = index.lines.get(selection.line ?? "");
+  const vehicle = feed.vehicles.find(
+    (v) => v.id === selection.vehicle && v.routeId === line?.route.id,
+  );
+  const stop =
+    index.stops.get(selection.stop ?? "") ?? index.stops.get("ratna-park") ?? network.stops[0];
+  const from = index.stops.get(selection.from ?? "");
+  const to = index.stops.get(selection.to ?? "");
+  const options = useMemo(
+    () => (tab === "/plan" && from && to ? plan(index, feed.board, from.id, to.id, feed.now) : []),
+    [tab, from, to, index, feed.board, feed.now],
+  );
+  const active = options[selection.option ?? 0] ? (selection.option ?? 0) : 0;
+  const journey = line ? undefined : options[active];
+  const lines = useMemo(
+    () =>
+      [...index.lines.values()].filter(
+        (l) =>
+          line ||
+          tab === "/plan" ||
+          tab === "/saved" ||
+          filter === "all" ||
+          l.route.mode === filter,
+      ),
+    [filter, tab, line, index],
+  );
+  const counts = new Map<string, number>();
+  for (const v of feed.fresh) counts.set(v.routeId, (counts.get(v.routeId) ?? 0) + 1);
+  const visible = useMemo(() => {
+    const included = new Set(
+      line
+        ? [line.route.id]
+        : journey
+          ? journey.legs.map((l) => l.line.route.id)
+          : lines.map((l) => l.route.id),
+    );
+    return feed.fresh.filter((v) => included.has(v.routeId));
+  }, [line, lines, journey, feed.fresh]);
+  const savedStops = network.stops.filter((s) => favorites.saved.has(`stop:${s.id}`));
+  const savedLines = lines.filter((l) => favorites.saved.has(`line:${l.route.id}`));
+  const focusKey = [
+    tab,
+    selection.stop,
+    line?.route.id,
+    selection.vehicle,
+    selection.from,
+    selection.to,
+    selection.option,
+  ].join(":");
+  const previousKey = useRef(focusKey);
+  useEffect(() => {
+    if (previousKey.current !== focusKey) {
+      previousKey.current = focusKey;
+      panel.current?.scrollTo(0, 0);
+    }
+  }, [focusKey]);
+  useEffect(() => {
+    const target = (event: KeyboardEvent) => {
+      if (search || info) return;
+      if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        setSearch("any");
+      }
+      if (event.key === "Escape") setSheet("normal");
+    };
+    window.addEventListener("keydown", target);
+    return () => window.removeEventListener("keydown", target);
+  }, [search, info]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  useEffect(() => {
+    document.documentElement.lang = ne ? "ne" : "en";
+    return () => {
+      document.documentElement.lang = "en";
+    };
+  }, [ne]);
+
+  function chooseTab(to: Tab) {
+    setSheet(to === "/" ? "normal" : "full");
+    setFilter("all");
+    go(to, to === "/" ? { stop: stop.id } : {});
+  }
+  function chooseStop(s: Stop, target: SearchFor = "any") {
+    setSearch(null);
+    setFilter("all");
+    if (target === "any") {
+      setSheet("normal");
+      go("/", { stop: s.id });
+    } else {
+      setSheet("full");
+      go("/plan", {
+        from: target === "from" ? s.id : from?.id,
+        to: target === "to" ? s.id : to?.id,
+      });
+    }
+  }
+  function showVehicle(v: TrackedVehicle, reverse?: boolean) {
+    setSheet("normal");
+    setSearch(null);
+    go(tab, { ...selection, line: v.routeId, vehicle: v.id, reverse });
+  }
+  function locate(target: SearchFor = "any") {
+    setSearch(null);
+    if (!navigator.geolocation) {
+      setNotice(t("Location requires a secure browser connection.", "सुरक्षित ब्राउजर जडान आवश्यक छ।"));
+      return;
+    }
+    if (locating) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setLocating(false);
+        const point: Point = [coords.longitude, coords.latitude];
+        const nearest = network.stops.reduce((a, b) =>
+          metres(point, a.point) < metres(point, b.point) ? a : b,
+        );
+        if (metres(point, nearest.point) > 5000) {
+          setNotice(
+            t(
+              "No stop within 5 km. Search the Kathmandu Valley map instead.",
+              "५ किमिभित्र बिसौनी छैन। खोजी गर्नुहोस्।",
+            ),
+          );
+          return;
+        }
+        setLocation(point);
+        chooseStop(nearest, target);
+      },
+      () => {
+        setLocating(false);
+        setNotice(
+          t(
+            "Couldn’t get your location. Search by stop name or check browser permissions.",
+            "स्थान पाउन सकिएन। नामबाट खोज्नुहोस् वा अनुमति जाँच्नुहोस्।",
+          ),
+        );
+      },
+      { timeout: 9000, maximumAge: 30_000 },
+    );
+  }
+  function finishDrag(event: PointerEvent<HTMLButtonElement>) {
+    if (startY.current === null) return;
+    const delta = event.clientY - startY.current;
+    startY.current = null;
+    if (Math.abs(delta) < 24) return;
+    suppressClick.current = true;
+    if (delta < 0) setSheet(sheet === "compact" ? "normal" : "full");
+    else setSheet(sheet === "full" ? "normal" : "compact");
+  }
+
+  return (
+    <div className="rider" data-sheet={sheet}>
+      <header className="rider-header">
+        <button
+          type="button"
+          className="brand"
+          aria-label={t("Aayo home", "आयो गृहपृष्ठ")}
+          onClick={() => {
+            setFilter("all");
+            setSheet("normal");
+            go("/");
+          }}
+        >
+          <img src="/aayo.svg" width="36" height="36" alt="" />
+          Aayo
+        </button>
+        <span className="brand-city">
+          <MapPin />
+          {t("Kathmandu Valley", "काठमाडौं उपत्यका")}
+        </span>
+        <nav className="navigation" aria-label={t("Main", "मुख्य")}>
+          {tabs.map(({ to, label, ne: np, icon: Icon }) => (
+            <button
+              type="button"
+              key={to}
+              aria-current={tab === to ? "page" : undefined}
+              onClick={() => chooseTab(to)}
+            >
+              <Icon />
+              {t(label, np)}
+            </button>
+          ))}
+        </nav>
+        <div className="header-actions">
+          <button
+            type="button"
+            className="feed-status"
+            onClick={() => setInfo(true)}
+            title={t("About this service", "सेवा विवरण")}
+          >
+            <span className="signal-dot" />
+            {network.demo ? t("Simulation", "सिमुलेसन") : t("GPS feed", "जीपीएस")}
+            <Info />
+          </button>
+          <button
+            type="button"
+            className="switch-language"
+            onClick={toggle}
+            aria-label={ne ? "Switch to English" : "नेपालीमा हेर्नुहोस्"}
+          >
+            <Languages />
+            {ne ? "EN" : "ने"}
+          </button>
+          <a
+            href="/admin"
+            className="operator-link"
+            aria-label={t("Operator portal", "सञ्चालक पोर्टल")}
+            title={t("Operator portal", "सञ्चालक पोर्टल")}
+          >
+            <Settings2 />
+          </a>
+        </div>
+      </header>
+      <main className="stage">
+        <div className="map-frame">
+          <TransitMap
+            lines={lines}
+            vehicles={visible}
+            stop={tab === "/" && !line ? stop : undefined}
+            line={line}
+            vehicle={vehicle}
+            focusKey={focusKey}
+            location={location}
+            journey={journey}
+            origin={line ? undefined : from}
+            destination={line ? undefined : to}
+            onStop={(s) => chooseStop(s, tab === "/plan" && !line ? (from ? "to" : "from") : "any")}
+            onVehicle={(v) => showVehicle(v)}
+            onLocate={() => locate(tab === "/plan" && !line ? "from" : "any")}
+          />
+          <div className="map-count">
+            <BusFront />
+            {feed.loading
+              ? t("Connecting…", "जोडिँदै…")
+              : t(`${visible.length} vehicles`, `${visible.length} सवारी`)}
+            <span />
+            <Clock3 />
+            {time(feed.now)} NPT
+          </div>
+        </div>
+        <div className="search-frame">
+          <button type="button" className="search-trigger" onClick={() => setSearch("any")}>
+            <Magnifier />
+            <span>{t("Search stops, routes or vehicles", "बिसौनी, मार्ग वा सवारी खोज्नुहोस्")}</span>
+            <kbd>/</kbd>
+          </button>
+        </div>
+        <aside className="panel" aria-label={t("Travel information", "यात्रा जानकारी")}>
+          <button
+            type="button"
+            className="sheet-handle"
+            aria-label={
+              sheet === "full" ? t("Show map", "नक्सा हेर्नुहोस्") : t("Expand details", "विवरण खोल्नुहोस्")
+            }
+            aria-expanded={sheet === "full"}
+            onPointerDown={(e) => {
+              suppressClick.current = false;
+              startY.current = e.clientY;
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerUp={finishDrag}
+            onPointerCancel={() => {
+              startY.current = null;
+            }}
+            onClick={() => {
+              if (!suppressClick.current) setSheet(sheet === "full" ? "normal" : "full");
+              suppressClick.current = false;
+            }}
+          >
+            <span />
+            {sheet === "full" ? <ChevronDown /> : <ChevronUp />}
+          </button>
+          <div className="panel-body" ref={panel}>
+            {line ? (
+              <LineDetails
+                key={line.route.id}
+                line={line}
+                feed={feed}
+                favorites={favorites}
+                reverse={selection.reverse}
+                vehicle={vehicle}
+                missing={Boolean(selection.vehicle && !vehicle)}
+                onVehicle={(v) => showVehicle(v)}
+                onStop={(s) => chooseStop(s)}
+                showLine={() => go(tab, { ...selection, vehicle: undefined })}
+                switchSide={(reverse) => go(tab, { ...selection, vehicle: undefined, reverse })}
+                back={() => {
+                  go(tab, {
+                    ...selection,
+                    line: undefined,
+                    vehicle: undefined,
+                    reverse: undefined,
+                  });
+                  setSheet(tab === "/" ? "normal" : "full");
+                }}
+              />
+            ) : tab === "/" ? (
+              <StopBoard
+                stop={stop}
+                feed={feed}
+                filter={filter}
+                setFilter={setFilter}
+                favorites={favorites}
+                open={(a) => showVehicle(a.vehicle, a.direction === -1)}
+                locate={() => locate()}
+                distance={location ? metres(location, stop.point) : undefined}
+                plan={() => {
+                  setSheet("full");
+                  go("/plan", { from: stop.id });
+                }}
+              />
+            ) : tab === "/routes" ? (
+              <>
+                <div className="page-title">
+                  <h1>{t("Routes", "मार्गहरू")}</h1>
+                  <span>{lines.length}</span>
+                </div>
+                <ModeFilter value={filter} onChange={setFilter} />
+                {lines.map((l) => (
+                  <RouteRow
+                    key={l.route.id}
+                    line={l}
+                    count={counts.get(l.route.id) ?? 0}
+                    onSelect={() => {
+                      go(tab, { line: l.route.id });
+                      setSheet("normal");
+                    }}
+                  />
+                ))}
+              </>
+            ) : tab === "/saved" ? (
+              <>
+                <div className="page-title">
+                  <h1>{t("Saved", "सुरक्षित")}</h1>
+                </div>
+                {savedStops.length + savedLines.length === 0 && (
+                  <Empty icon={Bookmark} title={t("Save your usual stops", "मनपर्ने बिसौनी राख्नुहोस्")}>
+                    {t(
+                      "Tap the bookmark on a stop or route to keep it here on this device.",
+                      "बिसौनी वा मार्गमा रहेको चिन्ह थिच्नुहोस्।",
+                    )}
+                  </Empty>
+                )}
+                {savedStops.length > 0 && (
+                  <h2 className="section-label">{t("Stops", "बिसौनीहरू")}</h2>
+                )}
+                {savedStops.map((s) => (
+                  <StopRow key={s.id} stop={s} onSelect={() => chooseStop(s)} />
+                ))}
+                {savedLines.length > 0 && (
+                  <h2 className="section-label">{t("Routes", "मार्गहरू")}</h2>
+                )}
+                {savedLines.map((l) => (
+                  <RouteRow
+                    key={l.route.id}
+                    line={l}
+                    onSelect={() => {
+                      go(tab, { line: l.route.id });
+                      setSheet("normal");
+                    }}
+                  />
+                ))}
+              </>
+            ) : (
+              <Planner
+                from={from}
+                to={to}
+                choose={setSearch}
+                now={feed.now}
+                options={options}
+                active={active}
+                update={(a, b, option) => go("/plan", { from: a?.id, to: b?.id, option })}
+                onLeg={(leg) => {
+                  setSheet("normal");
+                  go(tab, {
+                    ...selection,
+                    line: leg.line.route.id,
+                    vehicle: leg.vehicleId ?? undefined,
+                    reverse: leg.direction === -1,
+                  });
+                }}
+              />
+            )}
+          </div>
+        </aside>
+        {(notice || locating || feed.unavailable) && (
+          <div className="toast" role="status">
+            {feed.unavailable ? <WifiOff /> : <Compass />}
+            <span>
+              {notice ||
+                (locating
+                  ? t("Getting your location…", "स्थान खोज्दै…")
+                  : t(
+                      "Updates paused. Showing last known positions.",
+                      "अद्यावधिक रोकियो। पछिल्लो स्थान देखाइएको छ।",
+                    ))}
+            </span>
+            {feed.unavailable && (
+              <button type="button" onClick={() => feed.retry()}>
+                {t("Retry", "पुनः")}
+              </button>
+            )}
+          </div>
+        )}
+      </main>
+      {search && (
+        <Search
+          target={search}
+          vehicles={feed.vehicles}
+          onClose={() => setSearch(null)}
+          onStop={(s) => chooseStop(s, search)}
+          onLine={(l) => {
+            setSearch(null);
+            setSheet("normal");
+            go("/routes", { line: l.route.id });
+          }}
+          onVehicle={(v) => showVehicle(v)}
+          onLocate={() => locate(search)}
+        />
+      )}
+      {info && (
+        <Modal label={t("Service information", "सेवा विवरण")} close={() => setInfo(false)}>
+          <div className="modal-head">
+            <Info />
+            <h2 className="flex-1 font-semibold">{t("Service information", "सेवा विवरण")}</h2>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={t("Close", "बन्द")}
+              onClick={() => setInfo(false)}
+            >
+              <X />
+            </button>
+          </div>
+          <div className="info-body modal-scroll">
+            <h2>
+              {network.demo ? t("Simulated service", "सिमुलेसन सेवा") : t("GPS service", "जीपीएस सेवा")}
+            </h2>
+            {network.demo && (
+              <p>
+                {t(
+                  "The demo uses simulated vehicles on Kathmandu Valley roads. No transit operator is providing this feed.",
+                  "यो डेमोमा काठमाडौं उपत्यकाका सवारीको सिमुलेसन छ।",
+                )}
+              </p>
+            )}
+            <p>
+              {t(
+                "Routes, stops and fares are illustrative. Arrival times use current speed, distance and typical stop times. Confirm service with the operator before travelling.",
+                "मार्ग, बिसौनी र भाडा उदाहरण हुन्। यात्रा अघि सञ्चालकसँग समय पक्का गर्नुहोस्।",
+              )}
+            </p>
+            <p>
+              {t(
+                "We check for positions every five seconds. After 45 seconds without a report, predictions stop. Zoom in to see more vehicles.",
+                "हरेक पाँच सेकेन्डमा स्थान अद्यावधिक गरिन्छ। ४५ सेकेन्डसम्म विवरण नआए समय देखाइँदैन।",
+              )}
+            </p>
+            <p>
+              {t(
+                "Your location is used only on this device to find the nearest stop.",
+                "नजिकको बिसौनी खोज्न तपाईंको स्थान यही उपकरणमा मात्र प्रयोग गरिन्छ।",
+              )}
+            </p>
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+              © OpenStreetMap contributors · ODbL
+            </a>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

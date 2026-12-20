@@ -1,0 +1,162 @@
+import type { Line, Stop, TrackedVehicle } from "@aayo/transit";
+import { LocateFixed, Search as Magnifier, SearchX, X } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Empty, RouteRow, StopRow, VehicleRow } from "./common";
+import { useLanguage } from "./language";
+import { useNetwork } from "./network";
+
+export type SearchFor = "any" | "from" | "to";
+
+type Props = {
+  target: SearchFor;
+  vehicles: TrackedVehicle[];
+  onClose: () => void;
+  onStop: (s: Stop) => void;
+  onVehicle: (v: TrackedVehicle) => void;
+  onLine: (line: Line) => void;
+  onLocate: () => void;
+};
+
+export function Modal({
+  label,
+  close,
+  children,
+}: {
+  label: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    dialog.showModal();
+    dialog.querySelector("input")?.focus();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="rider-modal"
+      aria-label={label}
+      onCancel={close}
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div className="modal-inside">{children}</div>
+    </dialog>
+  );
+}
+
+const normalize = (value: string) =>
+  value
+    .toLowerCase()
+    .normalize("NFC")
+    .replace(/[\s._-]/g, "");
+export function Search({ target, vehicles, onClose, onStop, onVehicle, onLine, onLocate }: Props) {
+  const { t } = useLanguage();
+  const { index, network } = useNetwork();
+  const [query, setQuery] = useState("");
+  const q = normalize(query);
+  const any = target === "any";
+  const title = any
+    ? t("Search stops, routes or vehicles", "बिसौनी, मार्ग वा सवारी खोज्नुहोस्")
+    : target === "from"
+      ? t("Choose your starting stop", "सुरु बिसौनी छान्नुहोस्")
+      : t("Where are you going?", "कहाँ जाँदै हुनुहुन्छ?");
+  const matches = (s: Stop) => [s.id, s.name, s.nameNe].some((n) => normalize(n).includes(q));
+  const stops = network.stops
+    .filter(matches)
+    .sort(
+      (a, b) => Number(normalize(b.name).startsWith(q)) - Number(normalize(a.name).startsWith(q)),
+    );
+  const lines =
+    any && q
+      ? [...index.lines.values()].filter(
+          (l) => normalize(l.route.code).includes(q) || l.stops.some(matches),
+        )
+      : [];
+  const units =
+    any && q
+      ? vehicles.filter((v) => normalize(v.name).includes(q) || normalize(v.id).includes(q))
+      : [];
+  function first() {
+    if (stops[0]) onStop(stops[0]);
+    else if (lines[0]) onLine(lines[0]);
+    else if (units[0]) onVehicle(units[0]);
+  }
+  return (
+    <Modal label={title} close={onClose}>
+      <div className="modal-head">
+        <Magnifier />
+        <input
+          type="search"
+          value={query}
+          aria-label={title}
+          placeholder={title}
+          autoComplete="off"
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) first();
+          }}
+        />
+        <button
+          type="button"
+          className="icon-button"
+          onClick={onClose}
+          aria-label={t("Close", "बन्द गर्नुहोस्")}
+        >
+          <X />
+        </button>
+      </div>
+      <div className="modal-scroll">
+        {!q && (
+          <button type="button" className="near-button" onClick={onLocate}>
+            <LocateFixed />
+            {t("Find my nearest stop", "मेरो नजिकको बिसौनी")}
+          </button>
+        )}
+        {stops.length > 0 && (
+          <>
+            <h2 className="section-label">
+              {q ? t("Stops", "बिसौनीहरू") : t("All stops", "सबै बिसौनीहरू")}
+            </h2>
+            {stops.map((s) => (
+              <StopRow key={s.id} stop={s} onSelect={() => onStop(s)} />
+            ))}
+          </>
+        )}
+        {lines.length > 0 && (
+          <>
+            <h2 className="section-label">{t("Routes", "मार्गहरू")}</h2>
+            {lines.map((l) => (
+              <RouteRow key={l.route.id} line={l} onSelect={() => onLine(l)} />
+            ))}
+          </>
+        )}
+        {units.length > 0 && (
+          <>
+            <h2 className="section-label">{t("Vehicles", "सवारीहरू")}</h2>
+            {units.slice(0, 35).map((v) => {
+              const line = index.lines.get(v.routeId);
+              return line ? (
+                <VehicleRow key={v.id} vehicle={v} line={line} onSelect={() => onVehicle(v)} />
+              ) : null;
+            })}
+            {units.length > 35 && (
+              <p className="text-muted p-4 text-center">
+                {t("Type more characters to narrow the list.", "थप अक्षर लेख्नुहोस्।")}
+              </p>
+            )}
+          </>
+        )}
+        {!(stops.length || lines.length || units.length) && (
+          <Empty icon={SearchX} title={t("No results", "नतिजा छैन")}>
+            {t("Try a stop name, a route like B1 or a vehicle ID.", "अर्को नाम वा नम्बर खोज्नुहोस्।")}
+          </Empty>
+        )}
+      </div>
+    </Modal>
+  );
+}

@@ -1,0 +1,177 @@
+import type { Line, Mode, Route, Stop, TrackedVehicle } from "@aayo/transit";
+import {
+  Bookmark,
+  Bus,
+  BusFront,
+  CarFront,
+  ChevronRight,
+  type LucideIcon,
+  MapPin,
+  Van,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { preference, remember, useLanguage } from "./language";
+
+export type Filter = Mode | "all";
+const icons: Record<Mode, LucideIcon> = {
+  bus: BusFront,
+  micro: Van,
+  tempo: CarFront,
+  minibus: Bus,
+};
+
+export function ModeFilter({
+  value,
+  onChange,
+}: {
+  value: Filter;
+  onChange: (mode: Filter) => void;
+}) {
+  const { t, mode } = useLanguage();
+  return (
+    <fieldset className="modes hide-scroll" aria-label={t("Vehicle type", "सवारीको प्रकार")}>
+      <button type="button" aria-pressed={value === "all"} onClick={() => onChange("all")}>
+        {t("All", "सबै")}
+      </button>
+      {(["bus", "micro", "tempo", "minibus"] as const).map((id) => {
+        const Icon = icons[id];
+        return (
+          <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}>
+            <Icon />
+            {id === "micro" ? t("Micro", "माइक्रो") : mode(id)}
+          </button>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+export function Badge({ route }: { route: Route }) {
+  return (
+    <span className="route-badge" style={{ backgroundColor: route.color }}>
+      {route.code}
+    </span>
+  );
+}
+
+export function Empty({
+  icon: Icon,
+  title,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="empty">
+      <Icon />
+      <h2>{title}</h2>
+      <p>{children}</p>
+    </div>
+  );
+}
+
+export function useSaved() {
+  const [saved, setSaved] = useState(
+    () => new Set((preference("saved") ?? "").split(",").filter(Boolean)),
+  );
+  return {
+    saved,
+    toggle: (key: string) => {
+      const next = new Set(saved);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      setSaved(next);
+      remember("saved", [...next].join(","));
+    },
+  };
+}
+export type Favorites = ReturnType<typeof useSaved>;
+
+export function Save({ id, favorites }: { id: string; favorites: Favorites }) {
+  const { t } = useLanguage();
+  const active = favorites.saved.has(id);
+  const label = active ? t("Remove from saved", "हटाउनुहोस्") : t("Save", "सुरक्षित गर्नुहोस्");
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-label={label}
+      title={label}
+      className="icon-button save"
+      onClick={() => favorites.toggle(id)}
+    >
+      <Bookmark fill={active ? "currentColor" : "none"} />
+    </button>
+  );
+}
+
+export function RouteRow({
+  line,
+  count,
+  onSelect,
+}: {
+  line: Line;
+  count?: number;
+  onSelect: () => void;
+}) {
+  const { t, name, mode } = useLanguage();
+  const { route, stops } = line;
+  return (
+    <button type="button" className="list-row" onClick={onSelect}>
+      <Badge route={route} />
+      <span className="row-text">
+        <strong>
+          {name(stops[0])} – {name(stops[stops.length - 1])}
+        </strong>
+        <small>
+          {mode(route.mode)} · {t(`${stops.length} stops`, `${stops.length} बिसौनी`)}
+          {count !== undefined && ` · ${t(`${count} running`, `${count} सञ्चालनमा`)}`}
+        </small>
+      </span>
+      <ChevronRight className="chevron" />
+    </button>
+  );
+}
+
+export function StopRow({ stop, onSelect }: { stop: Stop; onSelect: () => void }) {
+  const { name, t } = useLanguage();
+  return (
+    <button type="button" className="list-row" onClick={onSelect}>
+      <span className="stop-icon">
+        <MapPin />
+      </span>
+      <span className="row-text">
+        <strong>{name(stop)}</strong>
+        <small>{t(stop.nameNe, stop.name)}</small>
+      </span>
+      <ChevronRight className="chevron" />
+    </button>
+  );
+}
+
+export function VehicleRow({
+  vehicle,
+  line,
+  onSelect,
+}: {
+  vehicle: TrackedVehicle;
+  line: Line;
+  onSelect: () => void;
+}) {
+  const { t, name, mode } = useLanguage();
+  const end = line.stops[vehicle.direction === 1 ? line.stops.length - 1 : 0];
+  return (
+    <button type="button" className="list-row" onClick={onSelect}>
+      <Badge route={line.route} />
+      <span className="row-text">
+        <strong>{vehicle.name}</strong>
+        <small>
+          {mode(line.route.mode)} · {t("Towards", "गन्तव्य")} {name(end)}
+        </small>
+      </span>
+      <ChevronRight className="chevron" />
+    </button>
+  );
+}

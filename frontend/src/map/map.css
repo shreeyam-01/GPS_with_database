@@ -1,0 +1,299 @@
+.transit-map,
+.map-surface,
+.map-surface canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.transit-map {
+  background: #edece7;
+  overflow: hidden;
+  isolation: isolate;
+}
+.map-surface {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.map-surface.moving {
+  cursor: grabbing;
+}
+.map-surface canvas {
+  pointer-events: none;
+}
+.map-tool,
+.layer-options {
+  border: 1px solid #15243913;
+  background: white;
+  box-shadow:
+    0 2px 5px #17243b12,
+    0 5px 20px #17243b10;
+  border-radius: 14px;
+}
+.map-buttons,
+.map-layers {
+  position: absolute;
+  right: 22px;
+  z-index: 5;
+}
+.map-layers {
+  top: 22px;
+}
+.map-buttons {
+  bottom: 36px;
+  display: grid;
+  gap: 10px;
+}
+.map-tool .tool,
+.map-buttons .tool {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+}
+.map-buttons .locate {
+  color: var(--color-accent);
+}
+.map-tool :where(button + button) {
+  position: relative;
+}
+.map-tool button + button::before {
+  position: absolute;
+  content: "";
+  height: 1px;
+  background: var(--color-line);
+  width: 26px;
+  top: 0;
+  left: 9px;
+}
+.layer-options {
+  position: absolute;
+  padding: 5px;
+  right: 54px;
+  top: 0;
+  min-width: 152px;
+}
+.layer-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 13px;
+  font-weight: 570;
+  padding: 11px;
+  min-height: 43px;
+  border-radius: 9px;
+}
+.layer-options button + button::before {
+  width: calc(100% - 18px);
+}
+.layer-options svg {
+  color: var(--color-accent);
+}
+.map-tool .tool:hover,
+.map-buttons .tool:hover,
+.layer-options button:hover {
+  background: #f3f6fc;
+}
+.osm {
+  position: absolute;
+  z-index: 6;
+  bottom: 0;
+  right: 0;
+  color: #34465a;
+  padding: 3px 7px;
+  border-top-left-radius: 6px;
+  font-size: 11px;
+  background: #ffffffe8;
+}
+.osm:hover {
+  text-decoration: underline;
+}
+.map-bus {
+  position: absolute;
+  top: -19px;
+  left: -19px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  z-index: 2;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .map-surface:not(.moving) .map-bus {
+    transition: transform 650ms ease-out;
+  }
+}
+.vehicle-icon {
+  color: white;
+  border: 2.5px solid white;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  box-shadow:
+    0 1px 3px #13274448,
+    0 2px 8px #1327442d;
+  position: relative;
+}
+.vehicle-icon svg.lucide {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.2;
+}
+.vehicle-arrow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1px #fff);
+}
+.vehicle-arrow::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 13px;
+  border-bottom: 9px solid currentColor;
+  border-right: 6px solid transparent;
+  border-left: 6px solid transparent;
+}
+.map-bus.active,
+.map-bus:hover,
+.map-bus:focus-visible {
+  z-index: 4;
+}
+.map-bus:is(.active, :hover, :focus-visible) .vehicle-icon {
+  transform: scale(1.23);
+}
+.map-bus.active .vehicle-icon {
+  outline: 6px solid #155bea30;
+}
+.vehicle-tag,
+.map-pin span {
+  position: absolute;
+  white-space: nowrap;
+  padding: 6px 10px;
+  border-radius: 10px;
+  color: var(--color-ink);
+  font-weight: 680;
+  background: white;
+  box-shadow: 0 2px 9px #15243930;
+  font-size: 12.5px;
+}
+.vehicle-tag {
+  top: 46px;
+}
+.map-pin {
+  position: absolute;
+  margin: -10px;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  background: var(--color-accent);
+  border: 4px solid #fff;
+  box-shadow:
+    0 0 0 8px #155bea25,
+    0 1px 4px #15243966;
+  display: flex;
+  justify-content: center;
+  z-index: 3;
+}
+.map-pin.end {
+  background: #152439;
+  box-shadow:
+    0 0 0 8px #15243922,
+    0 1px 4px #15243966;
+}
+.map-pin span {
+  bottom: 23px;
+  color: white;
+  background: var(--color-ink);
+  padding: 8px 12px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.map-pin::after {
+  position: absolute;
+  content: "";
+  bottom: 17px;
+  border-top: 7px solid var(--color-ink);
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+}
+.map-here {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  width: 17px;
+  height: 17px;
+  margin: -8px;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #216af3;
+  box-shadow: 0 0 0 15px #155bea30;
+}
+.map-stop {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin: -12px;
+  border-radius: 50%;
+  z-index: 1;
+}
+.map-stop:is(:hover, :focus-visible) {
+  background: #155bea24;
+}
+.map-error {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 8px 12px;
+  background: white;
+  border-radius: 10px;
+}
+@media (max-width: 760px) {
+  .map-layers,
+  .map-buttons {
+    right: 13px;
+  }
+  .map-layers {
+    top: 72px;
+  }
+  .map-buttons {
+    bottom: 36px;
+    gap: 7px;
+  }
+  .map-tool .tool,
+  .map-buttons .tool {
+    width: 40px;
+    height: 40px;
+  }
+  .map-tool button + button::before {
+    left: 7px;
+  }
+  .map-buttons > .map-tool:first-child {
+    display: none;
+  }
+  .osm {
+    left: 0;
+    right: auto;
+    bottom: 13px;
+    font-size: 10px;
+    border-radius: 0 6px 0 0;
+  }
+  .vehicle-icon {
+    width: 29px;
+    height: 29px;
+  }
+  .vehicle-arrow {
+    inset: 2px;
+  }
+  .vehicle-arrow::before {
+    left: 11px;
+  }
+}

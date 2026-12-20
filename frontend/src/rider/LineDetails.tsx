@@ -1,0 +1,203 @@
+import {
+  destination,
+  FRESH_MS,
+  type Line,
+  type Stop,
+  type TrackedVehicle,
+  upcoming,
+} from "@aayo/transit";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  BusFront,
+  ChevronRight,
+  MapPinOff,
+  Radio,
+  TriangleAlert,
+} from "lucide-react";
+import { useState } from "react";
+import { Badge, Empty, type Favorites, Save, VehicleRow } from "./common";
+import { useLanguage } from "./language";
+import type { Feed } from "./network";
+
+type Props = {
+  line: Line;
+  feed: Feed;
+  vehicle?: TrackedVehicle;
+  missing: boolean;
+  reverse?: boolean;
+  favorites: Favorites;
+  back: () => void;
+  switchSide: (reverse: boolean) => void;
+  onStop: (s: Stop) => void;
+  onVehicle: (v: TrackedVehicle) => void;
+  showLine: () => void;
+};
+
+export function LineDetails({
+  line,
+  feed,
+  vehicle,
+  missing,
+  reverse,
+  favorites,
+  back,
+  switchSide,
+  onStop,
+  onVehicle,
+  showLine,
+}: Props) {
+  const { t, mode, name, money, when, time } = useLanguage();
+  const [list, setList] = useState(false);
+  const direction = reverse === undefined ? (vehicle?.direction ?? 1) : reverse ? -1 : 1;
+  const route = line.route;
+  const stops = direction === 1 ? line.stops : [...line.stops].reverse();
+  const units = feed.fresh.filter((v) => v.routeId === route.id);
+  const age = vehicle ? Math.max(0, feed.now - vehicle.recordedAt) : 0;
+  const stale = age > FRESH_MS;
+  const inbound = vehicle && direction !== vehicle.direction;
+  const predictions = vehicle && !inbound ? upcoming(line, vehicle, feed.now) : [];
+  const next = predictions[0]?.stop.id;
+  return (
+    <>
+      <div className="detail-bar">
+        <button type="button" onClick={back} className="quiet">
+          <ArrowLeft />
+          {t("Back", "पछाडि")}
+        </button>
+        <Save id={`line:${route.id}`} favorites={favorites} />
+      </div>
+      <div className="line-title">
+        <Badge route={route} />
+        <div className="min-w-0 flex-1">
+          <h1>{name(destination(line, direction))}</h1>
+          <p>
+            {t("From", "सुरु")} {name(stops[0])}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="icon-button"
+          title={t("Reverse direction", "दिशा बदल्नुहोस्")}
+          aria-label={t("Reverse direction", "दिशा बदल्नुहोस्")}
+          onClick={() => switchSide(direction === 1)}
+        >
+          <ArrowLeftRight />
+        </button>
+      </div>
+      <p className="line-meta">
+        {mode(route.mode)} <span>·</span> {t(`${stops.length} stops`, `${stops.length} बिसौनी`)}{" "}
+        <span>·</span> {(line.length / 1000).toFixed(1)} km <span>·</span> {money(route.fare)}
+      </p>
+      {vehicle && (
+        <div className="vehicle-card">
+          <div className="flex items-center justify-between gap-2">
+            <strong className="flex min-w-0 items-center gap-2">
+              <BusFront />
+              <span className="truncate">{vehicle.name}</span>
+            </strong>
+            <span className="flex shrink-0 items-center gap-1.5">
+              <Radio />
+              {t(`${Math.floor(age / 1000)}s ago`, `${Math.floor(age / 1000)} सेकेन्ड अघि`)}
+            </span>
+          </div>
+          {vehicle.offRoute || stale ? (
+            <p className="warning flex items-center gap-2">
+              <TriangleAlert />
+              {stale
+                ? t("Signal delayed. Last position only.", "पछिल्लो स्थान मात्र।")
+                : t("Off route. Predictions paused.", "मार्ग बाहिर। समय उपलब्ध छैन।")}
+            </p>
+          ) : (
+            <p>
+              {Math.round(vehicle.speed)} km/h ·{" "}
+              {inbound ? t("Returning to", "फर्कँदै") : t("Next", "अर्को")}{" "}
+              {inbound
+                ? name(stops[0])
+                : predictions[0]
+                  ? name(predictions[0].stop)
+                  : name(destination(line, direction))}
+            </p>
+          )}
+          <button type="button" className="quiet" onClick={showLine}>
+            {t("Show full route", "पूरै मार्ग हेर्नुहोस्")}
+            <ChevronRight />
+          </button>
+        </div>
+      )}
+      {missing && !feed.loading && (
+        <Empty icon={MapPinOff} title={t("Vehicle signal unavailable", "सवारीको स्थान उपलब्ध छैन")}>
+          {t("Choose another vehicle on this route.", "अर्को सवारी छान्नुहोस्।")}
+        </Empty>
+      )}
+      <div className="segmented">
+        <button type="button" aria-pressed={!list} onClick={() => setList(false)}>
+          {t("Stops", "बिसौनीहरू")}
+        </button>
+        <button type="button" aria-pressed={list} onClick={() => setList(true)}>
+          {t("Vehicles", "सवारीहरू")} ({units.length})
+        </button>
+      </div>
+      {list ? (
+        units.length ? (
+          units.map((v) => (
+            <VehicleRow
+              key={v.id}
+              line={line}
+              vehicle={v}
+              onSelect={() => {
+                setList(false);
+                onVehicle(v);
+              }}
+            />
+          ))
+        ) : (
+          <Empty icon={BusFront} title={t("No recent signals", "नयाँ विवरण छैन")} />
+        )
+      ) : (
+        <ol className="timeline">
+          {stops.map((s, i) => {
+            const prediction = vehicle
+              ? predictions.find((p) => p.stop.id === s.id)
+              : feed.board.get(s.id)?.find((a) => a.line === line && a.direction === direction);
+            const passed = vehicle && !inbound && !stale && !vehicle.offRoute && !prediction;
+            return (
+              <li key={s.id} className={passed ? "passed" : ""}>
+                <button
+                  type="button"
+                  onClick={() => onStop(s)}
+                  className={`timeline-row ${next === s.id ? "next" : ""}`}
+                >
+                  <span className="track" style={{ color: route.color }}>
+                    <span />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <strong>{name(s)}</strong>
+                    {(i === 0 || i === stops.length - 1 || next === s.id) && (
+                      <small>
+                        {next === s.id ? t("Next stop", "अर्को बिसौनी") : t(s.nameNe, s.name)}
+                      </small>
+                    )}
+                  </span>
+                  {prediction && (
+                    <span className="eta">
+                      <strong>{when((prediction.at - feed.now) / 1000)}</strong>
+                      {vehicle && <small>{time(prediction.at)}</small>}
+                    </span>
+                  )}
+                  <ChevronRight className="chevron" />
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <p className="panel-note">
+        {t(
+          "Select a stop to see departures in both directions. Fares are illustrative.",
+          "दुवै दिशाका सवारी हेर्न बिसौनी छान्नुहोस्। भाडा अनुमानित छ।",
+        )}
+      </p>
+    </>
+  );
+}
