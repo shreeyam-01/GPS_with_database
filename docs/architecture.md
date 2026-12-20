@@ -1,0 +1,285 @@
+# How Aayo works
+
+A rider downloads the network and a small, changing list of vehicle positions.
+The phone calculates nearby stops, departures and connections. A single Bun
+process accepts device reports, maintains the fleet and serves the website.
+The same [transit package](../packages/transit/src) defines geometry and units
+on both sides.
+
+## Deployment and boundaries
+
+```mermaid
+flowchart TB
+  Rider["Rider browser<br/>Map and trip planner"] -->|Public reads, optional account| TLS
+  Admin["Operator browser<br/>Fleet dashboard"] -->|Session cookie| TLS
+  Device["GPS unit or mounted phone"] -->|Device token| TLS
+  subgraph Host["Linux host"]
+    TLS["Caddy · HTTPS"] -->|Loopback| API["Bun AOT · Hono"]
+    Web["Vite build<br/>UI, fonts and street layers"] -->|Load at boot| API
+    Routes["Bundled pilot or NETWORK_PATH"] -->|Validate and index| API
+    API <-->|Transactions| DB[("SQLite + WAL")]
+    API -->|Mode and cleanup| Health["GET /healthz"]
+  end
+```
+
+The diagram shows [live mode](deployment.md). The [local demo](simulation.md)
+uses plain HTTP on loopback, a separate database and an in-process simulator
+that sends real HTTP requests. A live server never starts the simulator.
+The network's `demo` flag describes the process mode; `source` describes
+the catalogue. A live GPS report can still refer to an illustrative route.
+
+The Bun workspace contains three packages:
+
+- `@aayo/server` uses [Bun.serve and Hono](../backend/src/main.ts) for one
+  origin, `bun:sqlite` for storage and Zod for the wire formats. It performs
+  the map matching once per report, so readers share the result.
+- `@aayo/web` uses [TanStack Router](../frontend/src/main.tsx) for map, route,
+  saved and trip URLs. Account, operator and tracker screens load on demand.
+  TanStack Query owns remote data, refreshes, cancellation and pending
+  preference changes. TanStack Table sorts and pages the filtered fleet.
+  Tailwind and component CSS handle the phone sheet and desktop side panel.
+- `@aayo/transit` exports [types](../packages/transit/src/types.ts),
+  [geometry](../packages/transit/src/geometry.ts), [departures](../packages/transit/src/arrivals.ts)
+  and [planning](../packages/transit/src/planner.ts). The server imports
+  `@aayo/transit/network` separately. The browser receives the active catalogue
+  over HTTP so an operator can replace the pilot without a client rebuild.
+
+## One GPS report
+
+```mermaid
+sequenceDiagram
+  participant D as Assigned device
+  participant H as Hono
+  participant F as Fleet store
+  participant S as SQLite
+  participant R as Rider browser
+  D->>H: POST /api/telemetry with Bearer token
+  H->>H: Check JSON, bounds and clock
+  H->>F: Validated reading and device credential
+  F->>S: Begin immediate, read assignment and latest fix
+  alt Disabled, unassigned, out of order or too frequent
+    F->>S: Roll back
+    F-->>H: Reject report
+    H-->>D: 401, 409 or 429
+  else Exact retry of latest fix
+    F->>S: End transaction without writing
+    H-->>D: 202 duplicate
+  else New fix
+    F->>F: Project onto assigned route and infer direction
+    F->>S: Replace device fix and commit
+    H-->>D: 202 accepted
+  end
+  R->>H: GET /api/network
+  H-->>R: Stops, routes, mode, source and version
+  loop Visible rider page, every 5 seconds
+    R->>H: GET /api/live
+    H-->>R: Shared snapshot with networkVersion
+    R->>R: Check version, age fixes and update predictions
+  end
+```
+
+The [device protocol](devices.md#send-a-gps-fix) uses ISO 8601 capture time
+and separate latitude and longitude fields. Responses use Unix milliseconds
+and WGS84 `[longitude, latitude]`. Speeds are km/h, headings are degrees
+clockwise from north, and distances are metres. The interface displays Nepal
+time (`Asia/Kathmandu`, UTC+05:45).
+
+The server resolves the vehicle and route from the enabled device. It checks
+the assignment, reading order and minimum reporting interval under one write
+lock. Identical retries retain their original age. Device IDs, token hashes,
+receipt timestamps and administrative events stay out of the public feed.
+The [fleet store](../backend/src/fleet.ts) records both the original position
+and its distance along the assigned shape.
+
+### Public reads
+
+| Path | Response | Use |
+| --- | --- | --- |
+| `GET /api/network` | `Network`: `routes`, `stops`, `source`, `demo`, `version` | Load once, build an index and revalidate when service changes. |
+| `GET /api/live` | `Snapshot`: `time`, `networkVersion`, `vehicles` | Replace the previous snapshot. An empty list is valid. |
+| `GET /valley.json`, `GET /streets.json` | Vector paths and labels | Draw [local street data](geography.md). The second layer is optional at low zoom. |
+| `GET /healthz` | `status` and, on success, `mode` | Check [readiness](maintenance.md), independently of vehicle freshness. |
+
+Each vehicle includes public `id`, `name`, `routeId`, `point`, `recordedAt`,
+`speed`, `heading`, `distance`, `direction`, `offRoute` and `simulated`.
+`distance` is the offset from the first vertex even when `direction` is `-1`.
+`1` follows the listed stop order; `-1` follows the reverse order. A stopped
+simulator unit may include `departAt`. Inspect real response shapes locally
+with `curl -fsS http://127.0.0.1:3000/api/network` and
+`curl -fsS http://127.0.0.1:3000/api/live`.
+
+## From positions to a trip
+
+```mermaid
+flowchart TD
+  Start["Network and latest snapshot"] --> Version{"Versions agree?"}
+  Version -->|No| Reload["Refresh catalogue and withhold mismatched positions"]
+  Version -->|Yes| Age{"Age and route match"}
+  Age -->|Over 5 min| Gone["Remove from public results"]
+  Age -->|Over 45 s or off route| Last["Show signal status, suppress predictions"]
+  Age -->|Fresh and on route| Times["Forecast arrival and departure at each stop"]
+  Times --> Board["Index departures by stop and direction"]
+  Board --> Pick["Select feasible rides and advance one boarding"]
+  Pick -->|Better arrival at another stop| Next["Allow 4 min to transfer at that stop"]
+  Next --> Pick
+  Pick -->|Search complete| Found{"Timed path to destination?"}
+  Found -->|Yes| Trip["Compare arrival times and fewer changes"]
+  Found -->|No| Static["Search route geometry with nominal times and no waits"]
+```
+
+1. **Match.** The index accumulates distances in a local plane at 27.7° N.
+   Project onto the nearest line segment. At a shared vertex, prefer the
+   segment aligned with the heading. Over 250 m from the line counts as off
+   route. Below 3 km/h retain the most recent continuous on-route direction
+   away from the terminals. Shape changes trigger a rematch on startup.
+2. **Forecast.** The nominal speed is the catalogue speed. With an observed
+   speed of at least 3 km/h, use `0.75 × nominal + 0.25 × min(observed, 2 × nominal)`.
+   Travel time is `metres × 3600 / speed` milliseconds. Add a 12 s dwell at
+   intermediate stops. Arrival on the vehicle timeline and the last boarding
+   time on the stop board differ by the dwell. For GPS, proximity within
+   30 m at low speed or 5 m in motion approximates presence at a stop.
+3. **Handle terminals.** A GPS fix predicts only as far as the current
+   terminal. Fresh simulated units have a known 45 s turn and repeat interval.
+   The board represents one cycle per unit and computes later departures
+   on demand. A rider viewing a future boarding can switch to the vehicle's
+   current trip. Delayed and off-route units offer neither kind of prediction.
+4. **Plan.** Start at the chosen stop and relax downstream arrivals one
+   boarding at a time. Keep an improvement only when it reaches a stop earlier.
+   Changing vehicles requires a shared stop ID and 240 s. Equal-speed simulated
+   services need only the earliest feasible unit per line and direction.
+   Evaluate GPS units individually because a faster vehicle can overtake
+   another. Offer the fastest arrival first and retain alternatives that
+   require fewer changes. Sum flat NPR fares once per leg.
+5. **Degrade gracefully.** Without a complete timed path, run the search on
+   route geometry and nominal speeds, include transfer allowances and label
+   the result as excluding waits. A disconnected pair has no itinerary.
+   Stop boards list the directions that lack estimates separately, using the
+   catalogue to exclude departures past a terminal.
+   A service interruption still ages the last snapshot against elapsed client
+   time. A new catalogue version forces a refresh before projections are reused.
+
+There are no walking paths between different stops, direction-specific
+platforms, service calendars or traffic predictions. Each is a separate
+data requirement. The [reference check](simulation.md#check-the-journeys)
+measures agreement with the simulator. Field accuracy requires observed trips.
+
+## Storage and identity
+
+```mermaid
+erDiagram
+  VEHICLES o|--o| DEVICES : "assigned to"
+  DEVICES ||--o| FIXES : "latest reading"
+  VEHICLES {
+    text id PK
+    text name
+    text route_id
+    int simulated
+    text revision
+  }
+  DEVICES {
+    text id PK
+    text token_hash UK
+    text vehicle_id FK,UK
+    int assigned_at
+    int enabled
+    int simulated
+    text revision
+  }
+  FIXES {
+    text device_id PK,FK
+    int recorded_at
+    int received_at
+    real lon
+    real lat
+    real speed
+    real heading
+    real distance
+    int direction
+    int off_route
+    text shape_version
+  }
+  ACCOUNTS {
+    int id PK
+    text username UK
+    text password_hash
+    text preferences
+  }
+  EVENTS {
+    int id PK
+    int at
+    text action
+    text subject
+  }
+  SETTINGS {
+    int singleton PK
+    int demo
+  }
+```
+
+[SQLite schema v4](../backend/src/database.ts) uses strict tables, foreign
+keys, WAL and `synchronous=NORMAL`. A power failure can lose recent commits.
+The `settings` row locks a file to one mode. Routes live in the catalogue;
+startup checks all actual `route_id` references. Each nullable assignment is
+unique and each device has at most one fix. The server normally removes
+fixes older than 24 h within one minute. The last 500 fleet changes retain
+the action and subject ID; the dashboard reads the newest 100.
+
+| Principal | State and permitted writes |
+| --- | --- |
+| Guest | Public reads; local bookmarks and language. Nearest-stop coordinates stay on the device. |
+| Rider | Optional username and Argon2id password hash. Own preferences, password and deletion. Selected stop IDs can reveal travel habits. |
+| Operator | Reserved `admin` row; external password. Own preferences plus vehicle, device and assignment changes. |
+| Sender | One random 32-byte device token. The database stores its SHA-256 digest. Can submit its own readings only. |
+
+The [session layer](../backend/src/auth.ts) reads the account role on the
+server and checks the origin of browser writes. Cookies refer to process-local
+sessions that expire after eight hours or a restart. The [preference API](accounts.md#saving-preferences)
+compares a revision in the same transaction as the update. Other devices
+can refresh without losing unrelated edits. [Fleet changes](devices.md#administrative-api)
+use a quoted `If-Match` revision. Routine telemetry does not change editor
+revisions. Moving or disabling a device, rotating a key or changing a vehicle's
+route clears the previous fix. Use [online backups and offline restores](backup.md)
+and protect every copy.
+
+## Caching and drawing
+
+- The [HTTP layer](../backend/src/responses.ts) serves only known build files.
+  Fingerprinted assets have a one-year immutable lifetime. HTML, notices,
+  map data and the catalogue revalidate with weak ETags. Eligible payloads
+  over 1 KiB are gzip-compressed once per representation.
+- The server shares a serialized live snapshot for up to one second. Fleet
+  edits invalidate it immediately. Live, session, admin and health responses
+  use `no-store`. The [rider query](../frontend/src/rider/network.tsx) refreshes
+  visible pages every five seconds and keeps the catalogue fresh for five
+  minutes. The dashboard refreshes every ten seconds.
+- [Canvas rendering](../frontend/src/map/TransitMap.tsx) separates the streets
+  from the transit overlay. Spatial batches limit street drawing to the
+  viewport. Short pans and pinches reuse buffered pixels. Detailed streets
+  load around zoom 16. Markers favor the selected vehicle and avoid collisions,
+  with at most 48 vehicle symbols. Search and route lists reach vehicles
+  hidden at a given zoom. The map needs no remote tile or font requests.
+- The [GPS reporting area](devices.md#send-a-gps-fix) extends beyond the
+  [street extract](geography.md#drawing-conventions). Selecting a vehicle
+  outside that extract shows its last coordinates and the assigned route.
+  The marker returns when the vehicle re-enters the mapped area.
+
+See [performance](performance.md) for measured load and limits.
+
+## Moving from the starter
+
+This replaces the in-memory Flask app, sample sender, standalone map and
+earlier frontend. The starter kept the five sample positions in process;
+there is no durable starter database to migrate. Keep a copy of any external
+operator data and configuration. Build from the lockfile in the repository
+root and switch the UI, server and sender configuration together.
+
+| Earlier integration | Replacement |
+| --- | --- |
+| `/api/metadata`, `/api/stops`, `/api/routes` and detail URLs | Read `/api/network` and index its stops and routes by ID. |
+| `/api/vehicles` | Read `/api/live` and compare `networkVersion` with the catalogue. |
+| Route ETA and `/api/trip-plan` endpoints | Compute `departures` and `plan` in `@aayo/transit`, or open `/plan?from=sankhu&to=aakashdhara`. |
+| Sender posting to `/gps` or the old telemetry body | [Register and assign](devices.md) each device, then use the authenticated `/api/telemetry` contract. |
+| Flask development server and separate client | One origin for the built site and API, or the [Vite development proxy](../tools/dev.ts). |
+
+Old clients need these changes. There is no compatibility shim. Test in an
+isolated deployment before redirecting a fleet.

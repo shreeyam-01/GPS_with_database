@@ -56,7 +56,9 @@ Age is measured from the GPS reading to the server snapshot, in seconds.
 | Stale | Over 45 s old, including previously off-route readings. Check power, signal and phone visibility. No arrival estimates. |
 
 Stale and off-route positions can still appear publicly through **5 minutes**
-after capture. Stopping the sender leaves the last fix in place. The server
+after capture. If a position falls outside the [street map](geography.md#drawing-conventions),
+the rider screen shows the last coordinates and route with a coverage warning.
+Stopping the sender leaves the last fix in place. The server
 keeps one fix per device; [cleanup](maintenance.md) removes fixes older than
 24 hours at startup and normally once a minute.
 

@@ -1,4 +1,11 @@
-# Local backend benchmark
+# Local performance measurements
+
+The [backend benchmark](../tools/benchmark.ts) measures a compiled server
+under a fixed load. The [browser measurements](#browser-measurements) cover
+search and map interactions separately. For the default fleet size and
+the service assumptions, see [simulation](simulation.md).
+
+## Repeat the backend benchmark
 
 From the repository root with Bun 1.5.0 and dependencies installed:
 
@@ -43,31 +50,95 @@ read has a 2 s timeout, and shutdown allows 5 s before a forced stop.
   point. CPU uses `getconf CLK_TCK` and 100% denotes one core. Unavailable
   counters appear as `null`.
 
-## Example run · 2026-12-20
+## Three runs · 2026-12-20
 
-One local run with Bun 1.5.0, Linux 7.0.0-48-generic x86-64, ext4 and an
-Intel Core Ultra 7 270K Plus. The fixture was a copy of the compiled demo
-(SHA-256 `da64e52b25043a4252f96b391c23076b39701013df0841f73aacaac43b777006`)
-and frontend build (`index-lg2V_jx6.js`) available during development.
+The three consecutive runs used `d0cf71b`, Bun `1.5.0+9749a871a`, SQLite
+3.54.1, Linux 7.0.0-48-generic x86-64, ext4 and an Intel Core Ultra 7
+270K Plus. The machine was shared. The executable was 80,665,552 bytes
+(SHA-256 `feb9feceefffc8610c7e293880b1a094585cbeadd0b8313c66bc895d47562227`).
 
-Startup took **181.75 ms**. All 300 warmup reads succeeded. The measured
-window completed **900/900 reads** (60/s), with zero missed slots and zero
-failures. Latency was **0.67 ms p50** and **1.47 ms p95**. All 600 vehicles
-advanced; the oldest observed fix was 11,077 ms old. The server used 0.23 CPU
-seconds (1.53% of one core), ending at 45,588 KiB RSS with a 52,180 KiB peak.
+Each run completed **300/300 warmup and 900/900 measured reads**. There
+were no missed slots or failures. All 600 vehicles advanced during every
+measured window. The simulator's nominal load was 60 GPS reports/s,
+in addition to the 60 rider reads/s.
 
-| Response | Encoding | Body bytes |
-| --- | --- | ---: |
-| `/api/live` (first snapshot) | gzip | 13,713 |
-| `/api/network` | gzip | 11,656 |
-| `/valley.json` | gzip | 583,063 |
-| `/streets.json` | gzip | 657,137 |
-| `/` | identity | 778 |
+| Run | Startup (ms) | Read p50 (ms) | Read p95 (ms) | Oldest fix (ms) | CPU (% of one core) | End RSS (KiB) | Peak RSS (KiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 150.05 | 1.69 | 3.03 | 11,093 | 3.33 | 54,164 | 59,240 |
+| 2 | 136.92 | 1.87 | 2.93 | 11,076 | 3.53 | 54,488 | 59,304 |
+| 3 | 143.65 | 1.81 | 2.85 | 11,064 | 3.33 | 53,980 | 59,388 |
 
-Sizes count encoded bytes before decompression, checked against
-`Content-Length` when present. They exclude headers and transport overhead.
-The HTML row excludes linked assets. Snapshot size varies with GPS data.
+These short loopback samples cannot establish maximum throughput, concurrent
+rider capacity, long-run memory use or cellular network latency.
 
-This short, fixed-rate loopback sample measures one build on a shared host.
-It does not establish maximum throughput, concurrent rider capacity, long-run
-memory use, browser rendering time or latency over a mobile network.
+## Bytes over HTTP
+
+| Response | Body bytes | Delivery |
+| --- | ---: | --- |
+| `/` | 778 | Identity, HTML only |
+| `/assets/index-DSbruxcQ.js` | 133,182 | Gzip, initial script |
+| `/assets/index-BX4f0zyH.css` | 10,113 | Gzip, initial styles |
+| `/api/network` | 11,690 | Gzip, pilot catalogue |
+| `/api/live` | 16,525 / 16,607 / 16,494 | Gzip, first 600-vehicle snapshot of each run |
+| `/valley.json` | 583,063 | Gzip, base layer |
+| `/streets.json` | 657,137 | Gzip, fetched at street zoom |
+| `/licenses.txt` | 3,636 | Gzip, on demand |
+
+These are individual bodies, excluding HTTP headers and transport overhead.
+Snapshot size changes with vehicle data. Fonts, icons and lazy-loaded screens
+are separate requests. The script, styles and notices were measured with
+additional `Accept-Encoding: gzip` requests to the same build. The server
+uses Bun gzip level 4; [geography checks](geography.md#rebuild) use Python
+gzip level 9, so their byte counts differ.
+
+The [browser cache test](../e2e/map.spec.ts) opens the default view, zooms
+into street detail and back out, then zooms in again. It checks that each
+layer downloads once, both accept conditional reads with empty `304`
+responses, the fingerprinted script is immutable and the live feed sends
+`no-store`. All page requests in that flow stay on the app origin.
+
+## Browser measurements
+
+Headless Chromium 161.0.8219.4 via Playwright 1.66.1 on the same Linux
+host, using the built website. These diagnostics are sensitive to frame
+scheduling, browser versions and background load.
+
+### Search
+
+The control used `frontend/src/rider/Search.tsx` from `1a592b6` in the
+same Vite build as the current [search component](../frontend/src/rider/Search.tsx).
+Both versions received identical captured catalogue and snapshot responses
+per case. The pilot had 145 stops and 530 vehicles. The synthetic catalogue
+had 20 lines of 100 distinct stops and no vehicles. Its purpose was to
+exercise the largest supported stop list.
+
+| Case | Open p50 / p95 (ms) | Enter query p50 / p95 (ms) | Initial stop rows |
+| --- | ---: | ---: | ---: |
+| Pilot, control | 58.7 / 62.3 | 33.3 / 34.1 | 145 |
+| Pilot, current | 33.2 / 34.0 | 33.4 / 33.7 | 32 |
+| 2,000 stops, control | 354.8 / 466.8 | 116.4 / 137.1 | 2,000 |
+| 2,000 stops, current | 33.2 / 37.1 | 33.3 / 34.0 | 32 |
+
+Use a 390 × 844 touch viewport, device scale factor 2 and 4× CPU
+throttling. Wait for network idle and fonts. In a fresh context, open
+search, set the input to `an` for the pilot or `Station 1` for the large
+catalogue, dispatch one input event and close. Time each open and input
+from a frame boundary through two `requestAnimationFrame` callbacks.
+Use one warmup and eight measured rounds per context, in control, current,
+current, control order. Each row summarizes 16 measurements by nearest
+rank; the p95 is the slowest sample at this size.
+
+The two-frame wait gives a floor near 33 ms here. The main gain is in
+opening a large list. Further results are available through scrolling or
+**Show more**. The [rider tests](../e2e/rider.spec.ts) exercise keyboard
+navigation and selection beyond the first batch.
+
+### Map gestures
+
+With the default demo and no CPU throttle, dispatch 40 wheel events at
+the centre of the map on consecutive animation frames, alternating
+`deltaY` between 30 and −30. Discard the first four intervals. The median
+interval was 16.7 ms for all four layouts. The p95 was 16.8 ms at 390 × 844
+and 1440 × 900, and 16.9 ms at 320 × 568 and 640 × 360. The desktop used
+device scale factor 1 and the other layouts used 2. These intervals measure
+callback cadence; they cannot tell whether each frame was displayed.
