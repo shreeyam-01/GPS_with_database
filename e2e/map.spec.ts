@@ -1,5 +1,50 @@
 import { expect, type Page, test } from "@playwright/test";
 
+test("the map defers street detail and reuses both layers without external requests", async ({
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  const urls: URL[] = [];
+  page.on("request", (request) => urls.push(new URL(request.url())));
+  const [base, live, script] = await Promise.all([
+    page.waitForResponse("**/valley.json"),
+    page.waitForResponse("**/api/live"),
+    page.waitForResponse(/\/assets\/index-[\w-]+\.js$/),
+    page.goto("/"),
+  ]);
+  expect(live.headers()["cache-control"]).toBe("no-store");
+  expect(script.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
+  const requests = (path: string) => urls.filter((url) => url.pathname === path).length;
+  const map = page.getByRole("region", { name: "Transit map" });
+  await expect(map.getByRole("button", { name: "Ratna Park" })).toBeInViewport();
+  expect(requests("/streets.json")).toBe(0);
+  if (isMobile) await map.getByRole("button", { name: "Map layers" }).click();
+  const zoomIn = map.getByRole("button", { name: "Zoom in" });
+  const zoomOut = map.getByRole("button", { name: "Zoom out" });
+  const detailResponse = page.waitForResponse("**/streets.json");
+  for (let i = 0; i < 4; i++) await zoomIn.click();
+  const detail = await detailResponse;
+  for (const layer of [base, detail]) {
+    await layer.finished();
+    const headers = layer.headers();
+    expect(headers["content-encoding"]).toBe("gzip");
+    expect(headers["cache-control"]).toBe("no-cache");
+    expect(headers.etag).toBeTruthy();
+    const repeat = await page.request.get(layer.url(), {
+      headers: { "If-None-Match": headers.etag },
+    });
+    expect(repeat.status()).toBe(304);
+    expect((await repeat.body()).length).toBe(0);
+  }
+  await zoomOut.click();
+  await zoomIn.click();
+  await expect(map.locator(".map-scale")).toHaveText("100 m");
+  expect(requests("/valley.json")).toBe(1);
+  expect(requests("/streets.json")).toBe(1);
+  expect(urls.filter((url) => url.origin !== baseURL)).toEqual([]);
+});
+
 const corridors = {
   horizontal: { point: [85.31722, 27.70615], heading: 270, distance: 98 },
   vertical: { point: [85.31622, 27.70515], heading: 0, distance: 111 },
