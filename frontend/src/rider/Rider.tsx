@@ -467,6 +467,10 @@ export function Rider() {
                 setFilter={setFilter}
                 favorites={favorites}
                 open={(a) => showVehicle(a.vehicle, a)}
+                openRoute={(id, direction) => {
+                  setSheet("normal");
+                  go("/", { stop: stop.id, line: id, reverse: direction === -1 });
+                }}
                 locate={() => locate()}
                 distance={location ? metres(location, stop.point) : undefined}
                 plan={() => {

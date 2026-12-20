@@ -1,8 +1,8 @@
-import type { Arrival, Stop } from "@aayo/transit";
+import { type Arrival, type Direction, destination, type Stop } from "@aayo/transit";
 import { BusFront, ChevronRight, CornerUpRight, LocateFixed, Navigation } from "lucide-react";
 import { Badge, Empty, type Favorites, type Filter, ModeFilter, Save } from "./common";
 import { useLanguage } from "./language";
-import type { Feed } from "./network";
+import { type Feed, useNetwork } from "./network";
 
 type Props = {
   stop: Stop;
@@ -11,6 +11,7 @@ type Props = {
   filter: Filter;
   setFilter: (mode: Filter) => void;
   open: (arrival: Arrival) => void;
+  openRoute: (id: string, direction: Direction) => void;
   plan: () => void;
   locate: () => void;
   distance?: number;
@@ -23,20 +24,33 @@ export function StopBoard({
   filter,
   setFilter,
   open,
+  openRoute,
   plan,
   locate,
   distance,
 }: Props) {
   const { t, name, mode, when, time } = useLanguage();
+  const { index } = useNetwork();
   const board = feed.board.get(stop.id) ?? [];
   const groups = new Map<string, Arrival[]>();
   for (const a of board) {
     if (filter !== "all" && a.line.route.mode !== filter) continue;
     const key = `${a.line.route.id}:${a.direction}`;
     const items = groups.get(key) ?? [];
-    items.push(a);
+    if (items.length < 2) items.push(a);
     groups.set(key, items);
   }
+  // GPS coverage can differ by direction. Keep the catalogue useful even
+  // before the first device checks in or after a feed interruption.
+  const untimed = (index.serving.get(stop.id) ?? []).flatMap((line) => {
+    if (filter !== "all" && line.route.mode !== filter) return [];
+    return ([1, -1] as const).flatMap((direction) => {
+      const key = `${line.route.id}:${direction}`;
+      const end = destination(line, direction);
+      if (end.id === stop.id || groups.has(key)) return [];
+      return [{ key, route: line.route, direction, end }];
+    });
+  });
   return (
     <>
       <div className="stop-head">
@@ -69,8 +83,12 @@ export function StopBoard({
       </div>
       <ModeFilter value={filter} onChange={setFilter} />
       <div className="board-head">
-        <h2>{t("Next departures", "अब छुट्ने सवारी")}</h2>
-        <span className={feed.unavailable ? "warning" : ""}>
+        <h2>
+          {groups.size || feed.loading
+            ? t("Next departures", "अब छुट्ने सवारी")
+            : t("Routes at this stop", "यो बिसौनीका मार्गहरू")}
+        </h2>
+        <span className={feed.unavailable || (!feed.loading && !groups.size) ? "warning" : ""}>
           <span className="signal-dot" />
           {feed.mismatch
             ? t("Updating", "अद्यावधिक")
@@ -78,7 +96,9 @@ export function StopBoard({
               ? t("Offline", "अफलाइन")
               : feed.loading
                 ? t("Loading", "लोड हुँदैछ")
-                : t("Updating", "अद्यावधिक")}
+                : groups.size
+                  ? t("Updating", "अद्यावधिक")
+                  : t("No estimates", "अनुमान उपलब्ध छैन")}
         </span>
       </div>
       {feed.loading ? (
@@ -108,30 +128,53 @@ export function StopBoard({
             </button>
           );
         })
-      ) : (
-        <Empty
-          icon={BusFront}
-          title={
-            feed.unavailable
-              ? t("Departures unavailable", "प्रस्थान विवरण उपलब्ध छैन")
-              : t("No current departures", "अहिले सवारी उपलब्ध छैन")
-          }
-        >
-          {t(
-            "Try another stop or vehicle type. Only recent GPS reports are used.",
-            "अर्को बिसौनी वा सवारी छान्नुहोस्।",
-          )}
+      ) : !untimed.length ? (
+        <Empty icon={BusFront} title={t("No routes for this type", "यो प्रकारका मार्ग छैनन्")}>
+          <button type="button" className="quiet" onClick={() => setFilter("all")}>
+            {t("Show all vehicle types", "सबै सवारी देखाउनुहोस्")}
+          </button>
         </Empty>
+      ) : null}
+      {!feed.loading && untimed.length > 0 && (
+        <>
+          {groups.size > 0 && (
+            <h2 className="section-label">
+              {t("Directions without estimates", "समय अनुमान नभएका दिशाहरू")}
+            </h2>
+          )}
+          {untimed.map(({ key, route, direction, end }) => (
+            <button
+              type="button"
+              key={key}
+              className="list-row"
+              onClick={() => openRoute(route.id, direction)}
+            >
+              <Badge route={route} />
+              <span className="row-text">
+                <strong>{name(end)}</strong>
+                <small>
+                  {mode(route.mode)} · {t("View stops", "बिसौनी हेर्नुहोस्")}
+                </small>
+              </span>
+              <ChevronRight className="chevron" />
+            </button>
+          ))}
+        </>
       )}
       <button type="button" className="near-button" onClick={locate}>
         <LocateFixed />
         {t("Find my nearest stop", "मेरो नजिकको बिसौनी")}
       </button>
       <p className="panel-note">
-        {t(
-          "Times are estimates based on recent vehicle positions.",
-          "आगमन समय पछिल्लो स्थानमा आधारित अनुमान हो।",
-        )}
+        {untimed.length
+          ? t(
+              "We can’t estimate departures for routes shown without a time. Check service with the operator.",
+              "समय नदेखाइएको दिशाका लागि ताजा विवरण छैन। सञ्चालकसँग सेवा पक्का गर्नुहोस्।",
+            )
+          : t(
+              "Times are estimates based on recent vehicle positions.",
+              "आगमन समय पछिल्लो स्थानमा आधारित अनुमान हो।",
+            )}
       </p>
     </>
   );

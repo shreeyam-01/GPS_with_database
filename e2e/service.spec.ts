@@ -48,13 +48,53 @@ test("catalogue and live requests recover independently, including the first emp
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText(/Vehicle updates unavailable/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
+  const panel = page.getByRole("complementary");
+  const untimed = panel.getByRole("button", { name: /^B1 Bhaktapur Bus · View stops/ });
+  await expect(untimed).toBeVisible();
+  await expect(panel.getByRole("button", { name: /^B1 Ratna Park/ })).toHaveCount(0);
   noFeed = false;
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect(page.getByRole("heading", { name: "No current departures" })).toBeVisible();
+  await expect(panel.getByText("No estimates", { exact: true })).toBeVisible();
   await expect(page.getByText(/Vehicle updates unavailable/)).toHaveCount(0);
+  await untimed.click();
+  await expect(panel.getByRole("list", { name: "Route stops" })).toBeVisible();
+  await expect(panel.getByRole("listitem").first()).toContainText("Ratna Park");
+  await expect(panel.getByRole("listitem").last()).toContainText("Bhaktapur");
+  await expect(panel.locator(".eta")).toHaveCount(0);
   await page.goto("/plan?from=kirtipur&to=bhaktapur");
   await expect(page.getByText(/Wait time is excluded/)).toBeVisible();
   await expect(page.getByText(/Reach by/)).toHaveCount(0);
+});
+
+test("partial coverage keeps the unreported return direction available without an ETA", async ({
+  page,
+}) => {
+  const data = await network(page);
+  await page.route("**/api/live", (r) => r.fulfill({ json: report(data) }));
+  await page.goto("/?stop=koteshwor");
+  const panel = page.getByRole("complementary");
+  await panel.getByRole("button", { name: "Bus", exact: true }).click();
+  const forward = panel.getByRole("button", { name: /^B1 Bhaktapur/ });
+  const reverse = panel.getByRole("button", { name: /^B1 Ratna Park/ });
+  await expect(forward).toContainText("Valley One");
+  await expect(forward).toContainText(/\d+ min/);
+  await expect(reverse).toContainText("View stops");
+  await expect(reverse.locator(".eta")).toHaveCount(0);
+  await expect(panel.getByText("Directions without estimates")).toBeVisible();
+  await expect(panel.getByRole("button", { name: /^B9 Koteshwor/ })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /^B9 Sanga/ })).toBeVisible();
+  await expect(panel.getByRole("button", { name: /^S1 / })).toHaveCount(0);
+  await reverse.click();
+  await expect(panel.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
+  await expect(panel.getByRole("listitem").first()).toContainText("Bhaktapur");
+  await expect(panel.locator(".eta")).toHaveCount(0);
+  await panel.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(panel.getByRole("heading", { name: "Koteshwor" })).toBeVisible();
+  await panel.getByRole("button", { name: "Tempo", exact: true }).click();
+  await expect(panel.getByText("No routes for this type")).toBeVisible();
+  await panel.getByRole("button", { name: "Show all vehicle types" }).click();
+  await expect(reverse).toBeVisible();
+  await expect(panel.getByRole("button", { name: /^S1 Lagankhel/ })).toBeVisible();
 });
 
 test("route and stop controls still work when the street layer fails", async ({ page }) => {
@@ -129,7 +169,8 @@ test("a fresh off-route sample stays inspectable without offering a departure", 
     route.fulfill({ json: report(data, { offRoute: true, point: [85.32, 27.72] }) }),
   );
   await page.goto("/");
-  await expect(page.getByText("No current departures")).toBeVisible();
+  await expect(page.getByText("No estimates", { exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary").locator(".eta")).toHaveCount(0);
   await page.goto("/routes?line=B1&vehicle=probe-1");
   const details = page.getByRole("complementary");
   await expect(details.getByText("Off route. Predictions paused.")).toBeVisible();

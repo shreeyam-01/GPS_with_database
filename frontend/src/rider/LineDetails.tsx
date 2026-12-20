@@ -65,11 +65,22 @@ export function LineDetails({
     selection.reverse !== (vehicle.direction === -1);
   const predictions = scheduled?.timeline ?? (vehicle ? upcoming(line, vehicle, feed.now) : []);
   const next = scheduled ? undefined : predictions[0]?.stop.id;
+  const times = new Map(predictions.map((p) => [p.stop.id, p.at]));
+  if (!vehicle) {
+    for (const stop of stops) {
+      const departure = feed.board
+        .get(stop.id)
+        ?.find((a) => a.line === line && a.direction === direction);
+      if (departure) times.set(stop.id, departure.at);
+    }
+  }
   const timelineLabel = scheduled
     ? t("Scheduled trip", "निर्धारित यात्रा")
-    : vehicle
-      ? t("Estimated arrivals for this vehicle", "यो सवारीको अनुमानित आगमन")
-      : t("Next departure at each stop", "हरेक बिसौनीबाट अर्को प्रस्थान");
+    : !times.size
+      ? t("Route stops", "मार्गका बिसौनीहरू")
+      : vehicle
+        ? t("Estimated arrivals for this vehicle", "यो सवारीको अनुमानित आगमन")
+        : t("Next departure at each stop", "हरेक बिसौनीबाट अर्को प्रस्थान");
   return (
     <>
       <div className="detail-bar">
@@ -194,10 +205,8 @@ export function LineDetails({
       ) : (
         <ol className="timeline" aria-label={timelineLabel}>
           {stops.map((s, i) => {
-            const prediction = vehicle
-              ? predictions.find((p) => p.stop.id === s.id)
-              : feed.board.get(s.id)?.find((a) => a.line === line && a.direction === direction);
-            const passed = vehicle && !stale && !vehicle.offRoute && !prediction;
+            const at = times.get(s.id);
+            const passed = vehicle && !stale && !vehicle.offRoute && at === undefined;
             return (
               <li key={s.id} className={passed ? "passed" : ""}>
                 <button
@@ -220,10 +229,10 @@ export function LineDetails({
                       </small>
                     )}
                   </span>
-                  {prediction && (
+                  {at !== undefined && (
                     <span className="eta">
-                      <strong>{when((prediction.at - feed.now) / 1000)}</strong>
-                      {vehicle && <small>{time(prediction.at)}</small>}
+                      <strong>{when((at - feed.now) / 1000)}</strong>
+                      {vehicle && <small>{time(at)}</small>}
                     </span>
                   )}
                   <ChevronRight className="chevron" />

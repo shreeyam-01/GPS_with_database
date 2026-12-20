@@ -144,7 +144,7 @@ export function RouteRow({
         </strong>
         <small>
           {mode(route.mode)} · {t(`${stops.length} stops`, `${stops.length} बिसौनी`)}
-          {count !== undefined && ` · ${t(`${count} running`, `${count} सञ्चालनमा`)}`}
+          {count !== undefined && ` · ${t(`${count} reporting`, `${count} बाट विवरण`)}`}
         </small>
       </span>
       <ChevronRight className="chevron" />
