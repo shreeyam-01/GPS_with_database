@@ -17,7 +17,7 @@ export default function Admin({ network }: { network: Network }) {
   const [busy, setBusy] = useState(false);
   const fleet = useQuery({
     queryKey: ["admin", "fleet"],
-    queryFn: ({ signal }) => request<Fleet>("fleet", "GET", undefined, signal),
+    queryFn: ({ signal }) => request<Fleet>("fleet", "GET", undefined, { signal }),
     refetchInterval: 10_000,
     gcTime: 0,
     retry: false,

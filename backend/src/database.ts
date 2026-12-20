@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-const version = 2;
+const version = 3;
 const schema = `
   CREATE TABLE settings (
     singleton INTEGER PRIMARY KEY CHECK (singleton=1),
@@ -56,7 +56,7 @@ export function openDatabase(filename: string, demo: boolean) {
         }
         db.exec(schema);
         db.run("INSERT INTO settings VALUES (1, ?)", [Number(demo)]);
-      } else if (current.user_version !== 1 && current.user_version !== version) {
+      } else if (current.user_version < 1 || current.user_version > version) {
         throw new Error(`Unsupported database version: ${current.user_version}`);
       }
       const settings = db
@@ -64,7 +64,7 @@ export function openDatabase(filename: string, demo: boolean) {
         .get();
       if (settings?.demo !== Number(demo))
         throw new Error("Demo and live modes require separate databases.");
-      if (current?.user_version !== version) {
+      if ((current?.user_version ?? 0) < 2) {
         // Never reuse a deleted rider's identity. Only the reserved operator has
         // external credentials; its row stores preferences, just like a rider's.
         db.exec(`
@@ -76,6 +76,15 @@ export function openDatabase(filename: string, demo: boolean) {
             CHECK ((username='admin') = (password_hash IS NULL))
           ) STRICT;
           INSERT INTO accounts(username) VALUES ('admin');
+        `);
+      }
+      if ((current?.user_version ?? 0) < 3) {
+        // Revisions change on operator edits only, never on routine GPS reports.
+        db.exec(`
+          ALTER TABLE vehicles ADD COLUMN revision TEXT NOT NULL DEFAULT '';
+          ALTER TABLE devices ADD COLUMN revision TEXT NOT NULL DEFAULT '';
+          UPDATE vehicles SET revision=lower(hex(randomblob(16)));
+          UPDATE devices SET revision=lower(hex(randomblob(16)));
           PRAGMA user_version=${version};
         `);
       }

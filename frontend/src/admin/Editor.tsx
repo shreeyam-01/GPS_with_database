@@ -1,9 +1,10 @@
-import type { Device, Fleet, Network, Vehicle } from "@aayo/transit";
+import type { Device, Fleet, FleetVehicle, Network } from "@aayo/transit";
 import { Check, Copy, KeyRound, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { request, SessionExpired } from "./api";
+import { RecordChanged, request, SessionExpired } from "./api";
 
-export type Edit = { kind: "vehicle"; vehicle?: Vehicle } | { kind: "device"; device?: Device };
+export type Edit =
+  { kind: "vehicle"; vehicle?: FleetVehicle } | { kind: "device"; device?: Device };
 type Action = "save" | "rotate" | "delete";
 type Props = {
   edit: Edit;
@@ -11,10 +12,11 @@ type Props = {
   network: Network;
   close: () => void;
   onExpired: () => void;
+  onConflict: () => void;
   saved: (message: string, created: boolean) => void;
 };
 
-export function Editor({ edit, fleet, network, close, onExpired, saved }: Props) {
+export function Editor({ edit, fleet, network, close, onExpired, onConflict, saved }: Props) {
   const vehicle = edit.kind === "vehicle" ? edit.vehicle : undefined;
   const device = edit.kind === "device" ? edit.device : undefined;
   const existing = vehicle ?? device;
@@ -26,6 +28,7 @@ export function Editor({ edit, fleet, network, close, onExpired, saved }: Props)
   const [confirm, setConfirm] = useState<Action>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [conflict, setConflict] = useState(false);
   const [token, setToken] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -59,14 +62,15 @@ export function Editor({ edit, fleet, network, close, onExpired, saved }: Props)
       edit.kind === "vehicle" ? { name: name.trim(), routeId } : { vehicleId: vehicleId || null };
     setPending(true);
     try {
+      const match = { revision: existing?.revision };
       let issuedToken: string | undefined;
       if (action === "delete") {
-        await request(path, "DELETE");
+        await request(path, "DELETE", undefined, match);
       } else if (action === "rotate") {
-        const result = await request<{ token: string }>(`${path}/rotate`, "POST", {});
+        const result = await request<{ token: string }>(`${path}/rotate`, "POST", {}, match);
         issuedToken = result.token;
       } else if (existing) {
-        await request(path, "PUT", device ? { ...fields, enabled } : fields);
+        await request(path, "PUT", device ? { ...fields, enabled } : fields, match);
       } else {
         const result = await request<{ token?: string }>(path, "POST", { id, ...fields });
         if (edit.kind === "device") issuedToken = result.token;
@@ -79,27 +83,33 @@ export function Editor({ edit, fleet, network, close, onExpired, saved }: Props)
       else close();
     } catch (e) {
       if (e instanceof SessionExpired) onExpired();
-      else setError((e as Error).message);
+      else {
+        setConflict(e instanceof RecordChanged);
+        setError((e as Error).message);
+      }
     } finally {
       setPending(false);
     }
   }
   function cancel() {
-    if (confirm) {
+    if (conflict) onConflict();
+    else if (confirm) {
       setConfirm(undefined);
       setError("");
       title.current?.focus();
     } else close();
   }
-  const heading = token
-    ? "Device token"
-    : confirm === "delete"
-      ? `Delete ${edit.kind}?`
-      : confirm === "rotate"
-        ? "Rotate token?"
-        : confirm
-          ? "Confirm changes"
-          : `${existing ? "Edit" : "Add"} ${edit.kind}`;
+  const heading = conflict
+    ? "Fleet record changed"
+    : token
+      ? "Device token"
+      : confirm === "delete"
+        ? `Delete ${edit.kind}?`
+        : confirm === "rotate"
+          ? "Rotate token?"
+          : confirm
+            ? "Confirm changes"
+            : `${existing ? "Edit" : "Add"} ${edit.kind}`;
   return (
     <dialog
       className="aa-card aa-dialog"
@@ -113,7 +123,16 @@ export function Editor({ edit, fleet, network, close, onExpired, saved }: Props)
       <h2 id="aa-title" tabIndex={-1} ref={title}>
         {heading}
       </h2>
-      {token ? (
+      {conflict ? (
+        <>
+          <p role="alert">{error}</p>
+          <div className="aa-footer">
+            <button type="button" className="aa-primary" onClick={onConflict}>
+              Refresh fleet
+            </button>
+          </div>
+        </>
+      ) : token ? (
         <Token id={id} token={token} close={close} />
       ) : (
         <form

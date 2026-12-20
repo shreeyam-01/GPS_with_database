@@ -1,4 +1,4 @@
-import { type Device, type Fleet, FRESH_MS, type Network, type Vehicle } from "@aayo/transit";
+import { type Device, type Fleet, type FleetVehicle, FRESH_MS, type Network } from "@aayo/transit";
 import {
   Activity,
   BusFront,
@@ -85,7 +85,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
   const isVehicle = view === "Vehicles";
   const events = view === "Events";
   const query = search.trim().toLowerCase();
-  function row(vehicle?: Vehicle, device?: Device) {
+  function row(vehicle?: FleetVehicle, device?: Device) {
     const route = vehicle && routes.get(vehicle.routeId);
     const status = health(device, time);
     return { vehicle, device, route, status };
@@ -360,6 +360,10 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
           fleet={fleet}
           network={network}
           onExpired={onExpired}
+          onConflict={() => {
+            setEdit(undefined);
+            refresh();
+          }}
           close={() => setEdit(undefined)}
           saved={(message, created) => {
             if (created) {

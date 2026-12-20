@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import type { Network, Snapshot } from "../packages/transit/src";
+import type { Fleet, Network, Snapshot } from "../packages/transit/src";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
@@ -139,8 +139,19 @@ test("only an explicit foreground fleet session publishes phone readings", async
     expect(await counts()).toEqual([3, 3]);
     expect(posts).toBe(2);
   } finally {
-    const removed = await api.delete(`/api/admin/devices/${deviceId}`, { headers });
-    const retired = await api.delete(`/api/admin/vehicles/${vehicleId}`, { headers });
+    const fleet: Fleet = await (await api.get("/api/admin/fleet")).json();
+    const removed = await api.delete(`/api/admin/devices/${deviceId}`, {
+      headers: {
+        ...headers,
+        "If-Match": `"${fleet.devices.find((d) => d.id === deviceId)?.revision}"`,
+      },
+    });
+    const retired = await api.delete(`/api/admin/vehicles/${vehicleId}`, {
+      headers: {
+        ...headers,
+        "If-Match": `"${fleet.vehicles.find((v) => v.id === vehicleId)?.revision}"`,
+      },
+    });
     expect(removed.ok()).toBe(true);
     expect(retired.ok()).toBe(true);
   }

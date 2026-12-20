@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { indexNetwork, type Preferences } from "@aayo/transit";
+import { indexNetwork, MAX_SAVED, type Preferences, type Session } from "@aayo/transit";
 import { routes, stops } from "@aayo/transit/network";
 import { createApi } from "../src/api";
 import { settings } from "../src/config";
@@ -9,6 +9,7 @@ import { openDatabase } from "../src/database";
 import { FleetStore, issueToken } from "../src/fleet";
 
 const network = indexNetwork({ routes, stops, demo: false });
+const revisionHeader = "X-Aayo-Preference-Revision";
 const defaults: Preferences = {
   saved: [],
   recent: [],
@@ -29,12 +30,12 @@ afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
 });
 
-async function serve(filename = ":memory:") {
+async function serve(filename = ":memory:", catalogue = network) {
   const admin = { username: "admin", password: issueToken() };
   const config = await settings({ ADMIN_PASSWORD: admin.password }, false);
   const db = openDatabase(filename, false);
   let now = Date.now();
-  const app = createApi(new FleetStore(db, network), config, () => now);
+  const app = createApi(new FleetStore(db, catalogue), config, () => now);
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (req) => app.fetch(req) });
   cleanup.push(async () => {
     await server.stop(true);
@@ -62,10 +63,16 @@ async function serve(filename = ":memory:") {
       if (updated) cookie = updated.split(";")[0];
       return response;
     }
+    const session = async () => (await request("session")).json() as Promise<Session>;
     return {
       request,
       cookie: () => cookie,
-      session: async () => (await request("session")).json(),
+      session,
+      user: async () => {
+        const { user } = await session();
+        if (!user) throw new Error("Expected a signed-in test client.");
+        return user;
+      },
     };
   }
   return {
@@ -101,7 +108,12 @@ test("viewing is public, registration creates only riders and admin access is ro
   expect(await response.json()).toEqual({
     authenticated: true,
     demoLogin: false,
-    user: { username: rider.username, role: "user", preferences: defaults },
+    user: {
+      username: rider.username,
+      role: "user",
+      preferences: defaults,
+      preferenceRevision: expect.any(String),
+    },
   });
   const row = db
     .query<{ password_hash: string }, []>(
@@ -135,7 +147,10 @@ test("v1 upgrades preserve fleet data, preferences survive restart and cookies e
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const filename = join(dir, "live.sqlite");
   const v1 = openDatabase(filename, false);
-  v1.exec(`DROP TABLE accounts; PRAGMA user_version=1;
+  v1.exec(`DROP TABLE accounts;
+    ALTER TABLE vehicles DROP COLUMN revision;
+    ALTER TABLE devices DROP COLUMN revision;
+    PRAGMA user_version=1;
     INSERT INTO vehicles(id,name,route_id) VALUES ('bus','Bus','B1');`);
   v1.close();
   const first = await serve(filename);
@@ -144,12 +159,15 @@ test("v1 upgrades preserve fleet data, preferences survive restart and cookies e
   const browser = first.client();
   const { request } = browser;
   await request("register", "POST", rider);
-  const save = (input: unknown, headers?: Record<string, string>) =>
-    request("preferences", "PUT", input, headers);
+  const save = async (input: unknown, headers?: Record<string, string>) =>
+    request("preferences", "PUT", input, {
+      [revisionHeader]: (await browser.user()).preferenceRevision,
+      ...headers,
+    });
   for (const invalid of [
     { saved: ["line:missing"] },
     { saved: ["stop:missing"] },
-    { saved: Array(129).fill("line:B1") },
+    { saved: Array(MAX_SAVED + 1).fill("line:B1") },
     { recent: ["missing"] },
     { recent: Array(9).fill("ratna-park") },
     { homeStop: "missing" },
@@ -185,6 +203,108 @@ test("v1 upgrades preserve fleet data, preferences survive restart and cookies e
   expect(await restarted.session()).toMatchObject({
     user: { username: rider.username, preferences: choices },
   });
+});
+
+test("only one write per base revision commits; a retry uses the returned preferences and revision", async () => {
+  const { client, admin } = await serve();
+  const one = client();
+  const two = client();
+  const rider = { username: "Rider5", password: issueToken() };
+  await one.request("register", "POST", rider);
+  await two.request("session", "POST", rider);
+  const revision = (await one.user()).preferenceRevision;
+  expect((await two.session()).user?.preferenceRevision).toBe(revision);
+  expect((await one.request("preferences", "PUT", choices)).status).toBe(400);
+  const edits: Preferences[] = [
+    { ...defaults, saved: choices.saved },
+    { ...defaults, language: "ne" },
+  ];
+  const results = await Promise.all(
+    [one, two].map((browser, i) =>
+      browser.request("preferences", "PUT", edits[i], { [revisionHeader]: revision }),
+    ),
+  );
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  const winner = results.findIndex((r) => r.ok);
+  const latest = await one.user();
+  expect(latest.preferences).toEqual(edits[winner]);
+  expect(latest.preferenceRevision).not.toBe(revision);
+  expect(results[winner].headers.get(revisionHeader)).toBe(latest.preferenceRevision);
+  expect(await results[1 - winner].json()).toMatchObject({ current: latest });
+  const merged: Preferences = { ...defaults, language: "ne", saved: choices.saved };
+  const response = await two.request("preferences", "PUT", merged, {
+    [revisionHeader]: latest.preferenceRevision,
+  });
+  expect(await response.json()).toEqual(merged);
+  expect((await one.session()).user?.preferences).toEqual(merged);
+  await one.request("session", "POST", admin);
+  const changed = await one.request("preferences", "PUT", choices, { [revisionHeader]: revision });
+  expect(changed.status).toBe(409);
+  expect(await changed.json()).not.toHaveProperty("current");
+  expect((await one.session()).user?.preferences).toEqual(defaults);
+});
+
+test("an account at capacity can still save settings and remove bookmarks", async () => {
+  const extra = Array.from({ length: MAX_SAVED }, (_, i) => ({ ...stops[0], id: `test-${i}` }));
+  const { client, admin } = await serve(
+    ":memory:",
+    indexNetwork({ routes, stops: [...stops, ...extra], demo: false }),
+  );
+  const browser = client();
+  await browser.request("session", "POST", admin);
+  const saved = extra.map((s) => `stop:${s.id}`);
+  let revision = (await browser.user()).preferenceRevision;
+  for (const prefs of [
+    { ...defaults, saved },
+    { ...defaults, saved, language: "ne" },
+    { ...defaults, saved: saved.slice(1), language: "ne" },
+  ]) {
+    const result = await browser.request("preferences", "PUT", prefs, {
+      [revisionHeader]: revision,
+    });
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual(prefs);
+    revision = result.headers.get(revisionHeader) ?? "";
+    expect((await browser.user()).preferenceRevision).toBe(revision);
+  }
+});
+
+test("retired catalogue entries are filtered on read and the next save persists cleanup", async () => {
+  const line = routes.find((r) => r.mode !== "bus" && !r.stops.includes("ratna-park"));
+  if (!line) throw new Error("Expected a non-bus route outside Ratna Park.");
+  const active = indexNetwork({
+    routes: [line],
+    stops: stops.filter((s) => line.stops.includes(s.id)),
+    demo: false,
+  });
+  const { client, admin, db } = await serve(":memory:", active);
+  const kept: Preferences = {
+    ...defaults,
+    saved: [`line:${line.id}`, `stop:${line.stops[0]}`],
+    recent: [line.stops[0]],
+    language: "ne",
+  };
+  const old = {
+    ...choices,
+    saved: [...choices.saved, ...kept.saved],
+    recent: [...choices.recent, ...kept.recent],
+  };
+  db.run("UPDATE accounts SET preferences=? WHERE username='admin'", [JSON.stringify(old)]);
+  const browser = client();
+  await browser.request("session", "POST", admin);
+  const user = await browser.user();
+  expect(user.preferences).toEqual(kept);
+  const headers = { [revisionHeader]: user.preferenceRevision };
+  expect(
+    (await browser.request("preferences", "PUT", { ...kept, mode: "bus" }, headers)).status,
+  ).toBe(422);
+  const next = { ...kept, language: "en" };
+  const response = await browser.request("preferences", "PUT", next, headers);
+  expect(await response.json()).toEqual(next);
+  const stored = db
+    .query<{ preferences: string }, []>("SELECT preferences FROM accounts WHERE username='admin'")
+    .get();
+  expect(stored && JSON.parse(stored.preferences)).toEqual(next);
 });
 
 test("only one concurrent password change can commit for the same credentials", async () => {

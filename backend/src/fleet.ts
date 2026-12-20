@@ -4,6 +4,7 @@ import {
   EXPIRE_MS,
   type Fleet,
   type FleetVehicle,
+  FRESH_MS,
   project,
   type Snapshot,
   type Telemetry,
@@ -16,7 +17,12 @@ import { Problem } from "./errors";
 export const issueToken = () => randomBytes(32).toString("base64url");
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 export const RETENTION_MS = 86_400_000;
-export type VirtualUnit = { vehicle: Vehicle; deviceId: string; token: string };
+export type VirtualUnit = {
+  vehicle: Vehicle;
+  deviceId: string;
+  token: string;
+  departAt?: (time: number) => number | undefined;
+};
 type Assignment = {
   vehicleId: string | null;
   routeId: string | null;
@@ -24,6 +30,7 @@ type Assignment = {
   lastFix: number | null;
   receivedAt: number | null;
   direction: 1 | -1 | null;
+  offRoute: number | null;
   lon: number | null;
   lat: number | null;
   speed: number | null;
@@ -32,7 +39,8 @@ type Assignment = {
 
 const assignmentSql = `
   SELECT d.vehicle_id AS vehicleId, v.route_id AS routeId, d.assigned_at AS assignedAt,
-         f.recorded_at AS lastFix, f.received_at AS receivedAt, f.direction, f.lon, f.lat, f.speed, f.heading
+         f.recorded_at AS lastFix, f.received_at AS receivedAt, f.direction, f.lon, f.lat, f.speed, f.heading,
+         f.off_route AS offRoute
   FROM devices d LEFT JOIN vehicles v ON v.id=d.vehicle_id
   LEFT JOIN fixes f ON f.device_id=d.id
   WHERE d.id=? AND d.token_hash=? AND d.enabled=1`;
@@ -44,24 +52,26 @@ const saveSql = `
     received_at=excluded.received_at, lon=excluded.lon, lat=excluded.lat, speed=excluded.speed,
     heading=excluded.heading, distance=excluded.distance, direction=excluded.direction, off_route=excluded.off_route`;
 
-type Row = Omit<TrackedVehicle, "point" | "offRoute"> & {
+type Row = Omit<TrackedVehicle, "point" | "offRoute" | "simulated" | "departAt"> & {
   lon: number;
   lat: number;
   offRoute: number;
+  simulated: number;
 };
 const snapshotSql = `
-  SELECT v.id, v.name, v.route_id AS routeId, f.recorded_at AS recordedAt,
+  SELECT v.id, v.name, v.route_id AS routeId, v.simulated, f.recorded_at AS recordedAt,
          f.lon, f.lat, f.speed, f.heading, f.distance, f.direction, f.off_route AS offRoute
   FROM fixes f JOIN devices d ON d.id=f.device_id JOIN vehicles v ON v.id=d.vehicle_id
   WHERE d.enabled=1 AND f.recorded_at >= ? ORDER BY v.id`;
 
 const deviceSql = `
-  SELECT d.id, d.vehicle_id AS vehicleId, d.enabled, d.simulated,
+  SELECT d.id, d.revision, d.vehicle_id AS vehicleId, d.enabled, d.simulated,
          f.recorded_at AS lastFix, f.off_route AS offRoute
   FROM devices d LEFT JOIN fixes f ON f.device_id=d.id ORDER BY d.id`;
 
 type DeviceRow = {
   id: string;
+  revision: string;
   vehicleId: string | null;
   enabled: number;
   simulated: number;
@@ -72,6 +82,7 @@ type DeviceRow = {
 /** Callers validate the wire format; this layer owns fleet invariants and writes. */
 export class FleetStore {
   revision = 0;
+  private departures = new Map<string, NonNullable<VirtualUnit["departAt"]>>();
   constructor(
     readonly db: Database,
     readonly network: TransitIndex,
@@ -94,7 +105,9 @@ export class FleetStore {
   private assertEditable(kind: "vehicles" | "devices", id: string, creating = false) {
     if (id.toLowerCase().startsWith("demo-")) throw new Problem(403, "Simulator IDs are reserved.");
     const row = this.db
-      .query<{ simulated: number }, [string]>(`SELECT simulated FROM ${kind} WHERE id=?`)
+      .query<{ simulated: number; revision: string }, [string]>(
+        `SELECT simulated,revision FROM ${kind} WHERE id=?`,
+      )
       .get(id);
     if (creating) {
       if (row) throw new Problem(409, "That ID is already registered.");
@@ -102,6 +115,14 @@ export class FleetStore {
       if (!row) throw new Problem(404, "Record not found.");
       if (row.simulated) throw new Problem(403, "Simulator records are read-only.");
     }
+    return row?.revision;
+  }
+
+  private checkRevision(kind: "vehicles" | "devices", id: string, expected: string | undefined) {
+    const revision = this.assertEditable(kind, id);
+    if (!expected) throw new Problem(428, "Include the quoted fleet revision in If-Match.");
+    if (expected !== `"${revision}"`)
+      throw new Problem(412, "This record changed. Refresh the fleet before editing again.");
   }
 
   private checkAssignment(vehicleId: string | null, deviceId?: string) {
@@ -127,14 +148,18 @@ export class FleetStore {
     return value;
   }
 
-  saveVehicle(vehicle: Vehicle, creating: boolean, now: number) {
+  saveVehicle(vehicle: Vehicle, creating: boolean, now: number, expected?: string) {
     const { id, name, routeId } = vehicle;
     this.requireLine(routeId);
     this.change(creating ? "Vehicle added" : "Vehicle updated", id, now, () => {
-      this.assertEditable("vehicles", id, creating);
       if (creating) {
-        this.db.run("INSERT INTO vehicles(id,name,route_id) VALUES(?,?,?)", [id, name, routeId]);
+        this.assertEditable("vehicles", id, true);
+        this.db.run(
+          "INSERT INTO vehicles(id,name,route_id,revision) VALUES(?,?,?,lower(hex(randomblob(16))))",
+          [id, name, routeId],
+        );
       } else {
+        this.checkRevision("vehicles", id, expected);
         const changed = this.db
           .query("SELECT 1 FROM vehicles WHERE id=? AND route_id<>?")
           .get(id, routeId);
@@ -143,16 +168,22 @@ export class FleetStore {
             "DELETE FROM fixes WHERE device_id=(SELECT id FROM devices WHERE vehicle_id=?)",
             [id],
           );
-          this.db.run("UPDATE devices SET assigned_at=? WHERE vehicle_id=?", [now, id]);
+          this.db.run(
+            "UPDATE devices SET assigned_at=?,revision=lower(hex(randomblob(16))) WHERE vehicle_id=?",
+            [now, id],
+          );
         }
-        this.db.run("UPDATE vehicles SET name=?,route_id=? WHERE id=?", [name, routeId, id]);
+        this.db.run(
+          "UPDATE vehicles SET name=?,route_id=?,revision=lower(hex(randomblob(16))) WHERE id=?",
+          [name, routeId, id],
+        );
       }
     });
   }
 
-  removeVehicle(id: string, now: number) {
+  removeVehicle(id: string, now: number, expected?: string) {
     this.change("Vehicle deleted", id, now, () => {
-      this.assertEditable("vehicles", id);
+      this.checkRevision("vehicles", id, expected);
       this.checkAssignment(id);
       this.db.run("DELETE FROM vehicles WHERE id=?", [id]);
     });
@@ -163,27 +194,31 @@ export class FleetStore {
       this.assertEditable("devices", id, true);
       this.checkAssignment(vehicleId);
       const token = issueToken();
-      this.db.run("INSERT INTO devices(id,token_hash,vehicle_id,assigned_at) VALUES(?,?,?,?)", [
-        id,
-        digest(token),
-        vehicleId,
-        now,
-      ]);
+      this.db.run(
+        "INSERT INTO devices(id,token_hash,vehicle_id,assigned_at,revision) VALUES(?,?,?,?,lower(hex(randomblob(16))))",
+        [id, digest(token), vehicleId, now],
+      );
       return { token };
     });
   }
 
-  updateDevice(id: string, vehicleId: string | null, enabled: boolean, now: number) {
+  updateDevice(
+    id: string,
+    vehicleId: string | null,
+    enabled: boolean,
+    now: number,
+    expected?: string,
+  ) {
     const message = enabled
       ? vehicleId
         ? `Assigned to ${vehicleId}`
         : "Device unassigned"
       : "Device disabled";
     this.change(message, id, now, () => {
-      this.assertEditable("devices", id);
+      this.checkRevision("devices", id, expected);
       this.checkAssignment(vehicleId, id);
       const res = this.db.run(
-        `UPDATE devices SET vehicle_id=?,enabled=?,assigned_at=?
+        `UPDATE devices SET vehicle_id=?,enabled=?,assigned_at=?,revision=lower(hex(randomblob(16)))
         WHERE id=? AND (vehicle_id IS NOT ? OR enabled<>?)`,
         [vehicleId, Number(enabled), now, id, vehicleId, Number(enabled)],
       );
@@ -191,23 +226,22 @@ export class FleetStore {
     });
   }
 
-  rotate(id: string, now: number) {
+  rotate(id: string, now: number, expected?: string) {
     return this.change("Token rotated", id, now, () => {
-      this.assertEditable("devices", id);
+      this.checkRevision("devices", id, expected);
       const token = issueToken();
-      this.db.run("UPDATE devices SET token_hash=?,assigned_at=? WHERE id=?", [
-        digest(token),
-        now,
-        id,
-      ]);
+      this.db.run(
+        "UPDATE devices SET token_hash=?,assigned_at=?,revision=lower(hex(randomblob(16))) WHERE id=?",
+        [digest(token), now, id],
+      );
       this.db.run("DELETE FROM fixes WHERE device_id=?", [id]);
       return { token };
     });
   }
 
-  removeDevice(id: string, now: number) {
+  removeDevice(id: string, now: number, expected?: string) {
     this.change("Device deleted", id, now, () => {
-      this.assertEditable("devices", id);
+      this.checkRevision("devices", id, expected);
       this.db.run("DELETE FROM devices WHERE id=?", [id]);
     });
   }
@@ -233,6 +267,9 @@ export class FleetStore {
         }
       })
       .immediate();
+    this.departures.clear();
+    for (const unit of units)
+      if (unit.departAt) this.departures.set(unit.vehicle.id, unit.departAt);
     this.revision++;
   }
 
@@ -273,7 +310,10 @@ export class FleetStore {
         const line = this.requireLine(row.routeId);
         const match = project(line, [lon, lat], heading);
         const atEnd = match.distance < 30 || line.length - match.distance < 30;
-        const direction = speed < 3 && row.direction && !atEnd ? row.direction : match.direction;
+        const continuous =
+          row.lastFix !== null && recorded - row.lastFix <= FRESH_MS && !row.offRoute;
+        const direction =
+          speed < 3 && continuous && row.direction && !atEnd ? row.direction : match.direction;
         this.db
           .query(saveSql)
           .run(
@@ -297,10 +337,15 @@ export class FleetStore {
     const rows = this.db.query<Row, [number]>(snapshotSql).all(now - EXPIRE_MS);
     return {
       time: now,
-      vehicles: rows.map(({ lon, lat, offRoute, ...vehicle }) => ({
+      vehicles: rows.map(({ lon, lat, offRoute, simulated, ...vehicle }) => ({
         ...vehicle,
         point: [lon, lat],
         offRoute: Boolean(offRoute),
+        simulated: Boolean(simulated),
+        departAt:
+          simulated && vehicle.speed === 0
+            ? this.departures.get(vehicle.id)?.(vehicle.recordedAt)
+            : undefined,
       })),
     };
   }
@@ -308,7 +353,7 @@ export class FleetStore {
   fleet(now: number): Fleet {
     const vehicles = this.db
       .query<FleetVehicle, []>(
-        "SELECT id,name,route_id AS routeId,simulated FROM vehicles ORDER BY id",
+        "SELECT id,name,route_id AS routeId,simulated,revision FROM vehicles ORDER BY id",
       )
       .all();
     const devices = this.db.query<DeviceRow, []>(deviceSql).all();

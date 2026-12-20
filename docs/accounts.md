@@ -36,29 +36,49 @@ the same port.
 | `DELETE /api/account` | `password` | Rider only. Removes the account, preferences and sessions and returns the anonymous session |
 
 Sessions contain `authenticated`, `demoLogin` and `user`. The user is `null`
-when anonymous; otherwise it contains `username`, `role` (`user` or `admin`)
-and `preferences`. New accounts start with:
+when anonymous; otherwise it contains `username`, `role` (`user` or `admin`),
+`preferenceRevision` and `preferences`. New accounts start with:
 
 ```json
 {"saved":[],"recent":[],"language":"en","homeStop":null,"mode":"all"}
 ```
 
-Send the optional `X-Aayo-User` header on preference writes with the username
-shown in the current tab. If another tab has signed in as a different user, a
-case-insensitive mismatch returns **409** and leaves preferences untouched.
-Fetch the session again before editing. Without the header the write applies
-to the account identified by the cookie.
+### Saving preferences
+
+Send `user.preferenceRevision` in **`X-Aayo-Preference-Revision`** on every
+`PUT /api/preferences`. Missing revisions return **400**. The optional
+`X-Aayo-User` header checks the username shown in the tab, ignoring case.
+On success the body contains normalized preferences. Keep the revision from
+the response's `X-Aayo-Preference-Revision` header for the next edit.
+
+The service compares the revision and writes in one SQLite transaction.
+Revisions represent the account and its current preferences. A **409** leaves
+the stored settings unchanged:
+
+- If the response includes `current`, it contains the latest account. Reapply
+  the intended changes to `current.preferences` with `current.preferenceRevision`.
+  The app retries once, preserving unrelated edits and merging bookmark
+  additions and removals. A conflicting home stop or mode prompts a review.
+- If `current` is absent, refresh the session and confirm the account before
+  editing again.
 
 `saved` accepts up to 128 keys such as `line:B1` or `stop:ratna-park`.
 `recent` accepts up to eight stop IDs. The server checks the current network,
 rejects unknown IDs and removes duplicates in first-seen order. `homeStop` is
 a stop ID or `null`. Languages are `en` and `ne`; modes are `all`, `bus`,
-`micro`, `tempo` and `minibus`. Invalid fields return 422.
+`micro`, `tempo` and `minibus`. Only available modes and `all` are accepted.
+Invalid fields return 422. When reading stored preferences, the service skips
+retired stops and lines, resets a retired home stop to `null` and falls back
+to `all` for a retired mode. The next successful save persists the cleanup.
+Guest bookmarks use the same 128-item limit in browser storage. Older lists
+over the limit can still be reduced.
 
 ## Storage and deployment
 
-Back up the database before upgrading. On first open, SQLite schema v1
-migrates transactionally to v2, retaining fleet data and the demo/live mode.
+Back up the database before upgrading. On first open, SQLite migrates
+transactionally from v1 to v2 (accounts) and v2 to v3 (fleet revisions),
+retaining fleet data and the demo/live mode. Preference revisions are
+computed on demand.
 The database holds usernames, preferences and salted Argon2id rider password
 hashes. The operator row stores preferences only; the service hashes the
 operator password in memory at startup. Restrict access to database files and

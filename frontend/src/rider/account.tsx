@@ -1,14 +1,21 @@
 import type { Preferences, Session } from "@aayo/transit";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import {
+  applyEdit,
+  capacityMessage,
+  type Edit,
+  exceedsCapacity,
+  savePreferences,
+} from "./preferences";
 
 const sessionKey = ["session"];
 const saveKey = ["preferences"];
 const fallback = "Check your connection and try again.";
-type Change = { username: string; changes: Partial<Preferences> };
+type Change = Edit & { username: string };
 
-async function read<T>(path: string, init: RequestInit): Promise<T> {
-  const result = await fetch(`/api/${path}`, {
+function send(path: string, init: RequestInit) {
+  return fetch(`/api/${path}`, {
     cache: "no-store",
     credentials: "same-origin",
     ...init,
@@ -16,22 +23,34 @@ async function read<T>(path: string, init: RequestInit): Promise<T> {
       ? AbortSignal.any([init.signal, AbortSignal.timeout(12_000)])
       : AbortSignal.timeout(12_000),
   });
+}
+async function read<T>(path: string, init: RequestInit): Promise<T> {
+  const result = await send(path, init);
   const body = await result.json().catch(() => null);
   if (!result.ok || !body) throw new Error(body?.message || fallback);
   return body;
 }
 
-export function accountRequest<T>(
-  path: string,
-  method: "POST" | "PUT" | "DELETE",
-  body?: object,
-  owner?: string,
-) {
+export function accountRequest<T>(path: string, method: "POST" | "PUT" | "DELETE", body?: object) {
   return read<T>(path, {
     method,
-    headers: { "Content-Type": "application/json", ...(owner && { "X-Aayo-User": owner }) },
+    headers: { "Content-Type": "application/json" },
     body: body && JSON.stringify(body),
   });
+}
+
+async function putPreferences(username: string, preferences: Preferences, revision: string) {
+  const header = "X-Aayo-Preference-Revision";
+  const response = await send("preferences", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", "X-Aayo-User": username, [header]: revision },
+    body: JSON.stringify(preferences),
+  });
+  const body = await response.json().catch(() => null);
+  if (response.status === 409 && body?.current) return { current: body.current };
+  const preferenceRevision = response.headers.get(header);
+  if (!response.ok || !body || !preferenceRevision) throw new Error(body?.message || fallback);
+  return { preferences: body, preferenceRevision };
 }
 
 function guestSettings(): Preferences {
@@ -39,7 +58,7 @@ function guestSettings(): Preferences {
   let saved: string[] = [];
   try {
     language = localStorage.getItem("aayo:language") === "ne" ? "ne" : "en";
-    saved = (localStorage.getItem("aayo:saved") ?? "").split(",").filter(Boolean);
+    saved = [...new Set((localStorage.getItem("aayo:saved") ?? "").split(",").filter(Boolean))];
   } catch {
     // Private browsers may block storage. The map and in-memory favorites still work.
   }
@@ -76,22 +95,16 @@ function useSession() {
     scope: { id: "account-preferences" },
     networkMode: "always",
     gcTime: 0,
-    mutationFn: async ({ username, changes }: Change) => {
+    mutationFn: async ({ username, ...edit }: Change) => {
       await client.cancelQueries({ queryKey: sessionKey });
       const current = client.getQueryData<Session>(sessionKey)?.user;
       if (!current || current.username !== username) throw new Error("Sign in again to save.");
-      const preferences = await accountRequest<Preferences>(
-        "preferences",
-        "PUT",
-        {
-          ...current.preferences,
-          ...changes,
-        },
-        username,
+      const saved = await savePreferences(current, edit, (preferences, revision) =>
+        putPreferences(username, preferences, revision),
       );
       await client.cancelQueries({ queryKey: sessionKey });
       client.setQueryData<Session>(sessionKey, (prev) =>
-        prev?.user?.username === username ? { ...prev, user: { ...prev.user, preferences } } : prev,
+        prev?.user?.username === username ? { ...prev, user: { ...prev.user, ...saved } } : prev,
       );
     },
     onError: async (err) => {
@@ -105,13 +118,17 @@ function useSession() {
     filters: { mutationKey: saveKey, status: "pending" },
     select: (m) => m.state.variables as Change,
   });
-  const preferences = { ...(user?.preferences ?? guest) };
-  for (const { username, changes } of pending) {
-    if (username === user?.username) Object.assign(preferences, changes);
+  let preferences = user?.preferences ?? guest;
+  for (const edit of pending) {
+    if (edit.username === user?.username) preferences = applyEdit(preferences, edit);
   }
   async function update(changes: Partial<Preferences>) {
     setSaveError(null);
-    if (user) return save.mutateAsync({ username: user.username, changes });
+    if (changes.saved && exceedsCapacity(preferences.saved, changes.saved)) {
+      setSaveError(capacityMessage);
+      throw new Error(capacityMessage);
+    }
+    if (user) return save.mutateAsync({ username: user.username, before: preferences, changes });
     if (!session) {
       setSaveError("Couldn’t confirm your account. Try again.");
       throw new Error(fallback);

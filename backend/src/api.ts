@@ -47,7 +47,12 @@ export function createApi(store: FleetStore, config: Settings, clock = Date.now)
   app.get("/api/network", (c) => catalogue(c));
   app.get("/api/live", (c) => {
     const now = clock();
-    if (!cached || cached.revision !== store.revision || now - cached.at >= 1000) {
+    if (
+      !cached ||
+      cached.revision !== store.revision ||
+      now < cached.at ||
+      now - cached.at >= 1000
+    ) {
       cached = {
         at: now,
         revision: store.revision,
@@ -72,11 +77,16 @@ export function createApi(store: FleetStore, config: Settings, clock = Date.now)
   });
   app.put("/api/admin/vehicles/:id", async (c) => {
     const fields = await jsonBody(c, vehicleFields);
-    store.saveVehicle({ ...fields, id: c.req.param("id") }, false, clock());
+    store.saveVehicle(
+      { ...fields, id: c.req.param("id") },
+      false,
+      clock(),
+      c.req.header("If-Match"),
+    );
     return c.json({ ok: true });
   });
   app.delete("/api/admin/vehicles/:id", (c) => {
-    store.removeVehicle(c.req.param("id"), clock());
+    store.removeVehicle(c.req.param("id"), clock(), c.req.header("If-Match"));
     return c.json({ ok: true });
   });
   app.post("/api/admin/devices", async (c) => {
@@ -85,14 +95,14 @@ export function createApi(store: FleetStore, config: Settings, clock = Date.now)
   });
   app.put("/api/admin/devices/:id", async (c) => {
     const { enabled, vehicleId } = await jsonBody(c, deviceFields);
-    store.updateDevice(c.req.param("id"), vehicleId, enabled, clock());
+    store.updateDevice(c.req.param("id"), vehicleId, enabled, clock(), c.req.header("If-Match"));
     return c.json({ ok: true });
   });
   app.post("/api/admin/devices/:id/rotate", (c) =>
-    c.json(store.rotate(c.req.param("id"), clock())),
+    c.json(store.rotate(c.req.param("id"), clock(), c.req.header("If-Match"))),
   );
   app.delete("/api/admin/devices/:id", (c) => {
-    store.removeDevice(c.req.param("id"), clock());
+    store.removeDevice(c.req.param("id"), clock(), c.req.header("If-Match"));
     return c.json({ ok: true });
   });
   return app;

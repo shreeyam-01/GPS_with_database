@@ -38,20 +38,26 @@ export type Fix = {
   distance: number;
   offRoute: boolean;
 };
-export type TrackedVehicle = Vehicle & Fix;
+export type TrackedVehicle = Vehicle &
+  Fix & {
+    simulated?: boolean;
+    /** Known departure from a simulated dwell, in Unix milliseconds. */
+    departAt?: number;
+  };
 export type Snapshot = {
   time: number;
   vehicles: TrackedVehicle[];
 };
 export type Device = {
   id: string;
+  revision: string;
   vehicleId: string | null;
   enabled: boolean;
   simulated: boolean;
   lastFix: number | null;
   offRoute: boolean;
 };
-export type FleetVehicle = Vehicle & { simulated: boolean };
+export type FleetVehicle = Vehicle & { simulated: boolean; revision: string };
 export type Fleet = {
   time: number;
   devices: Device[];
@@ -65,8 +71,14 @@ export type Preferences = {
   homeStop: string | null;
   mode: Mode | "all";
 };
-export type Account = { username: string; role: "admin" | "user"; preferences: Preferences };
+export type Account = {
+  username: string;
+  role: "admin" | "user";
+  preferences: Preferences;
+  preferenceRevision: string;
+};
 export type Session = { authenticated: boolean; demoLogin: boolean; user: Account | null };
 
 export const FRESH_MS = 45_000;
 export const EXPIRE_MS = 300_000;
+export const MAX_SAVED = 128;

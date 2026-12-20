@@ -3,7 +3,7 @@ import type { Session, TransitIndex } from "@aayo/transit";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import { accounts, preferenceInput } from "./accounts";
+import { accounts } from "./accounts";
 import type { Settings } from "./config";
 import { Problem } from "./errors";
 import { issueToken } from "./fleet";
@@ -26,8 +26,7 @@ export function protectAdmin(
   db: Database,
   network: TransitIndex,
 ) {
-  const users = accounts(db);
-  const preferences = preferenceInput(network);
+  const users = accounts(db, network);
   const secure = settings.origin.startsWith("https:");
   const cookie = secure ? "__Host-aayo" : "aayo";
   const options = { httpOnly: true, sameSite: "Strict", secure, path: "/" } as const;
@@ -146,12 +145,21 @@ export function protectAdmin(
     });
   });
   app.put("/api/preferences", async (c) => {
-    const input = await jsonBody(c, preferences);
+    const input = await jsonBody(c, users.input);
     const { id, user } = required(c);
     const expected = c.req.header("X-Aayo-User");
     if (expected !== undefined && expected.toLowerCase() !== user.username.toLowerCase())
       throw new Problem(409, "The signed-in account changed. Refresh before saving.");
-    if (!users.save(id, input)) throw unauthorized();
+    const header = "X-Aayo-Preference-Revision";
+    const revision = c.req.header(header);
+    if (!revision) throw new Problem(400, `Send ${header} from the current session.`);
+    const result = users.save(id, revision, input);
+    if (result.stale)
+      return c.json(
+        { message: "Preferences changed. Refresh before saving.", current: result.current },
+        409,
+      );
+    c.header(header, result.revision);
     return c.json(input);
   });
 

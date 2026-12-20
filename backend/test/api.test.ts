@@ -1,7 +1,15 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { EXPIRE_MS, type Fleet, indexNetwork, type Snapshot, type Telemetry } from "@aayo/transit";
+import {
+  along,
+  EXPIRE_MS,
+  type Fleet,
+  FRESH_MS,
+  indexNetwork,
+  type Snapshot,
+  type Telemetry,
+} from "@aayo/transit";
 import { routes, stops } from "@aayo/transit/network";
 import { createApi } from "../src/api";
 import { type Settings, settings } from "../src/config";
@@ -48,8 +56,17 @@ function fixture(filename = ":memory:", config = live) {
       },
       body: input === undefined ? undefined : JSON.stringify(input),
     });
-  const admin = (path: string, method?: string, body?: unknown) =>
-    request(`/api/admin/${path}`, method, body);
+  const admin = (path: string, method?: string, body?: unknown) => {
+    const [kind, id] = path.split("/");
+    const rows = kind === "vehicles" ? store.fleet(time).vehicles : store.fleet(time).devices;
+    const row = id && rows.find((r) => r.id === id);
+    return request(
+      `/api/admin/${path}`,
+      method,
+      body,
+      row ? { "If-Match": `"${row.revision}"` } : {},
+    );
+  };
   async function login(password = passphrase) {
     const result = await request("/api/session", "POST", { username: "admin", password });
     const header = result.headers.get("Set-Cookie");
@@ -137,6 +154,67 @@ describe("operator access", () => {
 });
 
 describe("fleet and telemetry", () => {
+  test("a stale edit cannot undo a reroute, erase a new fix or retire a replacement device", async () => {
+    const { login, admin, request, fleet, report, status, tick } = fixture();
+    await login();
+    await admin("vehicles", "POST", bus);
+    const { token } = (await (await admin("devices", "POST", gps)).json()) as { token: string };
+    const original = await fleet();
+    const vehicle = `/api/admin/vehicles/${bus.id}`;
+    const device = `/api/admin/devices/${gps.id}`;
+    const oldBus = { "If-Match": `"${original.vehicles[0].revision}"` };
+    const oldGPS = { "If-Match": `"${original.devices[0].revision}"` };
+    const fields = { name: "Renamed bus", routeId: "B1" };
+    expect((await request(vehicle, "PUT", fields)).status).toBe(428);
+    expect((await request(vehicle, "PUT", { name: bus.name, routeId: "B2" }, oldBus)).status).toBe(
+      200,
+    );
+    tick(1000);
+    expect((await report(token)).status).toBe(202);
+    expect((await request(vehicle, "PUT", fields, oldBus)).status).toBe(412);
+    expect((await request(device, "PUT", { enabled: false, vehicleId: null }, oldGPS)).status).toBe(
+      412,
+    );
+    expect((await request(`${device}/rotate`, "POST", {}, oldGPS)).status).toBe(412);
+    expect((await status()).vehicles[0]).toMatchObject({ name: bus.name, routeId: "B2" });
+    expect((await fleet()).events).toHaveLength(3);
+    const current = { "If-Match": `"${(await fleet()).devices[0].revision}"` };
+    expect((await request(device, "DELETE", undefined, current)).status).toBe(200);
+    expect((await admin("devices", "POST", gps)).status).toBe(201);
+    expect((await request(device, "DELETE", undefined, current)).status).toBe(412);
+    expect((await fleet()).devices).toHaveLength(1);
+  });
+  test("only continuous on-route fixes carry direction through a stop", async () => {
+    const { store, report, status, tick } = fixture();
+    const token = register(store);
+    const line = index.lines.get(bus.routeId);
+    if (!line) throw new Error("Missing line");
+    const {
+      point: [longitude, latitude],
+      heading,
+    } = along(line, 550);
+    const moving = { longitude, latitude, headingDegrees: heading };
+    const stopped = { ...moving, speedKmph: 0, headingDegrees: (heading + 180) % 360 };
+    await report(token, moving);
+    tick(1000);
+    await report(token, stopped);
+    expect((await status()).vehicles[0].direction).toBe(1);
+    tick(FRESH_MS + 1);
+    await report(token, stopped);
+    expect((await status()).vehicles[0].direction).toBe(-1);
+    tick(1000);
+    await report(token, { ...moving, latitude: 27.78 });
+    expect((await status()).vehicles[0].offRoute).toBe(true);
+    tick(1000);
+    await report(token, stopped);
+    expect((await status()).vehicles[0].direction).toBe(-1);
+  });
+  test("a backward wall-clock correction expires the snapshot cache", async () => {
+    const { status, tick } = fixture();
+    expect((await status()).time).toBe(start);
+    tick(-20_000);
+    expect((await status()).time).toBe(start - 20_000);
+  });
   test("operator registers a device, assigns, observes, reassigns, disables, rotates and retires it", async () => {
     const { login, admin, report, status, fleet, tick } = fixture();
     await login();
