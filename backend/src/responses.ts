@@ -42,7 +42,7 @@ export function jsonResource(data: unknown, cache?: string) {
 /** Serve only known files from the Vite build. No user input becomes a filesystem path. */
 export async function mountWeb(app: Hono, root: string) {
   const web = new Map<string, ReturnType<typeof resource>>();
-  const paths = ["index.html", "aayo.svg", "valley.json"];
+  const paths = ["index.html", "aayo.svg", "valley-ride.svg", "valley.json", "streets.json"];
   for (const file of readdirSync(join(root, "assets"), { withFileTypes: true })) {
     if (file.isFile() && /\.(js|css|woff2)$/.test(file.name)) paths.push(`assets/${file.name}`);
   }
@@ -55,7 +55,7 @@ export async function mountWeb(app: Hono, root: string) {
   );
   app.get("*", (c) => {
     const path = c.req.path;
-    const page = ["/", "/plan", "/saved", "/admin", "/routes"].includes(path)
+    const page = ["/", "/plan", "/saved", "/admin", "/routes", "/login", "/account"].includes(path)
       ? "/index.html"
       : path;
     const respond = web.get(page);

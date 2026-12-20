@@ -1,6 +1,7 @@
 import type { Line, Stop, TrackedVehicle } from "@aayo/transit";
 import { LocateFixed, Search as Magnifier, SearchX, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useAccount } from "./account";
 import { Empty, RouteRow, StopRow, VehicleRow } from "./common";
 import { useLanguage } from "./language";
 import { useNetwork } from "./network";
@@ -57,6 +58,7 @@ const normalize = (value: string) =>
 export function Search({ target, vehicles, onClose, onStop, onVehicle, onLine, onLocate }: Props) {
   const { t } = useLanguage();
   const { index, network } = useNetwork();
+  const { preferences, update } = useAccount();
   const [query, setQuery] = useState("");
   const q = normalize(query);
   const any = target === "any";
@@ -66,8 +68,11 @@ export function Search({ target, vehicles, onClose, onStop, onVehicle, onLine, o
       ? t("Choose your starting stop", "सुरु बिसौनी छान्नुहोस्")
       : t("Where are you going?", "कहाँ जाँदै हुनुहुन्छ?");
   const matches = (s: Stop) => [s.id, s.name, s.nameNe].some((n) => normalize(n).includes(q));
+  const recent = q
+    ? []
+    : preferences.recent.map((id) => index.stops.get(id)).filter((s): s is Stop => Boolean(s));
   const stops = network.stops
-    .filter(matches)
+    .filter((s) => matches(s) && !recent.includes(s))
     .sort(
       (a, b) => Number(normalize(b.name).startsWith(q)) - Number(normalize(a.name).startsWith(q)),
     );
@@ -82,7 +87,8 @@ export function Search({ target, vehicles, onClose, onStop, onVehicle, onLine, o
       ? vehicles.filter((v) => normalize(v.name).includes(q) || normalize(v.id).includes(q))
       : [];
   function first() {
-    if (stops[0]) onStop(stops[0]);
+    if (recent[0]) onStop(recent[0]);
+    else if (stops[0]) onStop(stops[0]);
     else if (lines[0]) onLine(lines[0]);
     else if (units[0]) onVehicle(units[0]);
   }
@@ -116,6 +122,23 @@ export function Search({ target, vehicles, onClose, onStop, onVehicle, onLine, o
             <LocateFixed />
             {t("Find my nearest stop", "मेरो नजिकको बिसौनी")}
           </button>
+        )}
+        {recent.length > 0 && (
+          <>
+            <div className="flex items-center justify-between pr-5">
+              <h2 className="section-label">{t("Recent stops", "हालै हेरेका बिसौनी")}</h2>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => void update({ recent: [] }).catch(() => {})}
+              >
+                {t("Clear", "हटाउनुहोस्")}
+              </button>
+            </div>
+            {recent.map((s) => (
+              <StopRow key={s.id} stop={s} onSelect={() => onStop(s)} />
+            ))}
+          </>
         )}
         {stops.length > 0 && (
           <>
@@ -151,7 +174,7 @@ export function Search({ target, vehicles, onClose, onStop, onVehicle, onLine, o
             )}
           </>
         )}
-        {!(stops.length || lines.length || units.length) && (
+        {!(stops.length || recent.length || lines.length || units.length) && (
           <Empty icon={SearchX} title={t("No results", "नतिजा छैन")}>
             {t("Try a stop name, a route like B1 or a vehicle ID.", "अर्को नाम वा नम्बर खोज्नुहोस्।")}
           </Empty>

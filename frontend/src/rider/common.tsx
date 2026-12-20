@@ -9,8 +9,9 @@ import {
   MapPin,
   Van,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { preference, remember, useLanguage } from "./language";
+import type { ReactNode } from "react";
+import { useAccount } from "./account";
+import { useLanguage } from "./language";
 
 export type Filter = Mode | "all";
 const icons: Record<Mode, LucideIcon> = {
@@ -73,17 +74,15 @@ export function Empty({
 }
 
 export function useSaved() {
-  const [saved, setSaved] = useState(
-    () => new Set((preference("saved") ?? "").split(",").filter(Boolean)),
-  );
+  const { preferences, update } = useAccount();
+  const saved = new Set(preferences.saved);
   return {
     saved,
     toggle: (key: string) => {
       const next = new Set(saved);
       if (next.has(key)) next.delete(key);
       else next.add(key);
-      setSaved(next);
-      remember("saved", [...next].join(","));
+      void update({ saved: [...next] }).catch(() => {});
     },
   };
 }

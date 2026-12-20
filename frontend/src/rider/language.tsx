@@ -1,5 +1,6 @@
 import type { Mode, Stop } from "@aayo/transit";
-import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect } from "react";
+import { useAccount } from "./account";
 
 const modes = {
   bus: ["Bus", "बस"],
@@ -8,29 +9,23 @@ const modes = {
   tempo: ["Tempo", "टेम्पो"],
 } as const;
 
-export function preference(key: string) {
-  try {
-    return localStorage.getItem(`aayo:${key}`);
-  } catch {
-    return null;
-  }
-}
-export function remember(key: string, value: string) {
-  try {
-    localStorage.setItem(`aayo:${key}`, value);
-  } catch {
-    /* Use in-memory state when storage is unavailable. */
-  }
-}
-
-function language(ne: boolean, toggle: () => void) {
-  const t = (en: string, np: string) => (ne ? np : en);
-  const format = new Intl.DateTimeFormat(ne ? "ne-NP" : "en-US", {
+const clocks = {
+  en: new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Kathmandu",
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
-  });
+  }),
+  ne: new Intl.DateTimeFormat("ne-NP", {
+    timeZone: "Asia/Kathmandu",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }),
+};
+function language(ne: boolean, toggle: () => void) {
+  const t = (en: string, np: string) => (ne ? np : en);
+  const format = ne ? clocks.ne : clocks.en;
   return {
     ne,
     t,
@@ -50,15 +45,14 @@ function language(ne: boolean, toggle: () => void) {
 const Language = createContext<ReturnType<typeof language> | null>(null);
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [ne, setNe] = useState(() => preference("language") === "ne");
-  const value = useMemo(
-    () =>
-      language(ne, () => {
-        remember("language", ne ? "en" : "ne");
-        setNe(!ne);
-      }),
-    [ne],
-  );
+  const { preferences, update } = useAccount();
+  const ne = preferences.language === "ne";
+  useEffect(() => {
+    document.documentElement.lang = ne ? "ne" : "en";
+  }, [ne]);
+  const value = language(ne, () => {
+    void update({ language: ne ? "en" : "ne" }).catch(() => {});
+  });
   return <Language.Provider value={value}>{children}</Language.Provider>;
 }
 

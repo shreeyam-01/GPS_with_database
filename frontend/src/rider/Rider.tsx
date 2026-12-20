@@ -1,4 +1,5 @@
 import { metres, type Point, plan, type Stop, type TrackedVehicle } from "@aayo/transit";
+import { Link } from "@tanstack/react-router";
 import {
   Bookmark,
   BusFront,
@@ -8,16 +9,18 @@ import {
   Compass,
   Info,
   Languages,
+  LayoutDashboard,
   Search as Magnifier,
   Map as MapIcon,
   MapPin,
   Route,
-  Settings2,
+  UserRound,
   WifiOff,
   X,
 } from "lucide-react";
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { TransitMap } from "../map/TransitMap";
+import { useAccount } from "./account";
 import { Empty, type Filter, ModeFilter, RouteRow, StopRow, useSaved } from "./common";
 import { LineDetails } from "./LineDetails";
 import { useLanguage } from "./language";
@@ -43,7 +46,10 @@ export function Rider() {
   const { tab, selection, go } = useNavigation();
   const { t, ne, toggle, time } = useLanguage();
   const favorites = useSaved();
-  const [filter, setFilter] = useState<Filter>("all");
+  const { session, preferences, guestSaved, update, saveError, dismissError } = useAccount();
+  const [typeOverride, setFilter] = useState<Filter>();
+  const filter = typeOverride ?? preferences.mode;
+  const { user } = session ?? {};
   const [search, setSearch] = useState<SearchFor | null>(null);
   const [info, setInfo] = useState(false);
   const [sheet, setSheet] = useState<Sheet>("normal");
@@ -58,7 +64,10 @@ export function Rider() {
     (v) => v.id === selection.vehicle && v.routeId === line?.route.id,
   );
   const stop =
-    index.stops.get(selection.stop ?? "") ?? index.stops.get("ratna-park") ?? network.stops[0];
+    index.stops.get(selection.stop ?? "") ??
+    index.stops.get(preferences.homeStop ?? "") ??
+    index.stops.get("ratna-park") ??
+    network.stops[0];
   const from = index.stops.get(selection.from ?? "");
   const to = index.stops.get(selection.to ?? "");
   const options = useMemo(
@@ -93,9 +102,18 @@ export function Rider() {
   }, [line, lines, journey, feed.fresh]);
   const savedStops = network.stops.filter((s) => favorites.saved.has(`stop:${s.id}`));
   const savedLines = lines.filter((l) => favorites.saved.has(`line:${l.route.id}`));
+  const importable =
+    user && tab === "/saved"
+      ? guestSaved.filter(
+          (key) =>
+            !favorites.saved.has(key) &&
+            ((key.startsWith("stop:") && index.stops.has(key.slice(5))) ||
+              (key.startsWith("line:") && index.lines.has(key.slice(5)))),
+        )
+      : [];
   const focusKey = [
     tab,
-    selection.stop,
+    stop.id,
     line?.route.id,
     selection.vehicle,
     selection.from,
@@ -126,21 +144,14 @@ export function Rider() {
     const timer = window.setTimeout(() => setNotice(""), 6000);
     return () => window.clearTimeout(timer);
   }, [notice]);
-  useEffect(() => {
-    document.documentElement.lang = ne ? "ne" : "en";
-    return () => {
-      document.documentElement.lang = "en";
-    };
-  }, [ne]);
-
   function chooseTab(to: Tab) {
     setSheet(to === "/" ? "normal" : "full");
-    setFilter("all");
+    setFilter(undefined);
     go(to, to === "/" ? { stop: stop.id } : {});
   }
   function chooseStop(s: Stop, target: SearchFor = "any") {
     setSearch(null);
-    setFilter("all");
+    setFilter(undefined);
     if (target === "any") {
       setSheet("normal");
       go("/", { stop: s.id });
@@ -151,6 +162,13 @@ export function Rider() {
         to: target === "to" ? s.id : to?.id,
       });
     }
+  }
+  function selectResult(s: Stop, target: SearchFor) {
+    if (user && preferences.recent[0] !== s.id) {
+      const recent = [s.id, ...preferences.recent.filter((id) => id !== s.id)].slice(0, 8);
+      void update({ recent }).catch(() => {});
+    }
+    chooseStop(s, target);
   }
   function showVehicle(v: TrackedVehicle, reverse?: boolean) {
     setSheet("normal");
@@ -214,7 +232,7 @@ export function Rider() {
           className="brand"
           aria-label={t("Aayo home", "आयो गृहपृष्ठ")}
           onClick={() => {
-            setFilter("all");
+            setFilter(undefined);
             setSheet("normal");
             go("/");
           }}
@@ -259,14 +277,25 @@ export function Rider() {
             <Languages />
             {ne ? "EN" : "ने"}
           </button>
-          <a
-            href="/admin"
-            className="operator-link"
-            aria-label={t("Operator portal", "सञ्चालक पोर्टल")}
-            title={t("Operator portal", "सञ्चालक पोर्टल")}
+          {user?.role === "admin" && (
+            <Link
+              to="/admin"
+              className="operator-link"
+              aria-label={t("Operator portal", "सञ्चालक पोर्टल")}
+              title={t("Operator portal", "सञ्चालक पोर्टल")}
+            >
+              <LayoutDashboard />
+            </Link>
+          )}
+          <Link
+            to={user ? "/account" : "/login"}
+            className="profile-link"
+            aria-label={user ? t("My account", "मेरो खाता") : t("Sign in", "साइन इन")}
+            title={user?.username ?? t("Sign in", "साइन इन")}
           >
-            <Settings2 />
-          </a>
+            <UserRound />
+            <span>{user?.username ?? t("Sign in", "साइन इन")}</span>
+          </Link>
         </div>
       </header>
       <main className="stage">
@@ -391,10 +420,34 @@ export function Rider() {
                 <div className="page-title">
                   <h1>{t("Saved", "सुरक्षित")}</h1>
                 </div>
+                {session && !user && (
+                  <div className="sync-note">
+                    {t("Bookmarks stay on this device.", "सुरक्षित जानकारी यही उपकरणमा रहन्छ।")}{" "}
+                    <Link to="/login" search={{ next: "/saved" }}>
+                      {t("Sign in to sync", "साइन इन गर्नुहोस्")}
+                    </Link>
+                  </div>
+                )}
+                {importable.length > 0 && (
+                  <div className="sync-note">
+                    {t(
+                      `${importable.length} guest bookmarks on this device.`,
+                      `यस उपकरणमा ${importable.length} सुरक्षित छन्।`,
+                    )}{" "}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void update({ saved: [...favorites.saved, ...importable] }).catch(() => {})
+                      }
+                    >
+                      {t("Copy to my account", "मेरो खातामा राख्नुहोस्")}
+                    </button>
+                  </div>
+                )}
                 {savedStops.length + savedLines.length === 0 && (
                   <Empty icon={Bookmark} title={t("Save your usual stops", "मनपर्ने बिसौनी राख्नुहोस्")}>
                     {t(
-                      "Tap the bookmark on a stop or route to keep it here on this device.",
+                      "Tap the bookmark on a stop or route to keep it here.",
                       "बिसौनी वा मार्गमा रहेको चिन्ह थिच्नुहोस्।",
                     )}
                   </Empty>
@@ -441,11 +494,12 @@ export function Rider() {
             )}
           </div>
         </aside>
-        {(notice || locating || feed.unavailable) && (
+        {(notice || locating || feed.unavailable || saveError) && (
           <div className="toast" role="status">
             {feed.unavailable ? <WifiOff /> : <Compass />}
             <span>
-              {notice ||
+              {saveError ||
+                notice ||
                 (locating
                   ? t("Getting your location…", "स्थान खोज्दै…")
                   : t(
@@ -453,10 +507,16 @@ export function Rider() {
                       "अद्यावधिक रोकियो। पछिल्लो स्थान देखाइएको छ।",
                     ))}
             </span>
-            {feed.unavailable && (
-              <button type="button" onClick={() => feed.retry()}>
-                {t("Retry", "पुनः")}
+            {saveError ? (
+              <button type="button" onClick={dismissError} aria-label={t("Dismiss", "बन्द")}>
+                <X />
               </button>
+            ) : (
+              feed.unavailable && (
+                <button type="button" onClick={() => feed.retry()}>
+                  {t("Retry", "पुनः")}
+                </button>
+              )
             )}
           </div>
         )}
@@ -466,7 +526,7 @@ export function Rider() {
           target={search}
           vehicles={feed.vehicles}
           onClose={() => setSearch(null)}
-          onStop={(s) => chooseStop(s, search)}
+          onStop={(s) => selectResult(s, search)}
           onLine={(l) => {
             setSearch(null);
             setSheet("normal");

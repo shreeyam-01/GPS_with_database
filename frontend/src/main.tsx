@@ -3,11 +3,13 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  Navigate,
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
+import { AccountProvider, useAccount } from "./rider/account";
 import { LanguageProvider } from "./rider/language";
 import { parameters } from "./rider/navigation";
 import { Loader, NetworkProvider, useNetwork } from "./rider/network";
@@ -15,6 +17,7 @@ import { Rider } from "./rider/Rider";
 import "./index.css";
 
 const Admin = lazy(() => import("./admin/Admin"));
+const AccountPage = lazy(() => import("./account/AccountPage"));
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 2000 } } });
 
 const root = createRootRoute({
@@ -40,11 +43,47 @@ const map = createRoute({ getParentRoute: () => rider, path: "/" });
 const routes = createRoute({ getParentRoute: () => rider, path: "/routes" });
 const plan = createRoute({ getParentRoute: () => rider, path: "/plan" });
 const saved = createRoute({ getParentRoute: () => rider, path: "/saved" });
+const login = createRoute({
+  getParentRoute: () => root,
+  path: "/login",
+  validateSearch: (params: Record<string, unknown>): { next?: "/admin" | "/saved" | "/" } => ({
+    next: params.next === "/admin" || params.next === "/saved" ? params.next : undefined,
+  }),
+  component: function SignIn() {
+    const { next } = login.useSearch();
+    return (
+      <Suspense fallback={<Loader />}>
+        <AccountPage next={next ?? "/"} />
+      </Suspense>
+    );
+  },
+});
+const account = createRoute({
+  getParentRoute: () => root,
+  path: "/account",
+  component: () => (
+    <Suspense fallback={<Loader />}>
+      <AccountPage next="/" />
+    </Suspense>
+  ),
+});
 const admin = createRoute({
   getParentRoute: () => root,
   path: "/admin",
   component: function Portal() {
     const { network } = useNetwork();
+    const { session, loading } = useAccount();
+    if (loading) return <Loader />;
+    if (!session?.user) return <Navigate to="/login" search={{ next: "/admin" }} replace />;
+    if (session.user.role !== "admin")
+      return (
+        <main className="message" lang="en">
+          <h1>Operator access required</h1>
+          <p>This account can view departures and manage saved stops.</p>
+          <a href="/">Rider map</a>
+          <a href="/account">Manage account</a>
+        </main>
+      );
     return (
       <Suspense fallback={<Loader />}>
         <Admin network={network} />
@@ -53,7 +92,12 @@ const admin = createRoute({
   },
 });
 const router = createRouter({
-  routeTree: root.addChildren([rider.addChildren([map, routes, plan, saved]), admin]),
+  routeTree: root.addChildren([
+    rider.addChildren([map, routes, plan, saved]),
+    admin,
+    login,
+    account,
+  ]),
 });
 
 declare module "@tanstack/react-router" {
@@ -67,9 +111,11 @@ if (!element) throw new Error("Missing application root");
 createRoot(element).render(
   <StrictMode>
     <QueryClientProvider client={client}>
-      <LanguageProvider>
-        <RouterProvider router={router} />
-      </LanguageProvider>
+      <AccountProvider>
+        <LanguageProvider>
+          <RouterProvider router={router} />
+        </LanguageProvider>
+      </AccountProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

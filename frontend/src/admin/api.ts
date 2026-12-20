@@ -10,13 +10,15 @@ export async function request<T = unknown>(
     method,
     credentials: "same-origin",
     cache: "no-store",
-    signal,
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(12_000)])
+      : AbortSignal.timeout(12_000),
     ...(body && {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
   });
-  if (response.status === 401 && !(path === "session" && method === "POST")) {
+  if (response.status === 401) {
     throw new SessionExpired();
   }
   const result = await response.json().catch(() => null);
