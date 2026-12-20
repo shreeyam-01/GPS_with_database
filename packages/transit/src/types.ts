@@ -58,7 +58,15 @@ export type Fleet = {
   vehicles: FleetVehicle[];
   events: { at: number; action: string; subject: string }[];
 };
-export type Session = { authenticated: boolean; demoLogin: boolean };
+export type Preferences = {
+  saved: string[];
+  recent: string[];
+  language: "en" | "ne";
+  homeStop: string | null;
+  mode: Mode | "all";
+};
+export type Account = { username: string; role: "admin" | "user"; preferences: Preferences };
+export type Session = { authenticated: boolean; demoLogin: boolean; user: Account | null };
 
 export const FRESH_MS = 45_000;
 export const EXPIRE_MS = 300_000;

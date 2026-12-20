@@ -1,0 +1,77 @@
+# Accounts and sessions
+
+Anyone can view the transit network and live vehicles without signing in. An
+optional account saves preferences across devices. A rider needs only a username
+and password. There is no email address or password recovery flow.
+
+## Sign-in and roles
+
+Both roles use `POST /api/session` with JSON `{ "username": …, "password": … }`.
+Usernames are case-insensitive and retain their original spelling. Registration
+accepts 3–32 ASCII letters, digits, underscores or hyphens, starting with a
+letter or digit. Rider passwords must be 12–128 characters.
+
+`admin` is reserved. Set `ADMIN_PASSWORD` to a unique 16–256 character secret
+for live operation. Change it by restarting the service with the new value.
+Only an explicit loopback demo without `ADMIN_PASSWORD` accepts `admin` with
+an empty password (`demoLogin: true`). Keep that demo private to the local
+machine. Every `/api/admin/*` endpoint requires the operator: anonymous
+requests receive 401 and signed-in riders receive 403.
+
+## HTTP API
+
+Send JSON bodies with `Content-Type: application/json`. All account and admin
+writes require the configured `APP_ORIGIN` in the `Origin` header. Local HTTP
+development also accepts `localhost` for a configured `127.0.0.1` origin on
+the same port.
+
+| Request | Body | Result |
+| --- | --- | --- |
+| `GET /api/session` | — | Current session, including when anonymous |
+| `POST /api/register` | `username`, `password` | Creates a rider, signs in and returns the session |
+| `POST /api/session` | `username`, `password` | Signs in and returns the session |
+| `DELETE /api/session` | — | Revokes this cookie and returns the anonymous session |
+| `PUT /api/preferences` | Full preferences object | Stores and returns normalized preferences for either role |
+| `PUT /api/password` | `currentPassword`, `newPassword` | Rider only. Revokes all sessions for the rider and issues a fresh session |
+| `DELETE /api/account` | `password` | Rider only. Removes the account, preferences and sessions and returns the anonymous session |
+
+Sessions contain `authenticated`, `demoLogin` and `user`. The user is `null`
+when anonymous; otherwise it contains `username`, `role` (`user` or `admin`)
+and `preferences`. New accounts start with:
+
+```json
+{"saved":[],"recent":[],"language":"en","homeStop":null,"mode":"all"}
+```
+
+Send the optional `X-Aayo-User` header on preference writes with the username
+shown in the current tab. If another tab has signed in as a different user, a
+case-insensitive mismatch returns **409** and leaves preferences untouched.
+Fetch the session again before editing. Without the header the write applies
+to the account identified by the cookie.
+
+`saved` accepts up to 128 keys such as `line:B1` or `stop:ratna-park`.
+`recent` accepts up to eight stop IDs. The server checks the current network,
+rejects unknown IDs and removes duplicates in first-seen order. `homeStop` is
+a stop ID or `null`. Languages are `en` and `ne`; modes are `all`, `bus`,
+`micro`, `tempo` and `minibus`. Invalid fields return 422.
+
+## Storage and deployment
+
+Back up the database before upgrading. On first open, SQLite schema v1
+migrates transactionally to v2, retaining fleet data and the demo/live mode.
+The database holds usernames, preferences and salted Argon2id rider password
+hashes. The operator row stores preferences only; the service hashes the
+operator password in memory at startup. Restrict access to database files and
+backups: home and recent stops can reveal travel habits. Keep request bodies
+and cookies out of proxy logs.
+
+Run one service process per database. Sessions are held in process memory,
+expire after eight hours and end on restart. At 4,096 active sessions the
+oldest is evicted to make room. The host-only cookie uses `HttpOnly`,
+`SameSite=Strict` and `Path=/`; HTTPS enables `Secure` and the `__Host-`
+prefix. Use HTTPS outside loopback.
+
+The service allows two concurrent password operations and up to 60 attempts
+per minute across the process, including up to 12 per username. Registration,
+sign-in, password changes and account deletion share these limits. A 429
+response means the client should wait before retrying.

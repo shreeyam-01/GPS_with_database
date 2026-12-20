@@ -51,7 +51,7 @@ function fixture(filename = ":memory:", config = live) {
   const admin = (path: string, method?: string, body?: unknown) =>
     request(`/api/admin/${path}`, method, body);
   async function login(password = passphrase) {
-    const result = await admin("session", "POST", { password });
+    const result = await request("/api/session", "POST", { username: "admin", password });
     const header = result.headers.get("Set-Cookie");
     if (header) cookie = header.split(";")[0];
     return result;
@@ -97,11 +97,13 @@ describe("operator access", () => {
     expect(settings({ HOST: "0.0.0.0" }, false)).rejects.toThrow("HTTPS");
     expect(settings({ SIM_FLEET: "2.5" }, true)).rejects.toThrow("SIM_FLEET");
     const demo = await settings({}, true);
-    const { login, admin } = fixture(":memory:", demo);
-    expect(await (await admin("session")).json()).toEqual({
+    const { login, admin, request } = fixture(":memory:", demo);
+    expect(await (await request("/api/session")).json()).toEqual({
       authenticated: false,
       demoLogin: true,
+      user: null,
     });
+    expect((await login("wrong")).status).toBe(401);
     expect((await login("")).status).toBe(200);
     expect((await admin("fleet")).status).toBe(200);
   });
@@ -119,7 +121,7 @@ describe("operator access", () => {
       (await request("/api/admin/vehicles", "POST", bus, { Origin: "https://unrelated.example" }))
         .status,
     ).toBe(403);
-    expect((await admin("session", "DELETE")).status).toBe(200);
+    expect((await request("/api/session", "DELETE")).status).toBe(200);
     expect((await admin("fleet")).status).toBe(401);
     await login();
     tick(8 * 3600_000 + 1);

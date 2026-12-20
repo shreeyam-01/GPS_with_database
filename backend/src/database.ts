@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-const version = 1;
+const version = 2;
 const schema = `
   CREATE TABLE settings (
     singleton INTEGER PRIMARY KEY CHECK (singleton=1),
@@ -56,8 +56,7 @@ export function openDatabase(filename: string, demo: boolean) {
         }
         db.exec(schema);
         db.run("INSERT INTO settings VALUES (1, ?)", [Number(demo)]);
-        db.exec(`PRAGMA user_version=${version}`);
-      } else if (current.user_version !== version) {
+      } else if (current.user_version !== 1 && current.user_version !== version) {
         throw new Error(`Unsupported database version: ${current.user_version}`);
       }
       const settings = db
@@ -65,6 +64,21 @@ export function openDatabase(filename: string, demo: boolean) {
         .get();
       if (settings?.demo !== Number(demo))
         throw new Error("Demo and live modes require separate databases.");
+      if (current?.user_version !== version) {
+        // Never reuse a deleted rider's identity. Only the reserved operator has
+        // external credentials; its row stores preferences, just like a rider's.
+        db.exec(`
+          CREATE TABLE accounts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            password_hash TEXT,
+            preferences TEXT,
+            CHECK ((username='admin') = (password_hash IS NULL))
+          ) STRICT;
+          INSERT INTO accounts(username) VALUES ('admin');
+          PRAGMA user_version=${version};
+        `);
+      }
     }).immediate();
     db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
     return db;

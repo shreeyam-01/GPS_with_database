@@ -64,7 +64,7 @@ export function createApi(store: FleetStore, config: Settings, clock = Date.now)
     return c.json({ status }, 202);
   });
 
-  protectAdmin(app, config, clock);
+  protectAdmin(app, config, clock, store.db, store.network);
   app.get("/api/admin/fleet", (c) => jsonResource(store.fleet(clock()), "no-store")(c));
   app.post("/api/admin/vehicles", async (c) => {
     store.saveVehicle(await jsonBody(c, vehicleInput), true, clock());
