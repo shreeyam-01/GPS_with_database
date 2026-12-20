@@ -5,6 +5,7 @@ import {
   type Fleet,
   type FleetVehicle,
   FRESH_MS,
+  type Line,
   project,
   type Snapshot,
   type Telemetry,
@@ -46,11 +47,12 @@ const assignmentSql = `
   WHERE d.id=? AND d.token_hash=? AND d.enabled=1`;
 
 const saveSql = `
-  INSERT INTO fixes(device_id,recorded_at,received_at,lon,lat,speed,heading,distance,direction,off_route)
-  VALUES(?,?,?,?,?,?,?,?,?,?)
+  INSERT INTO fixes(device_id,recorded_at,received_at,lon,lat,speed,heading,distance,direction,off_route,shape_version)
+  VALUES(?,?,?,?,?,?,?,?,?,?,?)
   ON CONFLICT(device_id) DO UPDATE SET recorded_at=excluded.recorded_at,
     received_at=excluded.received_at, lon=excluded.lon, lat=excluded.lat, speed=excluded.speed,
-    heading=excluded.heading, distance=excluded.distance, direction=excluded.direction, off_route=excluded.off_route`;
+    heading=excluded.heading, distance=excluded.distance, direction=excluded.direction,
+    off_route=excluded.off_route, shape_version=excluded.shape_version`;
 
 type Row = Omit<TrackedVehicle, "point" | "offRoute" | "simulated" | "departAt"> & {
   lon: number;
@@ -82,11 +84,18 @@ type DeviceRow = {
 /** Callers validate the wire format; this layer owns fleet invariants and writes. */
 export class FleetStore {
   revision = 0;
+  private readonly shapes = new Map<string, { line: Line; version: string }>();
   private departures = new Map<string, NonNullable<VirtualUnit["departAt"]>>();
   constructor(
     readonly db: Database,
     readonly network: TransitIndex,
   ) {
+    for (const [id, line] of network.lines) {
+      this.shapes.set(id, {
+        line,
+        version: Bun.hash(JSON.stringify(line.route.shape)).toString(16),
+      });
+    }
     for (const { routeId } of db
       .query<{ routeId: string }, []>(
         "SELECT DISTINCT route_id AS routeId FROM vehicles WHERE simulated=0",
@@ -95,34 +104,38 @@ export class FleetStore {
       this.requireLine(routeId);
     }
     // A replacement catalogue may keep a line ID but change its shape or order.
-    // Reproject the stored observation before serving it on the new line.
+    // Only rematch changed shapes: the last heading alone is unreliable at rest.
     db.transaction(() => {
       const rows = db
         .query<
-          { deviceId: string; routeId: string; lon: number; lat: number; heading: number },
+          {
+            deviceId: string;
+            routeId: string;
+            lon: number;
+            lat: number;
+            heading: number;
+            shape: string;
+          },
           []
         >(`
-        SELECT d.id AS deviceId,v.route_id AS routeId,f.lon,f.lat,f.heading FROM fixes f
+        SELECT d.id AS deviceId,v.route_id AS routeId,f.lon,f.lat,f.heading,f.shape_version AS shape FROM fixes f
         JOIN devices d ON d.id=f.device_id JOIN vehicles v ON d.vehicle_id=v.id
         WHERE v.simulated=0`)
         .all();
       const update = db.query(
-        "UPDATE fixes SET distance=?,direction=?,off_route=? WHERE device_id=?",
+        "UPDATE fixes SET distance=?,direction=?,off_route=?,shape_version=? WHERE device_id=?",
       );
       for (const row of rows) {
-        const match = project(this.requireLine(row.routeId), [row.lon, row.lat], row.heading);
-        update.run(
-          Math.round(match.distance),
-          match.direction,
-          Number(match.offRoute),
-          row.deviceId,
-        );
+        const { line, version } = this.requireLine(row.routeId);
+        if (version === row.shape) continue;
+        const match = project(line, [row.lon, row.lat], row.heading);
+        update.run(match.distance, match.direction, Number(match.offRoute), version, row.deviceId);
       }
     }).immediate();
   }
 
   private requireLine(routeId: string) {
-    const line = this.network.lines.get(routeId);
+    const line = this.shapes.get(routeId);
     if (!line) throw new Problem(422, `Unknown route: ${routeId}`);
     return line;
   }
@@ -332,7 +345,7 @@ export class FleetStore {
         }
         if (row.receivedAt !== null && now - row.receivedAt < 250)
           throw new Problem(429, "Send at most four fixes per second.");
-        const line = this.requireLine(row.routeId);
+        const { line, version } = this.requireLine(row.routeId);
         const match = project(line, [lon, lat], heading);
         const atEnd = match.distance < 30 || line.length - match.distance < 30;
         const continuous =
@@ -349,9 +362,10 @@ export class FleetStore {
             lat,
             speed,
             heading,
-            Math.round(match.distance),
+            match.distance,
             direction,
             Number(match.offRoute),
+            version,
           );
         return "accepted";
       })
@@ -365,6 +379,7 @@ export class FleetStore {
       networkVersion: this.network.version,
       vehicles: rows.map(({ lon, lat, offRoute, simulated, ...vehicle }) => ({
         ...vehicle,
+        distance: Math.round(vehicle.distance * 1000) / 1000,
         point: [lon, lat],
         offRoute: Boolean(offRoute),
         simulated: Boolean(simulated),

@@ -199,6 +199,8 @@ describe("fleet and telemetry", () => {
     tick(1000);
     await report(token, stopped);
     expect((await status()).vehicles[0].direction).toBe(1);
+    const restarted = new FleetStore(store.db, index);
+    expect(restarted.snapshot(start + 1000).vehicles[0].direction).toBe(1);
     tick(FRESH_MS + 1);
     await report(token, stopped);
     expect((await status()).vehicles[0].direction).toBe(-1);

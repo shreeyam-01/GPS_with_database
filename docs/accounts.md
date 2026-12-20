@@ -76,7 +76,7 @@ over the limit can still be reduced.
 ## Storage and deployment
 
 Back up the database before upgrading. On first open, SQLite migrates
-transactionally from v1 to v2 (accounts) and v2 to v3 (fleet revisions),
+transactionally through v2 (accounts), v3 (fleet revisions) and v4 (route shape versions),
 retaining fleet data and the demo/live mode. Preference revisions are
 computed on demand.
 The database holds usernames, preferences and salted Argon2id rider password

@@ -9,7 +9,7 @@ import {
   rmSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { openDatabase } from "../backend/src/database";
+import { openDatabase, SCHEMA_VERSION } from "../backend/src/database";
 
 const usage = "Usage: bun tools/backup.ts <backup|restore> SOURCE DESTINATION [--demo]";
 
@@ -34,7 +34,7 @@ function definitions(db: Database) {
 
 function schemaVersion(db: Database) {
   const version = db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version;
-  if (version !== 1 && version !== 2 && version !== 3)
+  if (!version || version < 1 || version > SCHEMA_VERSION)
     throw new Error(`Unsupported database version: ${version}`);
   return version;
 }
@@ -45,6 +45,7 @@ function verify(db: Database, demo: boolean) {
   // Only initialize a disposable reference. Opening the input with openDatabase
   // would migrate v1 or silently initialize an empty file.
   using reference = openDatabase(":memory:", demo);
+  if (version < 4) reference.exec("ALTER TABLE fixes DROP COLUMN shape_version");
   if (version < 3) {
     reference.exec(`ALTER TABLE vehicles DROP COLUMN revision;
       ALTER TABLE devices DROP COLUMN revision;`);

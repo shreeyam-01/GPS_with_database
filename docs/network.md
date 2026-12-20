@@ -127,8 +127,9 @@ A minimal example using two pilot points:
 Keep IDs stable. To retire a route, first publish a transition catalogue
 containing both routes, then move vehicles in the portal. Startup fails if a
 registered vehicle still references an absent line. The server reprojects
-retained fixes from their original coordinates and heading against the loaded
-shape. A catalogue version in each snapshot tells open rider tabs to refresh
+retained fixes from their coordinates and heading when the route shape changes
+or a legacy fix lacks a shape version. Otherwise it keeps the direction inferred
+from earlier movement, even at rest. A catalogue version in each snapshot tells open rider tabs to refresh
 before using distances on changed lines. Removed bookmarks, recent stops and
 home stops are filtered from account reads; a removed mode resets to **All**.
 The next preference save persists that cleanup.

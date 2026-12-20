@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-const version = 3;
+export const SCHEMA_VERSION = 4;
 const schema = `
   CREATE TABLE settings (
     singleton INTEGER PRIMARY KEY CHECK (singleton=1),
@@ -56,7 +56,7 @@ export function openDatabase(filename: string, demo: boolean) {
         }
         db.exec(schema);
         db.run("INSERT INTO settings VALUES (1, ?)", [Number(demo)]);
-      } else if (current.user_version < 1 || current.user_version > version) {
+      } else if (current.user_version < 1 || current.user_version > SCHEMA_VERSION) {
         throw new Error(`Unsupported database version: ${current.user_version}`);
       }
       const settings = db
@@ -85,7 +85,13 @@ export function openDatabase(filename: string, demo: boolean) {
           ALTER TABLE devices ADD COLUMN revision TEXT NOT NULL DEFAULT '';
           UPDATE vehicles SET revision=lower(hex(randomblob(16)));
           UPDATE devices SET revision=lower(hex(randomblob(16)));
-          PRAGMA user_version=${version};
+        `);
+      }
+      if ((current?.user_version ?? 0) < 4) {
+        // A legacy fix with no recorded geometry needs a single rematch.
+        db.exec(`
+          ALTER TABLE fixes ADD COLUMN shape_version TEXT NOT NULL DEFAULT '';
+          PRAGMA user_version=${SCHEMA_VERSION};
         `);
       }
     }).immediate();

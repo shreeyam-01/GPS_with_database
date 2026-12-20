@@ -39,7 +39,7 @@ Keep the operator password and deployment configuration separately.
    expire on restart. Review password changes, account deletions and device
    revocations made since the snapshot; the restore rolls them back.
 
-The CLI preserves schema v1, v2 and v3. The server migrates older versions on first startup.
+The CLI preserves schemas v1 through v4. The server migrates older versions on first startup.
 Both commands check the staged database's schema against Aayo, mode, SQLite
 integrity and foreign keys. Custom schema changes and unknown versions are
 rejected. Use trusted backups: these checks cannot authenticate the file or

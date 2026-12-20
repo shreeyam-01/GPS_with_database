@@ -148,6 +148,7 @@ test("v1 upgrades preserve fleet data, preferences survive restart and cookies e
   const filename = join(dir, "live.sqlite");
   const v1 = openDatabase(filename, false);
   v1.exec(`DROP TABLE accounts;
+    ALTER TABLE fixes DROP COLUMN shape_version;
     ALTER TABLE vehicles DROP COLUMN revision;
     ALTER TABLE devices DROP COLUMN revision;
     PRAGMA user_version=1;
