@@ -1,0 +1,137 @@
+import { expect, type Page, test } from "@playwright/test";
+import type { Network, Snapshot, TrackedVehicle } from "../packages/transit/src";
+
+async function network(page: Page) {
+  return (await (await page.request.get("/api/network")).json()) as Network;
+}
+
+function report(data: Network, overrides: Partial<TrackedVehicle> = {}): Snapshot {
+  const time = Date.now();
+  return {
+    time,
+    networkVersion: data.version,
+    vehicles: [
+      {
+        id: "probe-1",
+        name: "Valley One",
+        point: data.routes[0].shape[0],
+        heading: 175,
+        speed: 17,
+        routeId: data.routes[0].id,
+        distance: 0,
+        direction: 1,
+        recordedAt: time,
+        offRoute: false,
+        ...overrides,
+      },
+    ],
+  };
+}
+
+test("catalogue and live requests recover independently, including the first empty feed", async ({
+  page,
+}) => {
+  let failed = true;
+  let noFeed = true;
+  const data = await network(page);
+  await page.route("**/api/network", (route) =>
+    failed ? route.fulfill({ status: 503 }) : route.continue(),
+  );
+  await page.route("**/api/live", (route) =>
+    noFeed
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({ json: { ...report(data), vehicles: [] } }),
+  );
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "We couldn’t load the network" })).toBeVisible();
+  failed = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText(/Vehicle updates unavailable/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
+  noFeed = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("heading", { name: "No current departures" })).toBeVisible();
+  await expect(page.getByText(/Vehicle updates unavailable/)).toHaveCount(0);
+  await page.goto("/plan?from=kirtipur&to=bhaktapur");
+  await expect(page.getByText(/Wait time is excluded/)).toBeVisible();
+  await expect(page.getByText(/Reach by/)).toHaveCount(0);
+});
+
+test("route and stop controls still work when the street layer fails", async ({ page }) => {
+  await page.route("**/valley.json", (route) => route.fulfill({ status: 503 }));
+  await page.goto("/routes?line=B1");
+  await expect(page.getByText(/Streets unavailable/)).toBeVisible();
+  await expect(page.getByRole("link", { name: /OpenStreetMap contributors/ })).toHaveAttribute(
+    "href",
+    "https://www.openstreetmap.org/copyright",
+  );
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /Koteshwor/ })
+    .click();
+  await expect(page.getByRole("heading", { name: "Koteshwor" })).toBeVisible();
+});
+
+test("a disconnected handset ages its last fix and clears the expired vehicle", async ({
+  page,
+  context,
+}) => {
+  const data = await network(page);
+  await page.route("**/api/live", (route) => route.fulfill({ json: report(data) }));
+  await page.clock.install();
+  await page.goto("/routes?line=B1&vehicle=probe-1");
+  const details = page.getByRole("complementary");
+  await expect(details.getByText("Valley One", { exact: true })).toBeVisible();
+  await expect(details.getByText("Next stop", { exact: true })).toBeVisible();
+  await context.setOffline(true);
+  await expect(page.getByText(/Updates paused/)).toBeVisible();
+  await page.clock.fastForward(50_000);
+  await expect(details.getByText(/Signal delayed/)).toBeVisible();
+  await expect(details.getByText("Next stop", { exact: true })).toHaveCount(0);
+  await page.clock.fastForward(300_000);
+  await expect(details.getByText("Vehicle signal unavailable")).toBeVisible();
+  await context.setOffline(false);
+  await expect(details.getByText("Valley One", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Updates paused/)).toHaveCount(0);
+});
+
+test("a fresh off-route sample stays inspectable without offering a departure", async ({
+  page,
+}) => {
+  const data = await network(page);
+  await page.route("**/api/live", (route) =>
+    route.fulfill({ json: report(data, { offRoute: true, point: [85.32, 27.72] }) }),
+  );
+  await page.goto("/");
+  await expect(page.getByText("No current departures")).toBeVisible();
+  await page.goto("/routes?line=B1&vehicle=probe-1");
+  const details = page.getByRole("complementary");
+  await expect(details.getByText("Off route. Predictions paused.")).toBeVisible();
+  await expect(details.getByText("Next stop", { exact: true })).toHaveCount(0);
+  await expect(details.getByText("Due", { exact: true })).toHaveCount(0);
+});
+
+test("a changed network refreshes before matching a new snapshot", async ({ page }) => {
+  const data = await network(page);
+  const replacement: Network = {
+    version: "operator-test",
+    source: "operator",
+    demo: false,
+    routes: [{ ...data.routes[0], code: "OK1" }],
+    stops: data.stops.filter((s) => data.routes[0].stops.includes(s.id)),
+  };
+  let initial = true;
+  await page.route("**/api/network", async (route) => {
+    const first = initial;
+    initial = false;
+    await route.fulfill({ json: first ? data : replacement });
+  });
+  await page.route("**/api/live", (route) => route.fulfill({ json: report(replacement) }));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "GPS feed" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /OK1 Bhaktapur/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tempo", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "GPS feed" }).click();
+  await expect(page.getByText(/operator supplied/)).toBeVisible();
+  await expect(page.getByText(/illustrative/)).toHaveCount(0);
+});

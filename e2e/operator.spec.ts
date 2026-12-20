@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
-import type { Network, Snapshot, Telemetry } from "../packages/transit/src";
+import type { Fleet, Network, Snapshot, Telemetry } from "../packages/transit/src";
 
 // The device editor displays a live credential once on creation and rotation.
 test.use({ trace: "off", video: "off", screenshot: "off" });
@@ -113,6 +113,20 @@ test("operator publishes a GPS fix, moves the tracker and retires its credential
       await search.fill(vehicle.id);
       await expect(button(`Edit vehicle ${vehicle.id}`)).toBeVisible();
     }
+    // An edit in another tab must not be overwritten by an older open form.
+    await button(`Edit vehicle ${second.id}`).click();
+    const fleet: Fleet = await (await page.request.get("/api/admin/fleet")).json();
+    const revision = fleet.vehicles.find((v) => v.id === second.id)?.revision;
+    second.name = `Renamed ${run}`;
+    const rename = await page.request.put(`/api/admin/vehicles/${second.id}`, {
+      headers: { Origin: new URL(baseURL as string).origin, "If-Match": `"${revision}"` },
+      data: { name: second.name, routeId: second.routeId },
+    });
+    expect(rename.ok()).toBe(true);
+    await submit("Save changes");
+    await expect(dialog.getByRole("alert")).toContainText("changed");
+    await submit("Refresh fleet");
+    await expect(page.getByText(second.name, { exact: true })).toBeVisible();
     await button("Devices").click();
     await expect(page.getByRole("link", { name: "Open phone GPS sender" })).toHaveAttribute(
       "href",
