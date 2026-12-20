@@ -1,4 +1,4 @@
-import { metres, type Point, plan, type Stop, type TrackedVehicle } from "@aayo/transit";
+import { MAX_SAVED, metres, type Point, plan, type Stop, type TrackedVehicle } from "@aayo/transit";
 import { Link } from "@tanstack/react-router";
 import {
   Bookmark,
@@ -18,7 +18,7 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TransitMap } from "../map/TransitMap";
 import { useAccount } from "./account";
 import { Empty, type Filter, ModeFilter, RouteRow, StopRow, useSaved } from "./common";
@@ -40,6 +40,9 @@ const tabs = [
 
 type Sheet = "compact" | "normal" | "full";
 
+// Match the bottom sheet layout. Short landscape screens keep a side panel.
+const overlay = window.matchMedia("(max-width: 519px), (max-width: 760px) and (min-height: 521px)");
+
 export function Rider() {
   const { network, index } = useNetwork();
   const feed = useFeed(index);
@@ -53,6 +56,17 @@ export function Rider() {
   const [search, setSearch] = useState<SearchFor | null>(null);
   const [info, setInfo] = useState(false);
   const [sheet, setSheet] = useState<Sheet>("normal");
+  const [stacked, setStacked] = useState(overlay.matches);
+  const covered = stacked && sheet === "full";
+  const handle = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const change = () => setStacked(overlay.matches);
+    overlay.addEventListener("change", change);
+    return () => overlay.removeEventListener("change", change);
+  }, []);
+  useLayoutEffect(() => {
+    if (covered) handle.current?.focus({ preventScroll: true });
+  }, [covered]);
   const [location, setLocation] = useState<Point>();
   const [notice, setNotice] = useState("");
   const [locating, setLocating] = useState(false);
@@ -111,6 +125,8 @@ export function Rider() {
               (key.startsWith("line:") && index.lines.has(key.slice(5)))),
         )
       : [];
+  const available = Math.max(0, MAX_SAVED - favorites.saved.size);
+  const toImport = importable.slice(0, available);
   const focusKey = [
     tab,
     stop.id,
@@ -121,9 +137,13 @@ export function Rider() {
     selection.option,
   ].join(":");
   const previousKey = useRef(focusKey);
+  const locationRequest = useRef(0);
   useEffect(() => {
     if (previousKey.current !== focusKey) {
       previousKey.current = focusKey;
+      locationRequest.current++;
+      setLocating(false);
+      setNotice("");
       panel.current?.scrollTo(0, 0);
     }
   }, [focusKey]);
@@ -163,6 +183,11 @@ export function Rider() {
       });
     }
   }
+  function tapStop(s: Stop) {
+    if (tab !== "/plan" || line) return chooseStop(s);
+    if (s === from || s === to) return setSearch(s === from ? "from" : "to");
+    chooseStop(s, from ? "to" : "from");
+  }
   function selectResult(s: Stop, target: SearchFor) {
     if (user && preferences.recent[0] !== s.id) {
       const recent = [s.id, ...preferences.recent.filter((id) => id !== s.id)].slice(0, 8);
@@ -182,9 +207,12 @@ export function Rider() {
       return;
     }
     if (locating) return;
+    setNotice("");
+    const request = ++locationRequest.current;
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
+        if (request !== locationRequest.current) return;
         setLocating(false);
         const point: Point = [coords.longitude, coords.latitude];
         const nearest = network.stops.reduce((a, b) =>
@@ -203,6 +231,7 @@ export function Rider() {
         chooseStop(nearest, target);
       },
       () => {
+        if (request !== locationRequest.current) return;
         setLocating(false);
         setNotice(
           t(
@@ -309,7 +338,7 @@ export function Rider() {
         <button type="button" className="skip-map" onClick={() => panel.current?.focus()}>
           {t("Skip map to travel information", "यात्रा जानकारी हेर्नुहोस्")}
         </button>
-        <div className="map-frame">
+        <div className="map-frame" inert={covered} aria-hidden={covered}>
           <TransitMap
             lines={lines}
             vehicles={visible}
@@ -322,7 +351,7 @@ export function Rider() {
             journey={journey}
             origin={line ? undefined : from}
             destination={line ? undefined : to}
-            onStop={(s) => chooseStop(s, tab === "/plan" && !line ? (from ? "to" : "from") : "any")}
+            onStop={tapStop}
             onVehicle={(v) => showVehicle(v)}
             onLocate={() => locate(tab === "/plan" && !line ? "from" : "any")}
           />
@@ -339,6 +368,7 @@ export function Rider() {
         <aside className="panel" aria-label={t("Travel information", "यात्रा जानकारी")}>
           <button
             type="button"
+            ref={handle}
             className="sheet-handle"
             aria-label={
               sheet === "full" ? t("Show map", "नक्सा हेर्नुहोस्") : t("Expand details", "विवरण खोल्नुहोस्")
@@ -373,7 +403,13 @@ export function Rider() {
                 missing={Boolean(selection.vehicle && !vehicle)}
                 onVehicle={(v) => showVehicle(v)}
                 onStop={(s) => chooseStop(s)}
-                showLine={() => go(tab, { ...selection, vehicle: undefined })}
+                showLine={() =>
+                  go(tab, {
+                    ...selection,
+                    vehicle: undefined,
+                    reverse: selection.reverse ?? vehicle?.direction === -1,
+                  })
+                }
                 switchSide={(reverse) => go(tab, { ...selection, vehicle: undefined, reverse })}
                 back={() => {
                   go(tab, {
@@ -438,14 +474,23 @@ export function Rider() {
                       `${importable.length} guest bookmarks on this device.`,
                       `यस उपकरणमा ${importable.length} सुरक्षित छन्।`,
                     )}{" "}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void update({ saved: [...favorites.saved, ...importable] }).catch(() => {})
-                      }
-                    >
-                      {t("Copy to my account", "मेरो खातामा राख्नुहोस्")}
-                    </button>
+                    {available === 0 ? (
+                      t("Remove a bookmark to make room.", "थप्न पहिले एउटा हटाउनुहोस्।")
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void update({ saved: [...favorites.saved, ...toImport] }).catch(() => {})
+                        }
+                      >
+                        {toImport.length === importable.length
+                          ? t("Copy to my account", "मेरो खातामा राख्नुहोस्")
+                          : t(
+                              `Copy first ${available} to my account`,
+                              `पहिलो ${available} मेरो खातामा राख्नुहोस्`,
+                            )}
+                      </button>
+                    )}
                   </div>
                 )}
                 {savedStops.length + savedLines.length === 0 && (

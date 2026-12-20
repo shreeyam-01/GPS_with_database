@@ -42,3 +42,22 @@ test("distance bar stays in metres at street zoom and in km at valley zoom", () 
   expect(scaleBar(0.118)).toEqual({ label: "500 m", width: 59 });
   expect(scaleBar(0.014)).toEqual({ label: "5 km", width: 70 });
 });
+
+test("auto-fit leaves room for the search bar, pins and sheet on portrait phones", () => {
+  for (const viewport of [
+    { width: 320, height: 251 },
+    { width: 390, height: 376 },
+  ]) {
+    for (const route of routes) {
+      const view = fit(route.shape, viewport, 0.36, true);
+      for (const point of [route.shape[0], route.shape[route.shape.length - 1]]) {
+        const { x, y } = screen(point, view, viewport);
+        expect(x).toBeGreaterThan(20);
+        expect(x).toBeLessThan(viewport.width - 66);
+        expect(y).toBeGreaterThan(74);
+        expect(y).toBeLessThan(viewport.height - 26);
+        if (viewport.height > 350) expect(y).toBeGreaterThan(119);
+      }
+    }
+  }
+});

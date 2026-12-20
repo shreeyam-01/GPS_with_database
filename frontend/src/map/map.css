@@ -230,6 +230,15 @@
   border-left: 6px solid transparent;
   border-right: 6px solid transparent;
 }
+.map-pin.below span {
+  bottom: auto;
+  top: 23px;
+}
+.map-pin.below::after {
+  bottom: auto;
+  top: 17px;
+  transform: rotate(180deg);
+}
 .map-here {
   position: absolute;
   z-index: 4;

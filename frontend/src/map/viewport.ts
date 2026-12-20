@@ -31,7 +31,7 @@ export function constrain(view: Camera, size: Size): Camera {
   };
 }
 
-export function fit(points: Point[], size: Size, preferred = 0.17): Camera {
+export function fit(points: Point[], size: Size, preferred = 0.17, labels = false): Camera {
   let left = Infinity,
     right = -Infinity,
     top = Infinity,
@@ -44,13 +44,18 @@ export function fit(points: Point[], size: Size, preferred = 0.17): Camera {
     bottom = Math.max(bottom, y);
   }
   if (!points.length) return constrain({ x: 0, y: 0, scale: preferred }, size);
-  const padding = size.width < 650 ? 62 : 96;
+  const padding = size.width < 650 ? (labels ? 77 : 62) : 96;
+  // The search bar or count covers the first 65 px. Pin labels sit 53 px above
+  // their coordinates. Keep that headroom when fitting a line automatically.
+  const topInset = labels ? (size.height < 350 ? 85 : 126) : padding;
+  const bottomInset = labels ? Math.min(65, size.height * 0.19) : padding;
   const scale = Math.min(
     preferred,
-    Math.max(140, size.width - 2 * padding) / Math.max(right - left, 1),
-    Math.max(120, size.height - 2 * padding) / Math.max(bottom - top, 1),
+    Math.max(100, size.width - 2 * padding) / Math.max(right - left, 1),
+    Math.max(labels ? 40 : 120, size.height - topInset - bottomInset) / Math.max(bottom - top, 1),
   );
-  return constrain({ x: (left + right) / 2, y: (top + bottom) / 2, scale }, size);
+  const y = (top + bottom) / 2 - (topInset - bottomInset) / (2 * scale);
+  return constrain({ x: (left + right) / 2, y, scale }, size);
 }
 
 export function scaleBar(scale: number) {

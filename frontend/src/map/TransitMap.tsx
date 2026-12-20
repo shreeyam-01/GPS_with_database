@@ -218,6 +218,7 @@ export function TransitMap(props: Props) {
         paths.flatMap((p) => p.points),
         size,
         0.36,
+        true,
       );
     if (stop) return fit([stop.point], size, size.width < 640 ? 0.118 : 0.136);
     if (origin || destination)
@@ -274,9 +275,10 @@ export function TransitMap(props: Props) {
   );
   const selected = Boolean(line || journey);
   const stops = useMemo(() => {
-    if (journey) return [journey.legs[0].from, ...journey.legs.map((leg) => leg.to)];
     if (line) return line.stops;
-    return [...new Set(lines.flatMap((l) => l.stops))];
+    // Keep alternate destinations selectable while displaying a journey.
+    const transfers = journey?.legs.map((leg) => leg.to) ?? [];
+    return [...new Set([...transfers, ...lines.flatMap((l) => l.stops)])];
   }, [line, lines, journey]);
   const symbols = useMemo(() => {
     const results: { stop: Stop; xy: XY }[] = [];
@@ -285,7 +287,7 @@ export function TransitMap(props: Props) {
       const xy = screen(s.point, view, size);
       if (!visible(xy, size, 10) || marked.includes(s)) continue;
       if (
-        !selected &&
+        !line &&
         view.scale < 0.05 &&
         results.some(({ xy: p }) => Math.hypot(p.x - xy.x, p.y - xy.y) < 30)
       )
@@ -293,7 +295,7 @@ export function TransitMap(props: Props) {
       results.push({ stop: s, xy });
     }
     return results;
-  }, [layers.stops, stops, view, size, marked, selected]);
+  }, [layers.stops, stops, view, size, marked, line]);
   const shapes = useMemo(
     () => paths.map(({ line, points }) => ({ shape: path([points]), color: line.route.color })),
     [paths],
@@ -320,7 +322,7 @@ export function TransitMap(props: Props) {
         ctx.arc(
           (xy.x - size.width / 2) / view.scale + view.x,
           (xy.y - size.height / 2) / view.scale + view.y,
-          (selected ? 4.6 : 3.6) / view.scale,
+          (line ? 4.6 : 3.6) / view.scale,
           0,
           Math.PI * 2,
         );
@@ -377,6 +379,8 @@ export function TransitMap(props: Props) {
   const here = location && screen(location, view, size);
   const allowStop = (xy: XY) =>
     visible(xy, size, 12) &&
+    !(mobile && xy.y < 70) &&
+    !(xy.x > size.width - 68 && (xy.y < 124 || xy.y > size.height - (mobile ? 136 : 248))) &&
     !markers.some((m) => Math.abs(m.xy.x - xy.x) < 24 && Math.abs(m.xy.y - xy.y) < 24);
   const buttons = [
     { label: t("Zoom in", "ठूलो बनाउनुहोस्"), icon: Plus, action: () => zoomBy(1.5) },
@@ -433,21 +437,20 @@ export function TransitMap(props: Props) {
         {marked.map((s, i) => {
           const xy = pins[i];
           if (!visible(xy, size, 0)) return null;
+          const below = xy.y < 120;
+          const besideTool = xy.y < 170 || xy.y > size.height - (mobile ? 140 : 256);
+          const margin = besideTool ? (mobile ? 60 : 74) : 6;
+          // Percentages here are relative to the rendered text, including Nepali names.
+          const shift = `clamp(calc(50% + ${6 - xy.x}px), 0px, calc(${size.width - xy.x - margin}px - 50%))`;
           return (
             <button
               key={s.id}
               type="button"
-              className={`map-pin ${i === 1 ? "end" : ""}`}
+              className={`map-pin ${i === 1 ? "end" : ""} ${below ? "below" : ""}`}
               style={{ left: xy.x, top: xy.y }}
               onClick={() => onStop(s)}
             >
-              <span
-                style={{
-                  transform: `translateX(${Math.round(Math.min(size.width - xy.x - 87, Math.max(87 - xy.x, 0)))}px)`,
-                }}
-              >
-                {name(s)}
-              </span>
+              <span style={{ transform: `translateX(${shift})` }}>{name(s)}</span>
             </button>
           );
         })}
