@@ -6,9 +6,17 @@ import { useLanguage } from "../rider/language";
 import { useNetwork } from "../rider/network";
 import { paintLabels, path, setup } from "./geography";
 import { useGestures } from "./gestures";
-import { type Box, pinLabels, place, type SymbolPoint, type Viewport, visible } from "./markers";
+import {
+  animationStarts,
+  type Box,
+  pinLabels,
+  place,
+  type SymbolPoint,
+  type Viewport,
+  visible,
+} from "./markers";
 import { useStreets } from "./useStreets";
-import { type Camera, constrain, fit, scaleBar, screen, zoom } from "./viewport";
+import { type Camera, constrain, fit, scaleBar, screen, type XY, zoom } from "./viewport";
 import "./map.css";
 
 type Props = {
@@ -27,6 +35,10 @@ type Props = {
   onVehicle: (vehicle: TrackedVehicle) => void;
   onLocate: () => void;
 };
+
+function translate({ x, y }: XY) {
+  return `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+}
 
 function linePortion(journey: Journey) {
   return journey.legs.map((leg) => {
@@ -148,14 +160,6 @@ export function TransitMap(props: Props) {
     [focusKey],
   );
   const { dragging, ...gestures } = useGestures(size, change);
-  const lastCamera = useRef(view);
-  const moved =
-    lastCamera.current.scale !== view.scale ||
-    lastCamera.current.x !== view.x ||
-    lastCamera.current.y !== view.y;
-  useLayoutEffect(() => {
-    lastCamera.current = view;
-  }, [view]);
   const streets = useStreets(view, size);
   const overlay = useRef<HTMLCanvasElement>(null);
   const mobile = window.matchMedia("(max-width:760px)").matches;
@@ -218,6 +222,37 @@ export function TransitMap(props: Props) {
     () => place(layers.vehicles ? vehicles : [], view, size, pins, labelsForPins, symbols, vehicle),
     [layers.vehicles, vehicles, view, size, pins, labelsForPins, symbols, vehicle],
   );
+  const last = useRef({ view, size, markers });
+  useLayoutEffect(() => {
+    const previous = last.current;
+    last.current = { view, size, markers };
+    if (
+      dragging ||
+      previous.size !== size ||
+      previous.view.scale !== view.scale ||
+      previous.view.x !== view.x ||
+      previous.view.y !== view.y ||
+      !window.matchMedia("(prefers-reduced-motion: no-preference)").matches
+    )
+      return;
+    const starts = animationStarts(previous.markers, markers, occupied);
+    if (!starts.size) return;
+    const animations: Animation[] = [];
+    for (const button of container.current?.querySelectorAll<HTMLElement>("[data-vehicle]") ?? []) {
+      const from = starts.get(button.dataset.vehicle ?? "");
+      if (!from) continue;
+      animations.push(
+        button.animate([{ transform: translate(from) }, { transform: button.style.transform }], {
+          duration: 650,
+          easing: "ease-out",
+        }),
+      );
+    }
+    // A new fix, resize or gesture invalidates the previously clear paths.
+    return () => {
+      for (const animation of animations) animation.cancel();
+    };
+  }, [dragging, view, size, markers, occupied, container]);
   const shapes = useMemo(
     () => paths.map(({ line, points }) => ({ shape: path([points]), color: line.route.color })),
     [paths],
@@ -303,7 +338,7 @@ export function TransitMap(props: Props) {
   ];
   return (
     <section className="transit-map" ref={container} aria-label={t("Transit map", "यातायात नक्सा")}>
-      <div {...gestures} className={`map-surface ${dragging || moved ? "moving" : ""}`}>
+      <div {...gestures} className={`map-surface ${dragging ? "moving" : ""}`}>
         <canvas ref={streets.ref} style={{ transform: streets.transform }} />
         <canvas ref={overlay} />
         {Array.from(stopButtons, ([s, xy]) => (
@@ -320,7 +355,7 @@ export function TransitMap(props: Props) {
         {here && visible(here, size, 0) && (
           <span className="map-here" style={{ left: here.x, top: here.y }} />
         )}
-        {markers.map(({ xy, anchor, vehicle: unit, tag }) => {
+        {markers.map(({ box, anchor, vehicle: unit, tag }) => {
           const route = index.lines.get(unit.routeId)?.route;
           if (!route) return null;
           const Icon = icons[route.mode];
@@ -329,12 +364,13 @@ export function TransitMap(props: Props) {
             <button
               key={unit.id}
               type="button"
+              data-vehicle={unit.id}
               className={`map-bus ${active ? "active" : ""}`}
               title={`${route.code} · ${unit.name}`}
               aria-label={`${route.code} · ${unit.name}`}
               onClick={() => onVehicle(unit)}
               style={{
-                transform: `translate(${Math.round(xy.x)}px,${Math.round(xy.y)}px)`,
+                transform: translate(box),
                 color: route.color,
               }}
             >
@@ -342,8 +378,8 @@ export function TransitMap(props: Props) {
                 <span
                   className="vehicle-link"
                   style={{
-                    width: Math.hypot(anchor.x - xy.x, anchor.y - xy.y),
-                    transform: `rotate(${Math.atan2(anchor.y - xy.y, anchor.x - xy.x)}rad)`,
+                    width: Math.hypot(anchor.x - box.x, anchor.y - box.y),
+                    transform: `rotate(${Math.atan2(anchor.y - box.y, anchor.x - box.x)}rad)`,
                   }}
                 />
               )}

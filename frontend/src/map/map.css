@@ -153,11 +153,6 @@
   z-index: 2;
   border-radius: 50%;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .map-surface:not(.moving) .map-bus {
-    transition: transform 650ms ease-out;
-  }
-}
 .vehicle-icon {
   color: white;
   border: 2.5px solid white;

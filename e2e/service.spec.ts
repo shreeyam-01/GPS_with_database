@@ -68,6 +68,50 @@ test("a crowded phone map exposes clear stop targets with vehicles hidden or aft
   await expect(page.getByRole("heading", { name: "Bhadrakali" })).toBeVisible();
 });
 
+test("a departing bus leaves the whole stop button usable from its first frame", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 823 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.install();
+  const data = await network(page);
+  let departed = false;
+  await page.route("**/api/live", (route) =>
+    route.fulfill({
+      json: report(data, {
+        point: departed ? [85.32052, 27.69864] : [85.32155, 27.69843],
+        direction: -1,
+        heading: 283,
+      }),
+    }),
+  );
+  await page.goto("/");
+  const bus = page.getByRole("button", { name: "B1 · Valley One" });
+  const stop = page.getByRole("button", { name: "Stop: Singha Durbar" });
+  await expect(bus).toBeVisible();
+  await expect(stop).toHaveCount(0);
+  // The settled positions are clear. Freeze any motion at its starting
+  // position as soon as the second fix is rendered, before the next paint.
+  await bus.evaluate((button) => {
+    const observer = new MutationObserver(() => {
+      for (const animation of button.getAnimations()) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+      observer.disconnect();
+    });
+    observer.observe(button, { attributes: true, attributeFilter: ["style"] });
+  });
+  departed = true;
+  await page.clock.fastForward(5100);
+  await expect(stop).toBeVisible();
+  const bottom = await bus.evaluate((button) => button.getBoundingClientRect().bottom);
+  const top = await stop.evaluate((button) => button.getBoundingClientRect().top);
+  expect(bottom).toBeLessThanOrEqual(top);
+  await stop.click();
+  await expect(page.getByRole("heading", { name: "Singha Durbar" })).toBeVisible();
+});
+
 async function hold(page: Page, endpoint: "live" | "network") {
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Stop, TrackedVehicle } from "@aayo/transit";
-import { pinLabels, place, type Viewport } from "./markers";
+import { animationStarts, pinLabels, place, type Viewport } from "./markers";
 import { fit, screen } from "./viewport";
 
 const size: Viewport = { width: 390, height: 376, controls: [] };
@@ -28,7 +28,7 @@ test("a stop near a vehicle keeps a full target around the original dot", () => 
   const near = symbol("near", 28, 0);
   const covered = symbol("covered", -10, 0);
   const { markers, stopButtons } = place([bus], view, size, [], [], [near, covered]);
-  expect(markers[0].xy).toEqual(center);
+  expect(markers[0].box).toEqual({ ...center, w: 20, h: 20 });
   expect(stopButtons.has(covered.stop)).toBe(false);
   const target = stopButtons.get(near.stop);
   if (!target) throw new Error("Missing adjacent stop");
@@ -44,6 +44,51 @@ test("a 24px stop target can meet the sheet edge but cannot overlap it", () => {
   const { stopButtons } = place([], view, frame, [], [], [fits, crowded]);
   expect(stopButtons.get(fits.stop)?.y).toBe(center.y - 25);
   expect(stopButtons.has(crowded.stop)).toBe(false);
+});
+
+test("vehicle motion avoids stops at the old position and between two clear endpoints", () => {
+  const before = place([bus], view, size, [], [], []);
+  const moving: TrackedVehicle = { ...bus, point: [85.32222, 27.70615] };
+  const after = place([moving], view, size, [], [], []);
+  const starts = animationStarts(before.markers, after.markers, after.occupied);
+  expect(starts.get(bus.id)).toEqual(before.markers[0].box);
+  for (const dx of [0, 50]) {
+    const stop = symbol("crossing", dx, 0);
+    const frame = place([moving], view, size, [], [], [stop]);
+    expect(frame.stopButtons.has(stop.stop)).toBe(true);
+    expect(animationStarts(before.markers, frame.markers, frame.occupied).size).toBe(0);
+  }
+});
+
+test("two moving vehicle buttons cannot sweep across each other", () => {
+  const other = { ...bus, id: "second" };
+  const before = place(
+    [
+      { ...bus, point: [85.31122, 27.70615] },
+      { ...other, point: [85.31622, 27.71015] },
+    ],
+    view,
+    size,
+    [],
+    [],
+    [],
+  );
+  const after = place(
+    [
+      { ...bus, point: [85.32122, 27.70615] },
+      { ...other, point: [85.31622, 27.70215] },
+    ],
+    view,
+    size,
+    [],
+    [],
+    [],
+  );
+  expect(before.markers).toHaveLength(2);
+  expect(after.markers).toHaveLength(2);
+  const starts = animationStarts(before.markers, after.markers, after.occupied);
+  expect([...starts.keys()]).toEqual([bus.id]);
+  expect(after.occupied).toHaveLength(2);
 });
 
 test("the first visible vehicle leaves room for a transfer before a second vehicle", () => {
@@ -91,7 +136,7 @@ test("a shuttle at the terminal stays tethered to its fix only when all vehicles
   const { markers } = place([bus], view, size, pins, labels, []);
   expect(markers).toHaveLength(1);
   expect(markers[0].anchor).toEqual(center);
-  const { x, y } = markers[0].xy;
+  const { x, y } = markers[0].box;
   expect(Math.hypot(x - center.x, y - center.y)).toBe(40);
   const other: TrackedVehicle = { ...bus, id: "other", point: [85.31622, 27.70115] };
   const visible = place([bus, other], view, size, pins, labels, []);

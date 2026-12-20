@@ -15,8 +15,10 @@ function square({ x, y }: XY, radius: number): Box {
   return { x, y, w: radius, h: radius };
 }
 
-function clear({ x, y, w, h }: Box, boxes: Box[]) {
-  return !boxes.some((b) => Math.abs(b.x - x) < b.w + w && Math.abs(b.y - y) < b.h + h);
+function clear({ x, y, w, h }: Box, boxes: Box[], self?: Box) {
+  return !boxes.some(
+    (b) => b !== self && Math.abs(b.x - x) < b.w + w && Math.abs(b.y - y) < b.h + h,
+  );
 }
 
 type Caption = Box & { below: boolean };
@@ -71,7 +73,30 @@ export function pinLabels(pins: XY[], widths: number[], size: Viewport) {
   return best.slice(0, pins.length);
 }
 
-type Marker = { vehicle: TrackedVehicle; xy: XY; anchor?: XY; tag?: "above" | "below" };
+type Marker = { vehicle: TrackedVehicle; box: Box; anchor?: XY; tag?: "above" | "below" };
+
+/** A stop can become clickable the moment a bus departs. Only animate if the
+ * entire area swept by the button is free, including other vehicles in motion. */
+export function animationStarts(previous: Marker[], markers: Marker[], occupied: Box[]) {
+  const starts = new Map<string, XY>();
+  const reserved = [...occupied];
+  for (const { vehicle, box, anchor, tag } of markers) {
+    const before = previous.find((m) => m.vehicle.id === vehicle.id);
+    if (!before || before.anchor || anchor || before.tag || tag) continue;
+    const { x, y } = before.box;
+    if (x === box.x && y === box.y) continue;
+    const path = {
+      x: (x + box.x) / 2,
+      y: (y + box.y) / 2,
+      w: box.w + Math.abs(x - box.x) / 2,
+      h: box.h + Math.abs(y - box.y) / 2,
+    };
+    if (!clear(path, reserved, box)) continue;
+    reserved.push(path);
+    starts.set(vehicle.id, before.box);
+  }
+  return starts;
+}
 
 function vehicleTag({ x, y }: XY, size: Size, occupied: Box[]) {
   for (const side of ["below", "above"] as const) {
@@ -133,19 +158,22 @@ export function place(
   const markers: Marker[] = [];
   const gap = size.width < 600 ? 62 : 75;
   const candidates = selected ? [selected, ...vehicles] : vehicles;
-  let hidden: Marker | undefined;
+  let hidden: { vehicle: TrackedVehicle; xy: XY } | undefined;
   for (const vehicle of candidates) {
     const xy = screen(vehicle.point, view, size);
     if (!visible(xy, size, 21)) continue;
-    if (!clear(square(xy, 20), occupied)) {
+    const box = square(xy, 20);
+    if (!clear(box, occupied)) {
       if (pins.length === 2) hidden ??= { vehicle, xy };
       continue;
     }
-    if (markers.some(({ xy: p }) => Math.abs(xy.x - p.x) < gap && Math.abs(xy.y - p.y) < gap * 0.8))
+    if (
+      markers.some(({ box: p }) => Math.abs(xy.x - p.x) < gap && Math.abs(xy.y - p.y) < gap * 0.8)
+    )
       continue;
     const tag = vehicle === selected ? vehicleTag(xy, size, occupied) : undefined;
-    markers.push({ vehicle, xy, tag });
-    occupied.push(square(xy, 20));
+    markers.push({ vehicle, box, tag });
+    occupied.push(box);
     // On short corridors, keep room for one intermediate stop or transfer
     // before additional vehicles fill the gap between the terminals.
     if (markers.length === 1 && pins.length === 2) stops.some(addStop);
@@ -171,8 +199,9 @@ export function place(
       }
     }
     if (nearest) {
-      markers.push({ vehicle, xy: nearest, anchor });
-      occupied.push(square(nearest, 20));
+      const box = square(nearest, 20);
+      markers.push({ vehicle, box, anchor });
+      occupied.push(box);
     }
   }
   for (const symbol of stops) if (!stopButtons.has(symbol.stop)) addStop(symbol);
