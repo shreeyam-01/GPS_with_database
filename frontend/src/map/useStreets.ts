@@ -1,5 +1,5 @@
 import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Cell, loadDetail, loadGeography, loadRoads, paintBase } from "./geography";
 import { DETAIL_SCALE, LOCAL_SCALE, type Tile, visibleArea } from "./tiles";
 import type { Camera, Size } from "./viewport";
@@ -27,67 +27,70 @@ function useRoads(tiles: Tile[] | undefined, view: Camera, area: Size) {
   return useQueries({ queries, combine });
 }
 
-type Painting = { view: Camera; size: Size; local: Cell[]; detail: Cell[] };
+/** Query and paint the same buffered area. A short gesture can cross a tile
+ * boundary without exposing any pixels outside the existing canvas. */
+function useStreetBuffer(view: Camera, size: Size) {
+  const pad = Math.min(128, Math.ceil(size.width * 0.16));
+  const area = useMemo(
+    () => ({ width: size.width + 2 * pad, height: size.height + 2 * pad }),
+    [size, pad],
+  );
+  const [buffer, setBuffer] = useState({ view, size });
+  const ratio = view.scale / buffer.view.scale;
+  const dx = size.width / 2 - (area.width * ratio) / 2 + (buffer.view.x - view.x) * view.scale;
+  const dy = size.height / 2 - (area.height * ratio) / 2 + (buffer.view.y - view.y) * view.scale;
+  const covered =
+    buffer.size === size &&
+    ratio < 1.32 &&
+    dx <= 0 &&
+    dy <= 0 &&
+    dx + area.width * ratio >= size.width &&
+    dy + area.height * ratio >= size.height;
+  useLayoutEffect(() => {
+    if (!covered) {
+      setBuffer({ view, size });
+    } else if (ratio !== 1) {
+      // Redraw at full resolution once a wheel or pinch gesture settles.
+      const idle = window.setTimeout(() => setBuffer({ view, size }), 130);
+      return () => window.clearTimeout(idle);
+    }
+  }, [covered, ratio, view, size]);
+  const transform =
+    covered && view !== buffer.view
+      ? `translate(${dx}px,${dy}px) scale(${ratio})`
+      : `translate(${-pad}px,${-pad}px)`;
+  return { camera: covered ? buffer.view : view, area, transform };
+}
 
 /** Keep the expensive street layer independent of GPS refreshes and rider selections. */
 export function useStreets(view: Camera, size: Size) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const previous = useRef<Painting | null>(null);
+  const { camera, area, transform } = useStreetBuffer(view, size);
   const { data, isError } = useQuery({
     queryKey: ["geography"],
     queryFn: loadGeography,
     ...immutable,
   });
-  const nearby = size.width > 0 && view.scale > LOCAL_SCALE;
-  const close = nearby && view.scale >= DETAIL_SCALE;
+  const nearby = size.width > 0 && camera.scale > LOCAL_SCALE;
+  const close = nearby && camera.scale >= DETAIL_SCALE;
   const detailQuery = useQuery({
     queryKey: ["streets"],
     queryFn: loadDetail,
     enabled: close,
     ...immutable,
   });
-  // Fetch roads for the buffered canvas, including paths that start outside it.
-  const pad = Math.min(128, Math.ceil(size.width * 0.16));
-  const area = useMemo(
-    () => ({ width: size.width + 2 * pad, height: size.height + 2 * pad }),
-    [size, pad],
-  );
-  const localRoads = useRoads(nearby ? data?.tiles : undefined, view, area);
+  const localRoads = useRoads(nearby ? data?.tiles : undefined, camera, area);
   const streets = close ? detailQuery.data : undefined;
-  const detailRoads = useRoads(streets?.tiles, view, area);
+  const detailRoads = useRoads(streets?.tiles, camera, area);
   const local = localRoads.cells;
   const detail = detailRoads.cells;
   useLayoutEffect(() => {
     const canvas = ref.current;
     if (!canvas || !data || !size.width) return;
-    const redraw = () => {
-      paintBase(canvas, area, view, data, local, detail);
-      canvas.style.width = `${area.width}px`;
-      canvas.style.height = `${area.height}px`;
-      canvas.style.transform = `translate(${-pad}px,${-pad}px)`;
-      previous.current = { view, size, local, detail };
-    };
-    // Reuse pixels for a short gesture until we need a new set of roads.
-    const old = previous.current;
-    if (old && old.size === size && old.local === local && old.detail === detail) {
-      const ratio = view.scale / old.view.scale;
-      const dx = size.width / 2 - (area.width * ratio) / 2 + (old.view.x - view.x) * view.scale;
-      const dy = size.height / 2 - (area.height * ratio) / 2 + (old.view.y - view.y) * view.scale;
-      if (
-        ratio < 1.32 &&
-        dx <= 0 &&
-        dy <= 0 &&
-        dx + area.width * ratio >= size.width &&
-        dy + area.height * ratio >= size.height
-      ) {
-        canvas.style.transform = `translate(${dx}px,${dy}px) scale(${ratio})`;
-        if (ratio === 1) return;
-        const idle = window.setTimeout(redraw, 130);
-        return () => window.clearTimeout(idle);
-      }
-    }
-    redraw();
-  }, [data, local, detail, size, area, pad, view]);
+    paintBase(canvas, area, camera, data, local, detail);
+    canvas.style.width = `${area.width}px`;
+    canvas.style.height = `${area.height}px`;
+  }, [data, local, detail, size.width, area, camera]);
   const showMinor = view.scale >= 0.8;
   const labels = useMemo(
     () =>
@@ -95,5 +98,5 @@ export function useStreets(view: Camera, size: Size) {
     [data, streets, showMinor],
   );
   const missingDetail = localRoads.failed || detailRoads.failed || (close && detailQuery.isError);
-  return { ref, isError, missingDetail, labels };
+  return { ref, transform, isError, missingDetail, labels };
 }

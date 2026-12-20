@@ -304,7 +304,7 @@ export function TransitMap(props: Props) {
   return (
     <section className="transit-map" ref={container} aria-label={t("Transit map", "यातायात नक्सा")}>
       <div {...gestures} className={`map-surface ${dragging || moved ? "moving" : ""}`}>
-        <canvas ref={streets.ref} />
+        <canvas ref={streets.ref} style={{ transform: streets.transform }} />
         <canvas ref={overlay} />
         {Array.from(stopButtons, ([s, xy]) => (
           <button

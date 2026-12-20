@@ -93,6 +93,37 @@ test("a phone loads local roads only when the trip is close enough to draw them"
   expect(roads.every((url) => localTile.test(url))).toBe(true);
 });
 
+test("a short zoom across a tile boundary reuses the map until the gesture settles", async ({
+  page,
+}) => {
+  // At this size a small zoom into Ratna Park drops two tiles from the buffer.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.install();
+  await Promise.all([page.waitForResponse(localTile), page.goto("/")]);
+  const surface = page.locator(".map-surface");
+  const base = surface.locator("canvas").first();
+  await expect(base).toHaveAttribute("style", /width:/);
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  const scale = () =>
+    base.evaluate((canvas: HTMLCanvasElement) => canvas.getContext("2d")?.getTransform().a ?? 0);
+  const before = await scale();
+  await surface.evaluate((el) => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    el.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: -75,
+        clientX: left + width / 2,
+        clientY: top + height / 2,
+      }),
+    );
+  });
+  await expect(base).toHaveAttribute("style", /scale\(/);
+  expect(await scale()).toBe(before);
+  await page.clock.runFor(200);
+  await expect.poll(scale).toBeGreaterThan(before);
+  await expect(base).not.toHaveAttribute("style", /scale\(/);
+});
+
 test("an unavailable local road tile can recover when the rider returns to the area", async ({
   page,
 }) => {
