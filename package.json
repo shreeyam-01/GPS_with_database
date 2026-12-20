@@ -1,0 +1,27 @@
+{
+  "name": "aayo",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "engines": { "bun": ">=1.5.0" },
+  "workspaces": ["backend", "frontend", "packages/*"],
+  "scripts": {
+    "demo": "bun run build && bun backend/src/main.ts --demo",
+    "dev": "bun tools/dev.ts",
+    "build": "bun run --cwd frontend build",
+    "build:server": "bun compile backend/src/main.ts --outfile dist/aayo",
+    "start": "bun backend/src/main.ts",
+    "check": "tsc --noEmit && biome check .",
+    "format": "biome check --write .",
+    "test:unit": "bun test packages backend frontend/src",
+    "test:e2e": "playwright test",
+    "benchmark": "bun tools/benchmark.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.1",
+    "@types/bun": "1.5.0",
+    "typescript": "7.1.2"
+  }
+}

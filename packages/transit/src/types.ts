@@ -1,0 +1,64 @@
+/** Geographic positions follow GeoJSON order. Distances along a line are in metres. */
+export type Point = [longitude: number, latitude: number];
+export type Mode = "bus" | "micro" | "tempo" | "minibus";
+export type Direction = 1 | -1;
+export type Stop = { id: string; name: string; nameNe: string; point: Point };
+export type Route = {
+  id: string;
+  code: string;
+  color: string;
+  stops: string[];
+  shape: Point[];
+  mode: Mode;
+  fare: number;
+  speed: number;
+};
+export type Network = { routes: Route[]; stops: Stop[]; demo: boolean };
+
+/** Wire format for one authenticated GPS fix. Other timestamps are Unix milliseconds. */
+export type Telemetry = {
+  deviceId: string;
+  recordedAt: string;
+  latitude: number;
+  longitude: number;
+  speedKmph: number;
+  headingDegrees: number;
+};
+export type Vehicle = {
+  id: string;
+  name: string;
+  routeId: string;
+};
+export type Fix = {
+  point: Point;
+  speed: number;
+  heading: number;
+  recordedAt: number;
+  direction: Direction;
+  distance: number;
+  offRoute: boolean;
+};
+export type TrackedVehicle = Vehicle & Fix;
+export type Snapshot = {
+  time: number;
+  vehicles: TrackedVehicle[];
+};
+export type Device = {
+  id: string;
+  vehicleId: string | null;
+  enabled: boolean;
+  simulated: boolean;
+  lastFix: number | null;
+  offRoute: boolean;
+};
+export type FleetVehicle = Vehicle & { simulated: boolean };
+export type Fleet = {
+  time: number;
+  devices: Device[];
+  vehicles: FleetVehicle[];
+  events: { at: number; action: string; subject: string }[];
+};
+export type Session = { authenticated: boolean; demoLogin: boolean };
+
+export const FRESH_MS = 45_000;
+export const EXPIRE_MS = 300_000;
