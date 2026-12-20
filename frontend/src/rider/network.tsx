@@ -7,9 +7,17 @@ import {
   type Snapshot,
   type TransitIndex,
 } from "@aayo/transit";
-import { useQuery } from "@tanstack/react-query";
+import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useLanguage } from "./language";
 
 const Catalogue = createContext<{ network: Network; index: TransitIndex } | null>(null);
@@ -34,13 +42,14 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   const query = useQuery({
     queryKey: ["network"],
     queryFn: ({ signal }) => read<Network>("/api/network", signal),
-    staleTime: Infinity,
+    staleTime: 300_000,
+    networkMode: "always",
   });
   const value = useMemo(
     () => (query.data ? { network: query.data, index: indexNetwork(query.data) } : null),
     [query.data],
   );
-  if (query.isError)
+  if (query.isError && !value)
     return (
       <main className="message">
         <img src="/aayo.svg" width="46" height="46" alt="Aayo" />
@@ -62,6 +71,8 @@ export function useNetwork() {
 }
 
 export function useFeed(index: TransitIndex) {
+  const client = useQueryClient();
+  const online = useSyncExternalStore(onlineManager.subscribe, () => onlineManager.isOnline());
   const query = useQuery({
     queryKey: ["live"],
     queryFn: ({ signal }) => read<Snapshot>("/api/live", signal),
@@ -70,6 +81,14 @@ export function useFeed(index: TransitIndex) {
     retry: false,
     structuralSharing: false,
   });
+  // An open tab can survive a service restart and a change of route geometry.
+  // Never combine projected distances from one catalogue with another.
+  const mismatch = !!query.data && query.data.networkVersion !== index.version;
+  useEffect(() => {
+    if (online && query.data && query.data.networkVersion !== index.version)
+      void client.invalidateQueries({ queryKey: ["network"] }, { cancelRefetch: false });
+  }, [client, index.version, online, query.data]);
+  const snapshot = mismatch ? undefined : query.data;
   const [wallTime, setWallTime] = useState(Date.now);
   useEffect(() => {
     const update = () => setWallTime(Date.now());
@@ -81,20 +100,21 @@ export function useFeed(index: TransitIndex) {
     };
   }, []);
   // Advance even if polling fails. A handset's clock can be minutes ahead of a GPS clock.
-  const now = query.data ? query.data.time + Math.max(0, wallTime - query.dataUpdatedAt) : wallTime;
+  const now = snapshot ? snapshot.time + Math.max(0, wallTime - query.dataUpdatedAt) : wallTime;
   const data = useMemo(() => {
-    const vehicles = (query.data?.vehicles ?? []).filter(
+    const vehicles = (snapshot?.vehicles ?? []).filter(
       (v) => index.lines.has(v.routeId) && now - v.recordedAt <= EXPIRE_MS,
     );
     const fresh = vehicles.filter((v) => now - v.recordedAt <= FRESH_MS);
     const board = departures(index, fresh, now);
     return { vehicles, fresh, board };
-  }, [index, query.data, now]);
+  }, [index, snapshot, now]);
   return {
     ...data,
     now,
-    unavailable: query.isError,
-    loading: query.isPending,
+    mismatch,
+    unavailable: !online || query.isError || mismatch,
+    loading: query.isPending && online,
     retry: query.refetch,
   };
 }

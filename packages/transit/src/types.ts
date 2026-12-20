@@ -13,7 +13,8 @@ export type Route = {
   fare: number;
   speed: number;
 };
-export type Network = { routes: Route[]; stops: Stop[]; demo: boolean };
+export type Catalogue = { routes: Route[]; stops: Stop[]; source: "pilot" | "operator" };
+export type Network = Catalogue & { demo: boolean; version: string };
 
 /** Wire format for one authenticated GPS fix. Other timestamps are Unix milliseconds. */
 export type Telemetry = {
@@ -46,6 +47,7 @@ export type TrackedVehicle = Vehicle &
   };
 export type Snapshot = {
   time: number;
+  networkVersion: string;
   vehicles: TrackedVehicle[];
 };
 export type Device = {

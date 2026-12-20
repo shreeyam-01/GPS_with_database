@@ -104,12 +104,17 @@
 .feed-status:hover {
   background: #dbf3e6;
 }
+.feed-status[data-warning="true"] {
+  color: #86430a;
+  background: #fff1d7;
+  --signal-color: currentColor;
+}
 .signal-dot {
   flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #11a272;
+  background: var(--signal-color, #11a272);
 }
 .feed-status svg.lucide {
   width: 14px;

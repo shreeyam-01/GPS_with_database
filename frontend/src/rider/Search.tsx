@@ -54,7 +54,7 @@ const normalize = (value: string) =>
   value
     .toLowerCase()
     .normalize("NFC")
-    .replace(/[\s._-]/g, "");
+    .replace(/[\s._-]|\u200c|\u200d/g, "");
 export function Search({ target, vehicles, onClose, onStop, onVehicle, onLine, onLocate }: Props) {
   const { t } = useLanguage();
   const { index, network } = useNetwork();

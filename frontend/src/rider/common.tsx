@@ -12,6 +12,7 @@ import {
 import type { ReactNode } from "react";
 import { useAccount } from "./account";
 import { useLanguage } from "./language";
+import { useNetwork } from "./network";
 
 export type Filter = Mode | "all";
 export const icons: Record<Mode, LucideIcon> = {
@@ -29,12 +30,15 @@ export function ModeFilter({
   onChange: (mode: Filter) => void;
 }) {
   const { t, mode } = useLanguage();
+  const { network } = useNetwork();
+  const modes = new Set(network.routes.map((r) => r.mode));
   return (
     <fieldset className="modes hide-scroll" aria-label={t("Vehicle type", "सवारीको प्रकार")}>
       <button type="button" aria-pressed={value === "all"} onClick={() => onChange("all")}>
         {t("All", "सबै")}
       </button>
       {(["bus", "micro", "tempo", "minibus"] as const).map((id) => {
+        if (!modes.has(id)) return null;
         const Icon = icons[id];
         return (
           <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}>
@@ -75,7 +79,14 @@ export function Empty({
 
 export function useSaved() {
   const { preferences, update } = useAccount();
-  const saved = new Set(preferences.saved);
+  const { index } = useNetwork();
+  const saved = new Set(
+    preferences.saved.filter(
+      (key) =>
+        (key.startsWith("stop:") && index.stops.has(key.slice(5))) ||
+        (key.startsWith("line:") && index.lines.has(key.slice(5))),
+    ),
+  );
   return {
     saved,
     toggle: (key: string) => {

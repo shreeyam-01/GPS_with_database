@@ -37,6 +37,8 @@ export function createApi(store: FleetStore, config: Settings, clock = Date.now)
     routes: store.network.routes,
     stops: [...store.network.stops.values()],
     demo: store.network.demo,
+    source: store.network.source,
+    version: store.network.version,
   };
   const catalogue = jsonResource(network);
   let cached: { at: number; revision: number; send: ReturnType<typeof jsonResource> } | undefined;

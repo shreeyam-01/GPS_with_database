@@ -64,7 +64,81 @@ geometry, stop order or service information. Line codes, sequences, operating
 modes, colours, fares and speeds are pilot choices. The linked OSM records can
 change and do not confirm current service.
 
-## Editing and rebuilding
+## Supply an operator catalogue
+
+The compiled server can load a local JSON file at startup. No rebuild or database
+edit is needed. Export the pilot as an editable example, keeping `source` set
+to `pilot` until the service details have been verified.
+
+```sh
+mkdir -p data
+dist/aayo --export-network > data/network.json
+dist/aayo --check-network data/network.json
+NETWORK_PATH=data/network.json dist/aayo --demo
+```
+
+Choose a new output name for each export: shell redirection overwrites an
+existing file. The equivalent source commands are `bun run network:export`
+and `bun run network:check data/network.json`. The checker accepts the
+`NETWORK_PATH` environment variable when no file is supplied. Without either
+one it checks the bundled pilot. Neither command starts the server.
+
+A minimal example using two pilot points:
+
+```json
+{
+  "source": "pilot",
+  "stops": [
+    {"id":"ratna-park","name":"Ratna Park","nameNe":"रत्नपार्क","point":[85.31622,27.70615]},
+    {"id":"bhrikutimandap","name":"Bhrikutimandap","nameNe":"भृकुटीमण्डप","point":[85.31648,27.70213]}
+  ],
+  "routes": [
+    {
+      "id":"central-1","code":"C1","color":"#155bea","mode":"bus","fare":25,"speed":15,
+      "stops":["ratna-park","bhrikutimandap"],
+      "shape":[[85.31622,27.70615],[85.31648,27.70213]]
+    }
+  ]
+}
+```
+
+- Set `source` to `operator` only for operator-supplied service data. Aayo
+  displays this declaration. It cannot establish service accuracy, rights
+  or provenance. The server controls whether simulation is enabled.
+- Supply a UTF-8 JSON object of at most 4 MiB with only the keys shown.
+  Use 1–128 routes and 2–2,000 stops. IDs are 2–32 ASCII letters, digits,
+  `_` or `-`, starting with a letter or digit. Stop IDs, route IDs and route
+  codes each have to be unique ignoring case. References use exact case.
+- Provide English and Nepali names up to 80 characters. Every stop must be
+  served. Use a single stop ID and coordinate pair at a shared interchange.
+  All coordinates must be within the [map bounds](geography.md).
+- `code` is a short displayed name (1–5 ASCII letters, digits or hyphens,
+  starting with a letter or digit). Use `#RRGGBB` colors with at least
+  4.5:1 contrast against white. Modes: `bus`, `micro`, `tempo`, `minibus`.
+  Set a flat fare of 0–5,000 whole NPR and a typical speed of 5–80 km/h.
+- List 2–100 distinct stops at least 60 m apart along each line. The
+  bidirectional `shape` has 2–1,200 points; include each stop coordinate
+  as a vertex in order, including both terminals. Trace real roads. Gaps
+  over 1.2 km, repeated vertices and self-intersections are rejected. Use
+  separate corridors for loops. Per-direction platforms, one-way variants,
+  distance fares and service calendars are outside this model.
+
+**Changing service.** Back up the database, old catalogue and configuration.
+Keep IDs stable. To retire a route, first publish a transition catalogue
+containing both routes, then move vehicles in the portal. Startup fails if a
+registered vehicle still references an absent line. The server reprojects
+retained fixes from their original coordinates and heading against the loaded
+shape. A catalogue version in each snapshot tells open rider tabs to refresh
+before using distances on changed lines. Removed bookmarks, recent stops and
+home stops are filtered from account reads; a removed mode resets to **All**.
+The next preference save persists that cleanup.
+
+Check a representative route in both directions, boarding sides, fares,
+last-fix times and transfers in a rehearsal deployment. For public service,
+follow the [live deployment checklist](deployment.md) and keep all required
+geographic attribution and data licenses.
+
+## Editing and rebuilding the bundled pilot
 
 - `tools/routes/stops.csv` contains stable IDs, curated English and Nepali
   names, and search points based on mapped stops, junctions and localities.
@@ -98,4 +172,4 @@ bun test packages/transit/src/network.test.ts
 
 Review changed bends and junctions on the map. The tests check connectivity,
 stop order, bounds and geometry; they cannot establish actual service.
-Only the generated TypeScript is needed at runtime.
+Only the generated TypeScript is needed when compiling the bundled pilot.

@@ -1,6 +1,5 @@
-import { indexNetwork } from "@aayo/transit";
-import { routes, stops } from "@aayo/transit/network";
 import { createApi } from "./api";
+import { loadCatalogue, pilot } from "./catalogue";
 import { settings } from "./config";
 import { openDatabase } from "./database";
 import { FleetStore } from "./fleet";
@@ -10,11 +9,28 @@ import { runSimulator, simulate } from "./simulator";
 async function main() {
   process.umask(0o077);
   const args = process.argv.slice(2);
+  if (args[0] === "--export-network" && args.length === 1) {
+    console.log(JSON.stringify(pilot, null, 2));
+    return;
+  }
+  if (args[0] === "--check-network" && args.length <= 2) {
+    const index = await loadCatalogue(args[1] || process.env.NETWORK_PATH, false);
+    console.log(
+      `Valid ${index.source} catalogue: ${index.lines.size} route${index.lines.size === 1 ? "" : "s"}, ${index.stops.size} stops · ${index.version}`,
+    );
+    return;
+  }
   if (args.some((arg) => !["--demo", "--api-only"].includes(arg))) {
-    throw new Error("Usage: aayo [--demo] [--api-only]");
+    throw new Error(
+      "Usage: aayo [--demo] [--api-only] | --check-network [file] | --export-network",
+    );
   }
   const config = await settings(process.env, args.includes("--demo"));
-  const network = indexNetwork({ routes, stops, demo: config.demo });
+  const network = await loadCatalogue(config.networkPath, config.demo);
+  if (!config.demo && network.source === "pilot")
+    console.warn(
+      "Pilot routes, stops and fares are illustrative. Supply operator data via NETWORK_PATH before public service.",
+    );
   const db = openDatabase(config.database, config.demo);
   const store = new FleetStore(db, network);
   store.prune(Date.now());

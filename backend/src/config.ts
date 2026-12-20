@@ -6,6 +6,7 @@ export type Settings = {
   origin: string;
   database: string;
   webRoot: string;
+  networkPath?: string;
   passwordHash: string | null;
 };
 
@@ -57,5 +58,6 @@ export async function settings(
     size: demo ? integer(env.SIM_FLEET ?? "600", "SIM_FLEET", 0, 2000) : 0,
     database: env.DB_PATH || (demo ? "data/demo.sqlite" : "data/live.sqlite"),
     webRoot: env.WEB_ROOT || "frontend/dist",
+    networkPath: env.NETWORK_PATH || undefined,
   };
 }

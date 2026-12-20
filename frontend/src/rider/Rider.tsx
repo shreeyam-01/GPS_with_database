@@ -51,7 +51,8 @@ export function Rider() {
   const favorites = useSaved();
   const { session, preferences, guestSaved, update, saveError, dismissError } = useAccount();
   const [typeOverride, setFilter] = useState<Filter>();
-  const filter = typeOverride ?? preferences.mode;
+  const preferred = typeOverride ?? preferences.mode;
+  const filter = network.routes.some((route) => route.mode === preferred) ? preferred : "all";
   const { user } = session ?? {};
   const [search, setSearch] = useState<SearchFor | null>(null);
   const [info, setInfo] = useState(false);
@@ -290,11 +291,20 @@ export function Rider() {
           <button
             type="button"
             className="feed-status"
+            data-warning={feed.unavailable || (!network.demo && network.source === "pilot")}
             onClick={() => setInfo(true)}
             title={t("About this service", "सेवा विवरण")}
           >
             <span className="signal-dot" />
-            {network.demo ? t("Simulation", "सिमुलेसन") : t("GPS feed", "जीपीएस")}
+            {feed.unavailable
+              ? feed.mismatch
+                ? t("Updating", "अद्यावधिक")
+                : t("Offline", "अफलाइन")
+              : network.demo
+                ? t("Simulation", "सिमुलेसन")
+                : network.source === "pilot"
+                  ? t("Pilot routes", "नमुना मार्ग")
+                  : t("GPS feed", "जीपीएस")}
             <Info />
           </button>
           <button
@@ -551,10 +561,20 @@ export function Rider() {
                 notice ||
                 (locating
                   ? t("Getting your location…", "स्थान खोज्दै…")
-                  : t(
-                      "Updates paused. Showing last known positions.",
-                      "अद्यावधिक रोकियो। पछिल्लो स्थान देखाइएको छ।",
-                    ))}
+                  : feed.mismatch
+                    ? t(
+                        "Routes changed. Refreshing the network…",
+                        "मार्गहरू फेरिए। सञ्जाल अद्यावधिक हुँदैछ…",
+                      )
+                    : feed.vehicles.length
+                      ? t(
+                          "Updates paused. Showing last known positions.",
+                          "अद्यावधिक रोकियो। पछिल्लो स्थान देखाइएको छ।",
+                        )
+                      : t(
+                          "Vehicle updates unavailable. Routes still work.",
+                          "सवारीको विवरण उपलब्ध छैन। मार्ग हेर्न सकिन्छ।",
+                        ))}
             </span>
             {saveError ? (
               <button type="button" onClick={dismissError} aria-label={t("Dismiss", "बन्द")}>
@@ -612,9 +632,20 @@ export function Rider() {
               </p>
             )}
             <p>
+              {network.source === "pilot"
+                ? t(
+                    "Routes, stops and fares are illustrative. Confirm service with the operator before travelling.",
+                    "मार्ग, बिसौनी र भाडा उदाहरण हुन्। यात्रा अघि सञ्चालकसँग समय पक्का गर्नुहोस्।",
+                  )
+                : t(
+                    "The operator supplied the routes, stops and fares. Check boarding points with your operator.",
+                    "मार्ग, बिसौनी र भाडा सञ्चालकले उपलब्ध गराएका हुन्। चढ्ने ठाउँ पक्का गर्नुहोस्।",
+                  )}
+            </p>
+            <p>
               {t(
-                "Routes, stops and fares are illustrative. Arrival times use current speed, distance and typical stop times. Confirm service with the operator before travelling.",
-                "मार्ग, बिसौनी र भाडा उदाहरण हुन्। यात्रा अघि सञ्चालकसँग समय पक्का गर्नुहोस्।",
+                "Times are in Nepal time (NPT). Arrival estimates use current speed, route distance and typical stop times.",
+                "समय नेपालको स्थानीय समय हो। आगमनको अनुमान गति, दूरी र बिसौनीमा लाग्ने समयबाट गरिन्छ।",
               )}
             </p>
             <p>

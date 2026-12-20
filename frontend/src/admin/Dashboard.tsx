@@ -126,6 +126,11 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
             <Activity />
             Updated {clock.format(time)} NPT · Refreshes every 10s
           </p>
+          <p>
+            {network.source === "pilot" ? "Illustrative pilot" : "Operator catalogue"}
+            {" · "}
+            {network.routes.length} routes · {network.stops.length} stops
+          </p>
         </div>
         {(virtual ||
           fleet.vehicles.some((v) => v.simulated) ||

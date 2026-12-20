@@ -3,13 +3,16 @@ import { z } from "zod";
 import { Problem } from "./errors";
 
 export const identifier = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,31}$/);
+// Joiners carry meaning in Nepali conjuncts, e.g. भर्‍याङ.
+export const displayText = z
+  .string()
+  .trim()
+  .regex(/^(?:[^\p{Cc}\p{Cf}]|[\u200C\u200D])+$/u);
 export const vehicleFields = z.strictObject({
-  name: z
-    .string()
-    .trim()
+  name: displayText
     .min(2)
     .max(48)
-    .regex(/^[^\p{Cc}\p{Cf}]+$/u),
+    .regex(/[\p{L}\p{N}]/u),
   routeId: identifier,
 });
 export const vehicleInput = vehicleFields.extend({ id: identifier });

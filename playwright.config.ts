@@ -47,6 +47,7 @@ export default defineConfig({
       APP_ORIGIN: baseURL,
       ADMIN_PASSWORD: "",
       SIM_FLEET: "600",
+      NETWORK_PATH: "",
       WEB_ROOT: "frontend/dist",
     },
   },

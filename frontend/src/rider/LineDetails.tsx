@@ -18,7 +18,7 @@ import {
 import { useState } from "react";
 import { Badge, Empty, type Favorites, Save, VehicleRow } from "./common";
 import { useLanguage } from "./language";
-import type { Feed } from "./network";
+import { type Feed, useNetwork } from "./network";
 
 type Props = {
   line: Line;
@@ -48,6 +48,7 @@ export function LineDetails({
   showLine,
 }: Props) {
   const { t, mode, name, money, when, time } = useLanguage();
+  const { network } = useNetwork();
   const [list, setList] = useState(false);
   const direction = reverse === undefined ? (vehicle?.direction ?? 1) : reverse ? -1 : 1;
   const route = line.route;
@@ -109,6 +110,8 @@ export function LineDetails({
           </div>
           <p className="break-all">
             {t("Vehicle ID", "सवारी आईडी")}: {vehicle.id}
+            {network.demo &&
+              ` · ${vehicle.simulated ? t("Simulated", "सिमुलेसन") : t("GPS device", "जीपीएस उपकरण")}`}
           </p>
           {vehicle.offRoute || stale ? (
             <p className="warning flex items-center gap-2">
@@ -210,9 +213,10 @@ export function LineDetails({
       )}
       <p className="panel-note">
         {t(
-          "Select a stop to see departures in both directions. Fares are illustrative.",
-          "दुवै दिशाका सवारी हेर्न बिसौनी छान्नुहोस्। भाडा अनुमानित छ।",
-        )}
+          "Select a stop to see departures in both directions.",
+          "दुवै दिशाका सवारी हेर्न बिसौनी छान्नुहोस्।",
+        )}{" "}
+        {network.source === "pilot" && t("Fares are illustrative.", "भाडा अनुमानित छ।")}
       </p>
     </>
   );

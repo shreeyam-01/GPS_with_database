@@ -21,6 +21,9 @@
     "format": "biome check --write .",
     "test:unit": "bun test packages backend frontend/src",
     "test:e2e": "playwright test",
+    "smoke:live": "bun tools/live-smoke.ts",
+    "network:export": "bun backend/src/main.ts --export-network",
+    "network:check": "bun backend/src/main.ts --check-network",
     "benchmark": "bun tools/benchmark.ts"
   },
   "devDependencies": {

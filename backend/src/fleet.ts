@@ -94,6 +94,31 @@ export class FleetStore {
       .all()) {
       this.requireLine(routeId);
     }
+    // A replacement catalogue may keep a line ID but change its shape or order.
+    // Reproject the stored observation before serving it on the new line.
+    db.transaction(() => {
+      const rows = db
+        .query<
+          { deviceId: string; routeId: string; lon: number; lat: number; heading: number },
+          []
+        >(`
+        SELECT d.id AS deviceId,v.route_id AS routeId,f.lon,f.lat,f.heading FROM fixes f
+        JOIN devices d ON d.id=f.device_id JOIN vehicles v ON d.vehicle_id=v.id
+        WHERE v.simulated=0`)
+        .all();
+      const update = db.query(
+        "UPDATE fixes SET distance=?,direction=?,off_route=? WHERE device_id=?",
+      );
+      for (const row of rows) {
+        const match = project(this.requireLine(row.routeId), [row.lon, row.lat], row.heading);
+        update.run(
+          Math.round(match.distance),
+          match.direction,
+          Number(match.offRoute),
+          row.deviceId,
+        );
+      }
+    }).immediate();
   }
 
   private requireLine(routeId: string) {
@@ -337,6 +362,7 @@ export class FleetStore {
     const rows = this.db.query<Row, [number]>(snapshotSql).all(now - EXPIRE_MS);
     return {
       time: now,
+      networkVersion: this.network.version,
       vehicles: rows.map(({ lon, lat, offRoute, simulated, ...vehicle }) => ({
         ...vehicle,
         point: [lon, lat],

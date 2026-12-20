@@ -72,11 +72,13 @@ export function StopBoard({
         <h2>{t("Next departures", "अब छुट्ने सवारी")}</h2>
         <span className={feed.unavailable ? "warning" : ""}>
           <span className="signal-dot" />
-          {feed.unavailable
-            ? t("Offline", "अफलाइन")
-            : feed.loading
-              ? t("Loading", "लोड हुँदैछ")
-              : t("Updating", "अद्यावधिक")}
+          {feed.mismatch
+            ? t("Updating", "अद्यावधिक")
+            : feed.unavailable
+              ? t("Offline", "अफलाइन")
+              : feed.loading
+                ? t("Loading", "लोड हुँदैछ")
+                : t("Updating", "अद्यावधिक")}
         </span>
       </div>
       {feed.loading ? (
@@ -107,7 +109,14 @@ export function StopBoard({
           );
         })
       ) : (
-        <Empty icon={BusFront} title={t("No current departures", "अहिले सवारी उपलब्ध छैन")}>
+        <Empty
+          icon={BusFront}
+          title={
+            feed.unavailable
+              ? t("Departures unavailable", "प्रस्थान विवरण उपलब्ध छैन")
+              : t("No current departures", "अहिले सवारी उपलब्ध छैन")
+          }
+        >
           {t(
             "Try another stop or vehicle type. Only recent GPS reports are used.",
             "अर्को बिसौनी वा सवारी छान्नुहोस्।",

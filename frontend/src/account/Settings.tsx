@@ -132,11 +132,13 @@ export function Settings({ user }: { user: Account }) {
               onChange={(event) => save({ mode: event.target.value as Preferences["mode"] })}
             >
               <option value="all">{t("All vehicles", "सबै सवारी")}</option>
-              {(["bus", "micro", "tempo", "minibus"] as const).map((id) => (
-                <option key={id} value={id}>
-                  {mode(id)}
-                </option>
-              ))}
+              {(["bus", "micro", "tempo", "minibus"] as const)
+                .filter((id) => network.routes.some((r) => r.mode === id))
+                .map((id) => (
+                  <option key={id} value={id}>
+                    {mode(id)}
+                  </option>
+                ))}
             </select>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import type { Direction, Network, Point, Route, Stop } from "./types";
 
-// Local tangent plane at 27.7° N. The whole catalogue fits in a 23 × 20 km box.
+// Local tangent plane at 27.7° N, for the Greater Kathmandu service area.
 export const METRES_X = 98_630;
 export const METRES_Y = 110_820;
 
@@ -27,7 +27,9 @@ export type Line = {
   length: number;
 };
 
-export function indexNetwork(network: Network) {
+export function indexNetwork(
+  network: Omit<Network, "source" | "version"> & Partial<Pick<Network, "source" | "version">>,
+) {
   const stops = new Map(network.stops.map((s) => [s.id, s]));
   const lines = new Map<string, Line>();
   const serving = new Map<string, Line[]>();
@@ -65,7 +67,7 @@ export function indexNetwork(network: Network) {
       serving.set(id, list);
     }
   }
-  return { ...network, stops, lines, serving };
+  return { source: "pilot" as const, version: "", ...network, stops, lines, serving };
 }
 
 export type TransitIndex = ReturnType<typeof indexNetwork>;
