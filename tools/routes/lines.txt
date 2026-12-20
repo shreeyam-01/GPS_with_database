@@ -1,0 +1,14 @@
+B1 bus #1463e8 40 21 ratna-park bhrikutimandap bhadrakali singha-durbar maitighar babar-mahal new-baneshwor shantinagar tinkune koteshwor jadibuti lokanthali kausaltar gatthaghar thimi radhe-radhe srijananagar sallaghari suryabinayak bhaktapur
+B2 bus #087765 30 18 ratna-park ghantaghar jamal lainchaur lazimpat panipokhari teaching-hospital maharajgunj bansbari hattigauda chapali deuba-chowk budhanilkantha
+B3 bus #7538bb 35 18 ratna-park putalisadak dillibazar maitidevi old-baneshwor gaushala jayabageshwori chabahil chuchepati boudha jorpati attarkhel hanuman-chowk gokarna
+B4 bus #bf4c0b 35 22 kalanki khasibazar balkhu sanepa nakkhu-dobato ekantakuna satdobato bnb-hospital balkumari koteshwor tinkune gairigaun sinamangal tribhuvan-airport
+B5 bus #b92456 35 20 gongabu gongabu-chowk samakhusi basundhara maharajgunj chappal-karkhana dhumbarahi sukedhara gopi-krishna chabahil jayabageshwori gaushala tribhuvan-airport sinamangal gairigaun tinkune koteshwor
+B6 bus #12648c 30 19 kalanki bafal sitapaila swayambhu thulo-bharyang dhungedhara banasthali balaju gongabu gongabu-chowk samakhusi basundhara maharajgunj
+M1 micro #993c98 25 17 ratna-park bhrikutimandap sundhara tripureshwor teku kalimati balkhu tu-gate naya-bato panga-dobato kirtipur
+M2 micro #008284 25 18 ratna-park ghantaghar jamal lainchaur sorhakhutte balaju gongabu
+M3 micro #3647ac 30 18 kalanki kalimati teku tripureshwor thapathali kupondole pulchowk jawalakhel kumaripati patan lagankhel
+M4 micro #ad3931 25 19 ratna-park putalisadak dillibazar maitidevi old-baneshwor gaushala tribhuvan-airport
+T1 tempo #976109 20 14 ratna-park bhrikutimandap bhadrakali singha-durbar maitighar thapathali kupondole pulchowk jawalakhel kumaripati patan lagankhel
+T2 tempo #36752b 20 15 ratna-park putalisadak kamalpokhari naxal gairidhara baluwatar
+S1 minibus #663a96 30 19 lagankhel satdobato bnb-hospital balkumari koteshwor jadibuti pepsicola suncity
+S2 minibus #1b5883 25 17 ratna-park bhrikutimandap sundhara tripureshwor teku kalimati kalanki bafal sitapaila swayambhu
