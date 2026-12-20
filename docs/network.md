@@ -119,7 +119,7 @@ A minimal example using two pilot points:
 - List 2–100 distinct stops at least 60 m apart along each line. The
   bidirectional `shape` has 2–1,200 points; include each stop coordinate
   as a vertex in order, including both terminals. Trace real roads. Gaps
-  over 1.2 km, repeated vertices and self-intersections are rejected. Use
+  over 1.2 km, retraced segments, repeated vertices and self-intersections are rejected. Use
   separate corridors for loops. Per-direction platforms, one-way variants,
   distance fares and service calendars are outside this model.
 

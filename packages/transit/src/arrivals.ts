@@ -5,6 +5,7 @@ export const DWELL_SECONDS = 12;
 export const TURN_SECONDS = 45;
 export const TRANSFER_SECONDS = 240;
 export const BOARDING_RADIUS = 30;
+const MOVING_RADIUS = 5;
 
 export type Arrival = {
   vehicle: TrackedVehicle;
@@ -37,6 +38,7 @@ function forecast(line: Line, vehicle: TrackedVehicle, now: number): Forecast[] 
   const result: Forecast[] = [];
   const scheduled = vehicle.simulated ? vehicle.departAt : undefined;
   const movingDemo = vehicle.simulated && vehicle.speed > 0;
+  const radius = vehicle.speed >= 3 ? MOVING_RADIUS : BOARDING_RADIUS;
   let distance = vehicle.distance;
   let time = vehicle.recordedAt;
   for (
@@ -46,9 +48,9 @@ function forecast(line: Line, vehicle: TrackedVehicle, now: number): Forecast[] 
   ) {
     const remaining = (line.offsets[i] - vehicle.distance) * direction;
     // A moving simulator has already closed its doors as soon as it passes a stop.
-    if (remaining < -BOARDING_RADIUS) continue;
-    if (movingDemo && remaining <= 0 && line.stops[i] !== to) continue;
-    const here = !result.length && !movingDemo && Math.abs(remaining) <= BOARDING_RADIUS;
+    if (remaining < -radius) continue;
+    if (movingDemo && remaining <= 0.002 && line.stops[i] !== to) continue;
+    const here = !result.length && !movingDemo && Math.abs(remaining) <= radius;
     const at = here ? time : time + travelMs(line, Math.abs(line.offsets[i] - distance), vehicle);
     const departAt = here && scheduled !== undefined ? scheduled : at + DWELL_SECONDS * 1000;
     result.push({
@@ -74,26 +76,37 @@ export function upcoming(line: Line, vehicle: TrackedVehicle, now: number) {
 /** Index once per snapshot so the planner and boards see the same departures. */
 export function departures(index: TransitIndex, vehicles: TrackedVehicle[], now: number) {
   const board = new Map<string, Arrival[]>();
+  function add(entry: Arrival) {
+    if (entry.at < now) return;
+    const list = board.get(entry.stop.id);
+    if (list) list.push(entry);
+    else board.set(entry.stop.id, [entry]);
+  }
   for (const vehicle of vehicles) {
     const line = index.lines.get(vehicle.routeId);
     if (!line) continue;
     for (const arrival of forecast(line, vehicle, now)) {
-      const terminal = arrival.stop === arrival.destination;
-      if (terminal && !(index.demo && vehicle.simulated)) continue;
-      const at = terminal ? arrival.at + TURN_SECONDS * 1000 : arrival.departAt;
-      if (at < now) continue;
-      const list = board.get(arrival.stop.id) ?? [];
-      const direction = terminal ? (arrival.direction === 1 ? -1 : 1) : arrival.direction;
-      list.push({
-        vehicle,
-        line,
-        stop: arrival.stop,
-        remaining: arrival.remaining,
-        at,
-        direction,
-        destination: destination(line, direction),
-      });
-      board.set(arrival.stop.id, list);
+      if (arrival.stop !== arrival.destination) {
+        add({ ...arrival, at: arrival.departAt });
+        continue;
+      }
+      // Only simulated vehicles have a guaranteed return. Include every boarding
+      // on that trip so a rider one stop beyond the turn sees the same vehicle.
+      if (!index.demo || !vehicle.simulated) continue;
+      const direction = arrival.direction === 1 ? -1 : 1;
+      const end = destination(line, direction);
+      let at = arrival.at + TURN_SECONDS * 1000;
+      let remaining = arrival.remaining;
+      for (
+        let i = direction === 1 ? 0 : line.stops.length - 1;
+        line.stops[i] !== end;
+        i += direction
+      ) {
+        add({ vehicle, line, stop: line.stops[i], remaining, at, direction, destination: end });
+        const span = Math.abs(line.offsets[i + direction] - line.offsets[i]);
+        at += travelMs(line, span, vehicle) + DWELL_SECONDS * 1000;
+        remaining += span;
+      }
     }
   }
   for (const list of board.values()) {

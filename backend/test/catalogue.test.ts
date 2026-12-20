@@ -101,6 +101,17 @@ test("rejects ambiguous, incomplete and unreadable catalogue entries", () => {
   );
 });
 
+test("adjacent segments can continue straight but cannot retrace the same road", () => {
+  const data = operator();
+  const [a, b] = data.stops;
+  a.point = [85.3, 27.7];
+  b.point = [85.305, 27.7];
+  data.routes[0].shape = [a.point, [85.31, 27.7], b.point];
+  expect(() => validateCatalogue(data, false)).toThrow("retraces");
+  data.routes[0].shape[1] = [85.302, 27.7];
+  expect(validateCatalogue(data, false).lines.size).toBe(1);
+});
+
 test("startup refuses a retired in-use route and reprojects a fix when its shape reverses", () => {
   const data = operator();
   const index = validateCatalogue(data, false);

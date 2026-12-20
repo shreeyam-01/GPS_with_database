@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { indexNetwork, metres, project, type Snapshot, TURN_SECONDS } from "@aayo/transit";
+import {
+  departures,
+  indexNetwork,
+  metres,
+  plan,
+  project,
+  type Snapshot,
+  TURN_SECONDS,
+  upcoming,
+} from "@aayo/transit";
 import { routes, stops } from "@aayo/transit/network";
 import { createApi } from "../src/api";
 import { settings } from "../src/config";
@@ -29,6 +38,55 @@ test("the default fleet has unique identities and uses all service types", () =>
   expect(new Set(units.map((u) => u.deviceId)).size).toBe(600);
   expect(new Set(units.map((u) => u.token)).size).toBe(600);
   expect(new Set(units.map((u) => u.vehicle.routeId)).size).toBe(routes.length);
+});
+
+test("the stop after a simulated turn is served without a detour or a second fare", () => {
+  const now = Date.UTC(2026, 0, 1);
+  using db = openDatabase(":memory:", true);
+  const store = new FleetStore(db, network);
+  const units = simulate(network, 600);
+  store.provision(units);
+  for (const unit of units) store.ingest(sample(unit, now), unit.token, now);
+  const board = departures(network, store.snapshot(now).vehicles, now);
+  const trip = plan(network, board, "hanuman-chowk", "attarkhel", now)[0];
+  expect(trip.fare).toBe(35);
+  expect(trip.legs).toHaveLength(1);
+  expect(trip.legs[0].vehicleId).toBe("demo-0075");
+  expect(Math.round(((trip.arrival ?? 0) - now) / 1000)).toBe(339);
+  for (const line of network.lines.values()) {
+    for (const [i, stop] of line.stops.entries()) {
+      for (const direction of [1, -1]) {
+        if (!line.stops[i + direction]) continue;
+        expect(board.get(stop.id)?.some((a) => a.line === line && a.direction === direction)).toBe(
+          true,
+        );
+      }
+    }
+  }
+});
+
+test("moving fixes just after leaving and just before arriving identify the right next stop", () => {
+  using db = openDatabase(":memory:", true);
+  const store = new FleetStore(db, network);
+  for (const unit of simulate(network, routes.length)) {
+    unit.offset = 0;
+    store.provision([unit]);
+    const { line, segments } = unit.schedule;
+    for (const segment of segments) {
+      if (segment.from === segment.to) continue;
+      for (const time of [
+        Math.ceil(segment.start * 1000) + 50,
+        Math.floor(segment.end * 1000) - 50,
+      ]) {
+        store.ingest(sample(unit, time), unit.token, time);
+        const [vehicle] = store.snapshot(time).vehicles;
+        const [next] = upcoming(line, vehicle, time);
+        expect(next?.stop.id).toBe(line.stops[line.offsets.indexOf(segment.to)].id);
+        expect(next?.direction).toBe(segment.direction);
+        expect(Math.abs(next.at - segment.end * 1000)).toBeLessThan(2);
+      }
+    }
+  }
 });
 
 test("a unit dwells, follows the road, reverses and repeats without teleporting", () => {

@@ -72,16 +72,33 @@ describe("arrival board", () => {
     expect(upcoming(b1, { ...v, offRoute: true }, now)).toEqual([]);
   });
   test("honors direction, boarding radius and terminal service", () => {
-    const v = tracked(b1, b1.offsets[1] - 10, -1);
+    const v = { ...tracked(b1, b1.offsets[1] - 10, -1), speed: 0 };
     const list = upcoming(b1, v, now);
     expect(list.map((a) => a.stop.id)).toEqual(["bhrikutimandap", "ratna-park"]);
     expect(list[0].at).toBe(now);
     expect(departures(index, [v], now).has("ratna-park")).toBe(false);
-    const simulated = { ...v, simulated: true };
+    const simulated = { ...v, speed: b1.route.speed, simulated: true };
     const demo = departures(index, [simulated], now).get("ratna-park")?.[0];
     expect(demo?.direction).toBe(1);
     expect(demo?.at).toBe(upcoming(b1, simulated, now)[0].at + TURN_SECONDS * 1000);
     expect(departures({ ...index, demo: false }, [simulated], now).has("ratna-park")).toBe(false);
+  });
+  test("a moving bus that passed the stop no longer accepts boardings in either direction", () => {
+    for (const direction of [1, -1] as const) {
+      const stop = b1.stops[1];
+      const at = tracked(b1, b1.offsets[1], direction);
+      const passed = {
+        ...tracked(b1, b1.offsets[1] + 28 * direction, direction),
+        recordedAt: now + 5000,
+      };
+      expect(departures(index, [at], now).has(stop.id)).toBe(true);
+      const board = departures(index, [passed], passed.recordedAt);
+      expect(board.has(stop.id)).toBe(false);
+      expect(
+        plan(index, board, stop.id, b1.stops[1 + direction].id, passed.recordedAt)[0].arrival,
+      ).toBeNull();
+      expect(upcoming(b1, passed, passed.recordedAt)[0].stop.id).toBe(b1.stops[1 + direction].id);
+    }
   });
   test("expired boarding and Due labels disappear without shifting later arrivals", () => {
     const v = tracked(b1, 0);

@@ -81,8 +81,9 @@ export function sample(unit: Simulated, time: number): Telemetry {
   const { point, heading } = along(line, distance);
   return {
     deviceId,
-    longitude: Number(point[0].toFixed(6)),
-    latitude: Number(point[1].toFixed(6)),
+    // Keep sub-metre samples on the correct side of a stop at dwell boundaries.
+    longitude: Number(point[0].toFixed(8)),
+    latitude: Number(point[1].toFixed(8)),
     recordedAt: new Date(time).toISOString(),
     speedKmph: segment.from === segment.to ? 0 : line.route.speed,
     headingDegrees: Math.round(heading + (segment.direction === -1 ? 180 : 0)) % 360,

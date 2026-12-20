@@ -58,6 +58,15 @@ function side([x, y]: Point, [u, v]: Point, [p, q]: Point) {
   return Math.sign((u - x) * (q - y) - (v - y) * (p - x));
 }
 
+function retraces([a, b]: Point, [c, d]: Point, [e, f]: Point) {
+  const x = c - a;
+  const y = d - b;
+  const u = e - c;
+  const v = f - d;
+  // Opposite collinear vectors overlap even if no vertex is repeated.
+  return x * u + y * v < 0 && Math.abs(x * v - y * u) <= 1e-9 * Math.hypot(x, y) * Math.hypot(u, v);
+}
+
 // Crossings on a single line can give one GPS position several route distances.
 function crosses(a: Point, b: Point, c: Point, d: Point) {
   for (const i of [0, 1] as const) {
@@ -109,6 +118,8 @@ export function validateCatalogue(data: unknown, demo: boolean) {
     for (let i = 1; i < shape.length; i++) {
       if (vertices[i] - vertices[i - 1] > 1200)
         throw new Error(`Gap over 1.2 km at ${id} shape point ${i}. Include the road bends.`);
+      if (i > 1 && retraces(shape[i - 2], shape[i - 1], shape[i]))
+        throw new Error(`Route ${id} retraces a segment at shape point ${i - 1}.`);
       for (let j = 1; j < i - 1; j++)
         if (crosses(shape[j - 1], shape[j], shape[i - 1], shape[i]))
           throw new Error(`Route ${id} crosses itself at segments ${j} and ${i}.`);
