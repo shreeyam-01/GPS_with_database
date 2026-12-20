@@ -12,3 +12,13 @@ T1 tempo #976109 20 14 ratna-park bhrikutimandap bhadrakali singha-durbar maitig
 T2 tempo #36752b 20 15 ratna-park putalisadak kamalpokhari naxal gairidhara baluwatar
 S1 minibus #663a96 30 19 lagankhel satdobato bnb-hospital balkumari koteshwor jadibuti pepsicola suncity
 S2 minibus #1b5883 25 17 ratna-park bhrikutimandap sundhara tripureshwor teku kalimati kalanki bafal sitapaila swayambhu
+B7 bus #9e4028 25 20 kalanki naikap satungal thankot-checkpost thankot
+B8 bus #5246b0 35 20 chabahil chuchepati boudha jorpati tiwari-tol thali danchhi karkigaun pukhulachhi sankhu
+B9 bus #087b53 35 23 koteshwor jadibuti lokanthali kausaltar gatthaghar thimi radhe-radhe srijananagar sallaghari suryabinayak adarsha jagati bansghari nalinchowk palase sanga
+B10 bus #ad336a 35 19 lagankhel satdobato khumaltar hattiban harisiddhi thaiba taukhel godawari
+B11 bus #1763a3 35 18 lagankhel satdobato chapagaun-dobato dholahiti sunakothi thecho bajra-barahi chapagaun charghare tika-bhairab
+S3 minibus #8a5910 30 18 lagankhel satdobato bnb-hospital gwarko imadol siddhipur lubhu lamatar
+S4 minibus #9f2a3c 25 18 koteshwor jadibuti sano-thimi magar-gaun dhunche-height bode
+S5 minibus #087278 25 16 suryabinayak adarsha jagati chyamasingh kamal-binayak mahalaxmi pakunepati pikhel changu-narayan
+M5 micro #7a3183 20 17 gongabu gongabu-chowk samakhusi basundhara dhapasi shubha-homes tokha
+M6 micro #a24605 20 16 chabahil saat-tale kapan aakashdhara

@@ -16,10 +16,37 @@ test("bilingual stops and line identities", () => {
   expect(new Set(routes.map((r) => r.mode))).toEqual(new Set(["bus", "micro", "tempo", "minibus"]));
   expect(routes[0]).toMatchObject({ id: "B1", color: "#1463e8" });
   expect(routes[0].stops[0]).toBe("ratna-park");
+  expect(routes[0].stops.at(-1)).toBe("bhaktapur");
+  expect(routes[0].shape[0]).toEqual([85.31622, 27.70615]);
+  expect(routes[0].shape.at(-1)).toEqual([85.42845, 27.67037]);
   const east = ["maitighar", "new-baneshwor", "koteshwor", "bhaktapur"];
   expect(routes[0].stops.filter((id) => east.includes(id))).toEqual(east);
   expect(byId.get("ratna-park")?.name).toBe("Ratna Park");
   expect(routes.filter((r) => r.stops.includes("ratna-park")).length).toBeGreaterThanOrEqual(5);
+});
+
+test("Greater Kathmandu corridors connect to existing transfer stops", () => {
+  const core = "B1 B2 B3 B4 B5 B6 M1 M2 M3 M4 T1 T2 S1 S2".split(" ");
+  const original = routes.filter((r) => core.includes(r.id));
+  expect(original).toHaveLength(core.length);
+  const hubs = new Set(original.flatMap((r) => r.stops));
+  for (const [code, hub, destination] of [
+    ["B7", "kalanki", "thankot"],
+    ["B8", "chabahil", "sankhu"],
+    ["B9", "koteshwor", "sanga"],
+    ["B10", "lagankhel", "godawari"],
+    ["B11", "lagankhel", "chapagaun"],
+    ["S3", "lagankhel", "lubhu"],
+    ["S4", "jadibuti", "bode"],
+    ["S5", "suryabinayak", "changu-narayan"],
+    ["M5", "gongabu", "tokha"],
+    ["M6", "chabahil", "kapan"],
+  ]) {
+    const line = routes.find((r) => r.id === code);
+    expect(hubs.has(hub)).toBe(true);
+    expect(line?.stops).toContain(hub);
+    expect(line?.stops).toContain(destination);
+  }
 });
 
 test("all stops reachable from Ratna Park using shared stops in either direction", () => {
@@ -62,7 +89,7 @@ for (const route of routes) {
     expect(shape.at(-1)).toEqual(byId.get(ids[ids.length - 1])?.point);
     let next = 0;
     shape.forEach(([x, y], i) => {
-      expect(x > 85.23 && x < 85.46 && y > 27.615 && y < 27.79).toBe(true);
+      expect(x > 85.17 && x < 85.53 && y > 27.54 && y < 27.83).toBe(true);
       // A large jump can indicate that intermediate road geometry was dropped.
       if (i > 0) {
         const [u, v] = shape[i - 1];
