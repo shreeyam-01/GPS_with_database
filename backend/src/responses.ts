@@ -50,9 +50,14 @@ export async function mountWeb(app: Hono, root: string) {
     "streets.json",
     "licenses.txt",
   ];
+  const required = new Set(["valley", "streets"]);
   for (const file of readdirSync(join(root, "assets"), { withFileTypes: true })) {
-    if (file.isFile() && /\.(js|css|woff2)$/.test(file.name)) paths.push(`assets/${file.name}`);
+    if (!file.isFile()) continue;
+    const map = /^(valley|streets)-[a-f0-9]{16}\.json$/.exec(file.name);
+    if (map) required.delete(map[1]);
+    if (map || /\.(js|css|woff2)$/.test(file.name)) paths.push(`assets/${file.name}`);
   }
+  if (required.size) throw new Error("Missing compiled map layers");
   await Promise.all(
     paths.map(async (path) => {
       const file = Bun.file(join(root, path));

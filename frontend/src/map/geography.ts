@@ -1,19 +1,11 @@
 import type { Point } from "@aayo/transit";
+import { decode, type Label, type Streets, valleyPaths } from "./coordinates";
 import type { Box } from "./markers";
 import { type Camera, type Size, world, type XY } from "./viewport";
 
-type Kind = "city" | "district" | "place" | "airport" | "landmark" | "road";
-type Label = { name: string; lat: number; lon: number; kind: Kind; angle?: number };
+declare const __AAYO_MAPS__: { valley: string; streets: string };
 export type MapLabel = Pick<Label, "name" | "kind" | "angle"> & XY;
 export const DETAIL_SCALE = 0.46;
-type Geography = {
-  roads: Record<"major" | "primary" | "secondary" | "local", Point[][]>;
-  rivers: Point[][];
-  parks: Point[][];
-  airport: Point[][];
-  water: Point[][];
-  labels: Label[];
-};
 
 function label(l: Label): MapLabel {
   return { ...world([l.lon, l.lat]), name: l.name, kind: l.kind, angle: l.angle };
@@ -64,16 +56,19 @@ function cells(lines: Point[][]) {
 }
 
 export async function loadDetail() {
-  const response = await fetch("/streets.json", { signal: AbortSignal.timeout(25_000) });
+  const response = await fetch(__AAYO_MAPS__.streets, { signal: AbortSignal.timeout(25_000) });
   if (!response.ok) throw new Error("Street detail unavailable");
-  const { roads, labels } = (await response.json()) as { roads: Point[][]; labels: Label[] };
-  return { roads: cells(roads), labels: labels.map(label) };
+  const { roads, labels }: Streets<number[]> = await response.json();
+  return { roads: cells(decode(roads)), labels: labels.map(label) };
 }
 
 export async function loadGeography() {
-  const response = await fetch("/valley.json", { signal: AbortSignal.timeout(25_000) });
+  const response = await fetch(__AAYO_MAPS__.valley, { signal: AbortSignal.timeout(25_000) });
   if (!response.ok) throw new Error("Street map unavailable");
-  const { roads, parks, airport, water, rivers, labels } = (await response.json()) as Geography;
+  const { roads, parks, airport, water, rivers, labels } = valleyPaths(
+    await response.json(),
+    decode,
+  );
   return {
     local: cells(roads.local),
     secondary: cells(roads.secondary),

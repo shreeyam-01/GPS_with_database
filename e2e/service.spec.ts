@@ -204,7 +204,7 @@ test("partial coverage keeps the unreported return direction available without a
 });
 
 test("route and stop controls still work when the street layer fails", async ({ page }) => {
-  await page.route("**/valley.json", (route) => route.fulfill({ status: 503 }));
+  await page.route("**/assets/valley-*.json", (route) => route.fulfill({ status: 503 }));
   await page.goto("/routes?line=B1");
   await expect(page.getByText(/Streets unavailable/)).toBeVisible();
   await expect(page.getByRole("link", { name: /OpenStreetMap contributors/ })).toHaveAttribute(

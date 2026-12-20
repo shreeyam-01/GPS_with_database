@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { cpus, release } from "node:os";
 import { resolve } from "node:path";
 import { FRESH_MS, type Snapshot } from "../packages/transit/src/types";
@@ -171,7 +171,11 @@ async function benchmark(dir: string) {
     const startupMs = round(now() - start);
     clearTimeout(deadline);
     const transfers = [{ path: live, encoding: initial.encoding, bytes: initial.bytes }];
-    for (const path of ["/api/network", "/valley.json", "/streets.json", "/"]) {
+    const layers = (await readdir("frontend/dist/assets"))
+      .filter((file) => /^(valley|streets)-[a-f0-9]{16}\.json$/.test(file))
+      .sort()
+      .map((file) => `/assets/${file}`);
+    for (const path of ["/api/network", ...layers, "/valley.json", "/streets.json", "/"]) {
       const { body, encoding } = await request(origin + path, signal);
       transfers.push({ path, encoding, bytes: body.length });
     }

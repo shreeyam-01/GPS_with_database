@@ -1,4 +1,8 @@
+import { createHash } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
+
+const baseLayer = /\/assets\/valley-[a-f0-9]{16}\.json$/;
+const streetLayer = /\/assets\/streets-[a-f0-9]{16}\.json$/;
 
 test("the map defers street detail and reuses both layers without external requests", async ({
   page,
@@ -8,28 +12,34 @@ test("the map defers street detail and reuses both layers without external reque
   const urls: URL[] = [];
   page.on("request", (request) => urls.push(new URL(request.url())));
   const [base, live, script] = await Promise.all([
-    page.waitForResponse("**/valley.json"),
+    page.waitForResponse(baseLayer),
     page.waitForResponse("**/api/live"),
     page.waitForResponse(/\/assets\/index-[\w-]+\.js$/),
     page.goto("/"),
   ]);
   expect(live.headers()["cache-control"]).toBe("no-store");
   expect(script.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
-  const requests = (path: string) => urls.filter((url) => url.pathname === path).length;
+  const requests = (path: RegExp) => urls.filter((url) => path.test(url.pathname)).length;
   const map = page.getByRole("region", { name: "Transit map" });
   await expect(map.getByRole("button", { name: "Ratna Park" })).toBeInViewport();
-  expect(requests("/streets.json")).toBe(0);
+  expect(requests(streetLayer)).toBe(0);
   if (isMobile) await map.getByRole("button", { name: "Map layers" }).click();
   const zoomIn = map.getByRole("button", { name: "Zoom in" });
   const zoomOut = map.getByRole("button", { name: "Zoom out" });
-  const detailResponse = page.waitForResponse("**/streets.json");
+  const detailResponse = page.waitForResponse(streetLayer);
   for (let i = 0; i < 4; i++) await zoomIn.click();
   const detail = await detailResponse;
   for (const layer of [base, detail]) {
     await layer.finished();
     const headers = layer.headers();
     expect(headers["content-encoding"]).toBe("gzip");
-    expect(headers["cache-control"]).toBe("no-cache");
+    expect(headers["content-type"]).toContain("application/json");
+    expect(headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+    const hash = createHash("sha256")
+      .update(await layer.body())
+      .digest("hex")
+      .slice(0, 16);
+    expect(layer.url()).toContain(`-${hash}.json`);
     expect(headers.etag).toBeTruthy();
     const repeat = await page.request.get(layer.url(), {
       headers: { "If-None-Match": headers.etag },
@@ -40,9 +50,10 @@ test("the map defers street detail and reuses both layers without external reque
   await zoomOut.click();
   await zoomIn.click();
   await expect(map.locator(".map-scale")).toHaveText("100 m");
-  expect(requests("/api/network")).toBe(1);
-  expect(requests("/valley.json")).toBe(1);
-  expect(requests("/streets.json")).toBe(1);
+  expect(requests(/^\/api\/network$/)).toBe(1);
+  expect(requests(baseLayer)).toBe(1);
+  expect(requests(streetLayer)).toBe(1);
+  expect(requests(/^\/(valley|streets)\.json$/)).toBe(0);
   expect(urls.filter((url) => url.origin !== baseURL)).toEqual([]);
 });
 
