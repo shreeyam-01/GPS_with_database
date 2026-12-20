@@ -1,0 +1,61 @@
+export type Settings = {
+  demo: boolean;
+  size: number;
+  host: string;
+  port: number;
+  origin: string;
+  database: string;
+  webRoot: string;
+  passwordHash: string | null;
+};
+
+const loopback = new Set(["127.0.0.1", "localhost"]);
+
+function integer(value: string, label: string, min: number, max: number) {
+  const n = Number(value);
+  if (!/^\d+$/.test(value) || n < min || n > max) {
+    throw new Error(`${label} must be an integer between ${min} and ${max}.`);
+  }
+  return n;
+}
+
+export async function settings(
+  env: Record<string, string | undefined>,
+  demo: boolean,
+): Promise<Settings> {
+  const port = integer(env.PORT ?? "3000", "PORT", 1, 65535);
+  const host = env.HOST ?? "127.0.0.1";
+  const origin = new URL(env.APP_ORIGIN ?? `http://127.0.0.1:${port}`);
+  if (origin.href !== `${origin.origin}/` || !["http:", "https:"].includes(origin.protocol)) {
+    throw new Error("APP_ORIGIN must be an HTTP(S) origin with no path or credentials.");
+  }
+  if (demo && (!loopback.has(host) || !loopback.has(origin.hostname))) {
+    throw new Error("The demo is local only. Use a loopback host and origin.");
+  }
+  if ((!loopback.has(host) || !loopback.has(origin.hostname)) && origin.protocol !== "https:") {
+    throw new Error("Set APP_ORIGIN to the HTTPS origin of your reverse proxy.");
+  }
+  if (
+    !demo &&
+    (!env.ADMIN_PASSWORD ||
+      env.ADMIN_PASSWORD.trim().length < 16 ||
+      env.ADMIN_PASSWORD.length > 256)
+  ) {
+    throw new Error(
+      "Set ADMIN_PASSWORD to a unique password of 16–256 characters before starting live mode.",
+    );
+  }
+  const passwordHash = env.ADMIN_PASSWORD
+    ? await Bun.password.hash(env.ADMIN_PASSWORD, "argon2id")
+    : null;
+  return {
+    demo,
+    host,
+    port,
+    origin: origin.origin,
+    passwordHash,
+    size: demo ? integer(env.SIM_FLEET ?? "600", "SIM_FLEET", 0, 2000) : 0,
+    database: env.DB_PATH || (demo ? "data/demo.sqlite" : "data/live.sqlite"),
+    webRoot: env.WEB_ROOT || "frontend/dist",
+  };
+}

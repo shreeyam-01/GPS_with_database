@@ -1,0 +1,336 @@
+import type { Database } from "bun:sqlite";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  EXPIRE_MS,
+  type Fleet,
+  type FleetVehicle,
+  project,
+  type Snapshot,
+  type Telemetry,
+  type TrackedVehicle,
+  type TransitIndex,
+  type Vehicle,
+} from "@aayo/transit";
+import { Problem } from "./errors";
+
+export const issueToken = () => randomBytes(32).toString("base64url");
+const digest = (token: string) => createHash("sha256").update(token).digest("hex");
+export const RETENTION_MS = 86_400_000;
+export type VirtualUnit = { vehicle: Vehicle; deviceId: string; token: string };
+type Assignment = {
+  vehicleId: string | null;
+  routeId: string | null;
+  assignedAt: number;
+  lastFix: number | null;
+  receivedAt: number | null;
+  direction: 1 | -1 | null;
+  lon: number | null;
+  lat: number | null;
+  speed: number | null;
+  heading: number | null;
+};
+
+const assignmentSql = `
+  SELECT d.vehicle_id AS vehicleId, v.route_id AS routeId, d.assigned_at AS assignedAt,
+         f.recorded_at AS lastFix, f.received_at AS receivedAt, f.direction, f.lon, f.lat, f.speed, f.heading
+  FROM devices d LEFT JOIN vehicles v ON v.id=d.vehicle_id
+  LEFT JOIN fixes f ON f.device_id=d.id
+  WHERE d.id=? AND d.token_hash=? AND d.enabled=1`;
+
+const saveSql = `
+  INSERT INTO fixes(device_id,recorded_at,received_at,lon,lat,speed,heading,distance,direction,off_route)
+  VALUES(?,?,?,?,?,?,?,?,?,?)
+  ON CONFLICT(device_id) DO UPDATE SET recorded_at=excluded.recorded_at,
+    received_at=excluded.received_at, lon=excluded.lon, lat=excluded.lat, speed=excluded.speed,
+    heading=excluded.heading, distance=excluded.distance, direction=excluded.direction, off_route=excluded.off_route`;
+
+type Row = Omit<TrackedVehicle, "point" | "offRoute"> & {
+  lon: number;
+  lat: number;
+  offRoute: number;
+};
+const snapshotSql = `
+  SELECT v.id, v.name, v.route_id AS routeId, f.recorded_at AS recordedAt,
+         f.lon, f.lat, f.speed, f.heading, f.distance, f.direction, f.off_route AS offRoute
+  FROM fixes f JOIN devices d ON d.id=f.device_id JOIN vehicles v ON v.id=d.vehicle_id
+  WHERE d.enabled=1 AND f.recorded_at >= ? ORDER BY v.id`;
+
+const deviceSql = `
+  SELECT d.id, d.vehicle_id AS vehicleId, d.enabled, d.simulated,
+         f.recorded_at AS lastFix, f.off_route AS offRoute
+  FROM devices d LEFT JOIN fixes f ON f.device_id=d.id ORDER BY d.id`;
+
+type DeviceRow = {
+  id: string;
+  vehicleId: string | null;
+  enabled: number;
+  simulated: number;
+  lastFix: number | null;
+  offRoute: number | null;
+};
+
+/** Callers validate the wire format; this layer owns fleet invariants and writes. */
+export class FleetStore {
+  revision = 0;
+  constructor(
+    readonly db: Database,
+    readonly network: TransitIndex,
+  ) {
+    for (const { routeId } of db
+      .query<{ routeId: string }, []>(
+        "SELECT DISTINCT route_id AS routeId FROM vehicles WHERE simulated=0",
+      )
+      .all()) {
+      this.requireLine(routeId);
+    }
+  }
+
+  private requireLine(routeId: string) {
+    const line = this.network.lines.get(routeId);
+    if (!line) throw new Problem(422, `Unknown route: ${routeId}`);
+    return line;
+  }
+
+  private assertEditable(kind: "vehicles" | "devices", id: string, creating = false) {
+    if (id.toLowerCase().startsWith("demo-")) throw new Problem(403, "Simulator IDs are reserved.");
+    const row = this.db
+      .query<{ simulated: number }, [string]>(`SELECT simulated FROM ${kind} WHERE id=?`)
+      .get(id);
+    if (creating) {
+      if (row) throw new Problem(409, "That ID is already registered.");
+    } else {
+      if (!row) throw new Problem(404, "Record not found.");
+      if (row.simulated) throw new Problem(403, "Simulator records are read-only.");
+    }
+  }
+
+  private checkAssignment(vehicleId: string | null, deviceId?: string) {
+    if (vehicleId === null) return;
+    this.assertEditable("vehicles", vehicleId);
+    const current = this.db
+      .query<{ id: string }, [string]>("SELECT id FROM devices WHERE vehicle_id=?")
+      .get(vehicleId);
+    if (current && current.id !== deviceId)
+      throw new Problem(409, "Unassign the existing device first.");
+  }
+
+  private change<T>(action: string, subject: string, now: number, fn: () => T) {
+    const value = this.db
+      .transaction(() => {
+        const result = fn();
+        this.db.run("INSERT INTO events(at,action,subject) VALUES (?,?,?)", [now, action, subject]);
+        this.db.run("DELETE FROM events WHERE id <= (SELECT MAX(id) - 500 FROM events)");
+        return result;
+      })
+      .immediate();
+    this.revision++;
+    return value;
+  }
+
+  saveVehicle(vehicle: Vehicle, creating: boolean, now: number) {
+    const { id, name, routeId } = vehicle;
+    this.requireLine(routeId);
+    this.change(creating ? "Vehicle added" : "Vehicle updated", id, now, () => {
+      this.assertEditable("vehicles", id, creating);
+      if (creating) {
+        this.db.run("INSERT INTO vehicles(id,name,route_id) VALUES(?,?,?)", [id, name, routeId]);
+      } else {
+        const changed = this.db
+          .query("SELECT 1 FROM vehicles WHERE id=? AND route_id<>?")
+          .get(id, routeId);
+        if (changed) {
+          this.db.run(
+            "DELETE FROM fixes WHERE device_id=(SELECT id FROM devices WHERE vehicle_id=?)",
+            [id],
+          );
+          this.db.run("UPDATE devices SET assigned_at=? WHERE vehicle_id=?", [now, id]);
+        }
+        this.db.run("UPDATE vehicles SET name=?,route_id=? WHERE id=?", [name, routeId, id]);
+      }
+    });
+  }
+
+  removeVehicle(id: string, now: number) {
+    this.change("Vehicle deleted", id, now, () => {
+      this.assertEditable("vehicles", id);
+      this.checkAssignment(id);
+      this.db.run("DELETE FROM vehicles WHERE id=?", [id]);
+    });
+  }
+
+  addDevice(id: string, vehicleId: string | null, now: number) {
+    return this.change("Device added", id, now, () => {
+      this.assertEditable("devices", id, true);
+      this.checkAssignment(vehicleId);
+      const token = issueToken();
+      this.db.run("INSERT INTO devices(id,token_hash,vehicle_id,assigned_at) VALUES(?,?,?,?)", [
+        id,
+        digest(token),
+        vehicleId,
+        now,
+      ]);
+      return { token };
+    });
+  }
+
+  updateDevice(id: string, vehicleId: string | null, enabled: boolean, now: number) {
+    const message = enabled
+      ? vehicleId
+        ? `Assigned to ${vehicleId}`
+        : "Device unassigned"
+      : "Device disabled";
+    this.change(message, id, now, () => {
+      this.assertEditable("devices", id);
+      this.checkAssignment(vehicleId, id);
+      const res = this.db.run(
+        `UPDATE devices SET vehicle_id=?,enabled=?,assigned_at=?
+        WHERE id=? AND (vehicle_id IS NOT ? OR enabled<>?)`,
+        [vehicleId, Number(enabled), now, id, vehicleId, Number(enabled)],
+      );
+      if (res.changes) this.db.run("DELETE FROM fixes WHERE device_id=?", [id]);
+    });
+  }
+
+  rotate(id: string, now: number) {
+    return this.change("Token rotated", id, now, () => {
+      this.assertEditable("devices", id);
+      const token = issueToken();
+      this.db.run("UPDATE devices SET token_hash=?,assigned_at=? WHERE id=?", [
+        digest(token),
+        now,
+        id,
+      ]);
+      this.db.run("DELETE FROM fixes WHERE device_id=?", [id]);
+      return { token };
+    });
+  }
+
+  removeDevice(id: string, now: number) {
+    this.change("Device deleted", id, now, () => {
+      this.assertEditable("devices", id);
+      this.db.run("DELETE FROM devices WHERE id=?", [id]);
+    });
+  }
+
+  /** Simulated units receive ephemeral keys at boot. Only HTTP telemetry creates a fix. */
+  provision(units: VirtualUnit[]) {
+    if (!this.network.demo) throw new Error("Simulator requires demo mode.");
+    this.db
+      .transaction(() => {
+        this.db.run("DELETE FROM devices WHERE simulated=1");
+        this.db.run("DELETE FROM vehicles WHERE simulated=1");
+        const vehicle = this.db.query(
+          "INSERT INTO vehicles(id,name,route_id,simulated) VALUES (?,?,?,1)",
+        );
+        const device = this.db.query(
+          "INSERT INTO devices(id,token_hash,vehicle_id,assigned_at,simulated) VALUES (?,?,?,0,1)",
+        );
+        for (const unit of units) {
+          const { id, name, routeId } = unit.vehicle;
+          this.requireLine(routeId);
+          vehicle.run(id, name, routeId);
+          device.run(unit.deviceId, digest(unit.token), id);
+        }
+      })
+      .immediate();
+    this.revision++;
+  }
+
+  ingest(fix: Telemetry, token: string, now: number) {
+    const {
+      deviceId,
+      longitude: lon,
+      latitude: lat,
+      speedKmph: speed,
+      headingDegrees: heading,
+    } = fix;
+    const recorded = Date.parse(fix.recordedAt);
+    if (!Number.isFinite(recorded) || recorded < now - 90_000 || recorded > now + 10_000) {
+      throw new Problem(
+        422,
+        "Check the GPS clock. Fixes must be between 90 seconds old and 10 seconds ahead.",
+      );
+    }
+    const hashed = digest(token);
+    // Read the current assignment and commit the point under the same write lock.
+    return this.db
+      .transaction(() => {
+        const row = this.db
+          .query<Assignment, [string, string]>(assignmentSql)
+          .get(deviceId, hashed);
+        if (!row) throw new Problem(401, "Invalid or disabled device.");
+        if (!row.vehicleId || !row.routeId) throw new Problem(409, "Device is not assigned.");
+        if (recorded < row.assignedAt || (row.lastFix !== null && recorded < row.lastFix)) {
+          throw new Problem(409, "Fix predates the assignment or latest observation.");
+        }
+        if (recorded === row.lastFix) {
+          if (row.lon === lon && row.lat === lat && row.speed === speed && row.heading === heading)
+            return "duplicate";
+          throw new Problem(409, "Conflicting fix at this time.");
+        }
+        if (row.receivedAt !== null && now - row.receivedAt < 250)
+          throw new Problem(429, "Send at most four fixes per second.");
+        const line = this.requireLine(row.routeId);
+        const match = project(line, [lon, lat], heading);
+        const atEnd = match.distance < 30 || line.length - match.distance < 30;
+        const direction = speed < 3 && row.direction && !atEnd ? row.direction : match.direction;
+        this.db
+          .query(saveSql)
+          .run(
+            deviceId,
+            recorded,
+            now,
+            lon,
+            lat,
+            speed,
+            heading,
+            Math.round(match.distance),
+            direction,
+            Number(match.offRoute),
+          );
+        return "accepted";
+      })
+      .immediate();
+  }
+
+  snapshot(now: number): Snapshot {
+    const rows = this.db.query<Row, [number]>(snapshotSql).all(now - EXPIRE_MS);
+    return {
+      time: now,
+      vehicles: rows.map(({ lon, lat, offRoute, ...vehicle }) => ({
+        ...vehicle,
+        point: [lon, lat],
+        offRoute: Boolean(offRoute),
+      })),
+    };
+  }
+
+  fleet(now: number): Fleet {
+    const vehicles = this.db
+      .query<FleetVehicle, []>(
+        "SELECT id,name,route_id AS routeId,simulated FROM vehicles ORDER BY id",
+      )
+      .all();
+    const devices = this.db.query<DeviceRow, []>(deviceSql).all();
+    const events = this.db
+      .query<Fleet["events"][number], []>(
+        "SELECT at,action,subject FROM events ORDER BY id DESC LIMIT 100",
+      )
+      .all();
+    return {
+      time: now,
+      vehicles: vehicles.map((v) => ({ ...v, simulated: Boolean(v.simulated) })),
+      devices: devices.map((d) => ({
+        ...d,
+        enabled: Boolean(d.enabled),
+        simulated: Boolean(d.simulated),
+        offRoute: Boolean(d.offRoute),
+      })),
+      events,
+    };
+  }
+
+  prune(now: number) {
+    this.db.run("DELETE FROM fixes WHERE recorded_at < ?", [now - RETENTION_MS]);
+  }
+}
