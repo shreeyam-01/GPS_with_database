@@ -11,6 +11,7 @@ export type SearchFor = "any" | "from" | "to";
 type Props = {
   target: SearchFor;
   vehicles: TrackedVehicle[];
+  now: number;
   onClose: () => void;
   onStop: (s: Stop) => void;
   onVehicle: (v: TrackedVehicle) => void;
@@ -55,7 +56,16 @@ const normalize = (value: string) =>
     .toLowerCase()
     .normalize("NFC")
     .replace(/[\s._-]|\u200c|\u200d/g, "");
-export function Search({ target, vehicles, onClose, onStop, onVehicle, onLine, onLocate }: Props) {
+export function Search({
+  target,
+  vehicles,
+  now,
+  onClose,
+  onStop,
+  onVehicle,
+  onLine,
+  onLocate,
+}: Props) {
   const { t } = useLanguage();
   const { index, network } = useNetwork();
   const { preferences, update } = useAccount();
@@ -169,7 +179,13 @@ export function Search({ target, vehicles, onClose, onStop, onVehicle, onLine, o
             {units.slice(0, 35).map((v) => {
               const line = index.lines.get(v.routeId);
               return line ? (
-                <VehicleRow key={v.id} vehicle={v} line={line} onSelect={() => onVehicle(v)} />
+                <VehicleRow
+                  key={v.id}
+                  vehicle={v}
+                  line={line}
+                  now={now}
+                  onSelect={() => onVehicle(v)}
+                />
               ) : null;
             })}
             {units.length > 35 && (

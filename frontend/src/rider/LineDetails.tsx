@@ -18,20 +18,21 @@ import {
 import { useState } from "react";
 import { Badge, Empty, type Favorites, Save, VehicleRow } from "./common";
 import { useLanguage } from "./language";
+import type { Selection } from "./navigation";
 import { type Feed, useNetwork } from "./network";
+import { laterRide } from "./scheduled";
 
 type Props = {
   line: Line;
   feed: Feed;
   vehicle?: TrackedVehicle;
   missing: boolean;
-  reverse?: boolean;
+  selection: Selection;
   favorites: Favorites;
   back: () => void;
-  switchSide: (reverse: boolean) => void;
   onStop: (s: Stop) => void;
   onVehicle: (v: TrackedVehicle) => void;
-  showLine: () => void;
+  showLine: (reverse: boolean) => void;
 };
 
 export function LineDetails({
@@ -39,10 +40,9 @@ export function LineDetails({
   feed,
   vehicle,
   missing,
-  reverse,
+  selection,
   favorites,
   back,
-  switchSide,
   onStop,
   onVehicle,
   showLine,
@@ -50,21 +50,26 @@ export function LineDetails({
   const { t, mode, name, money, when, time } = useLanguage();
   const { network } = useNetwork();
   const [list, setList] = useState(false);
-  const direction = reverse === undefined ? (vehicle?.direction ?? 1) : reverse ? -1 : 1;
+  const scheduled = laterRide(selection, vehicle, feed.board, feed.now);
+  const direction = scheduled?.direction ?? vehicle?.direction ?? (selection.reverse ? -1 : 1);
   const route = line.route;
   const stops = direction === 1 ? line.stops : [...line.stops].reverse();
   const units = feed.fresh.filter((v) => v.routeId === route.id);
   const age = vehicle ? Math.max(0, feed.now - vehicle.recordedAt) : 0;
   const stale = age > FRESH_MS;
-  const inbound = vehicle && direction !== vehicle.direction;
-  const predictions = vehicle && !inbound ? upcoming(line, vehicle, feed.now) : [];
-  const next = predictions[0]?.stop.id;
-  const timelineLabel =
-    vehicle && !inbound
+  const ended =
+    vehicle &&
+    !scheduled &&
+    selection.boarding &&
+    selection.reverse !== undefined &&
+    selection.reverse !== (vehicle.direction === -1);
+  const predictions = scheduled?.timeline ?? (vehicle ? upcoming(line, vehicle, feed.now) : []);
+  const next = scheduled ? undefined : predictions[0]?.stop.id;
+  const timelineLabel = scheduled
+    ? t("Scheduled trip", "निर्धारित यात्रा")
+    : vehicle
       ? t("Estimated arrivals for this vehicle", "यो सवारीको अनुमानित आगमन")
-      : inbound
-        ? t("Return departure", "फिर्ता प्रस्थान")
-        : t("Next departure at each stop", "हरेक बिसौनीबाट अर्को प्रस्थान");
+      : t("Next departure at each stop", "हरेक बिसौनीबाट अर्को प्रस्थान");
   return (
     <>
       <div className="detail-bar">
@@ -87,7 +92,7 @@ export function LineDetails({
           className="icon-button"
           title={t("Reverse direction", "दिशा बदल्नुहोस्")}
           aria-label={t("Reverse direction", "दिशा बदल्नुहोस्")}
-          onClick={() => switchSide(direction === 1)}
+          onClick={() => showLine(direction === 1)}
         >
           <ArrowLeftRight />
         </button>
@@ -120,16 +125,36 @@ export function LineDetails({
                 ? t("Signal delayed. Last position only.", "पछिल्लो स्थान मात्र।")
                 : t("Off route. Predictions paused.", "मार्ग बाहिर। समय उपलब्ध छैन।")}
             </p>
-          ) : inbound || next ? (
+          ) : scheduled ? (
+            <>
+              <p>
+                {t("Currently towards", "अहिले जाँदै")} {name(destination(line, vehicle.direction))}
+              </p>
+              <p>
+                <strong>
+                  {t("Board at", "चढ्ने बिसौनी")} {name(scheduled.stop)} · {time(scheduled.departure)}
+                </strong>
+              </p>
+              <button type="button" className="quiet" onClick={() => onVehicle(vehicle)}>
+                {t("Track current trip", "हालको यात्रा हेर्नुहोस्")} <ChevronRight />
+              </button>
+            </>
+          ) : next ? (
             <p>
-              {Math.round(vehicle.speed)} km/h ·{" "}
-              {inbound ? t("Returning to", "फर्कँदै") : t("Next", "अर्को")}{" "}
-              {name(inbound ? stops[0] : predictions[0].stop)}
+              {Math.round(vehicle.speed)} km/h · {t("Next", "अर्को")} {name(predictions[0].stop)}
             </p>
           ) : (
             <p>{t("No upcoming stops", "आगामी बिसौनी छैन")}</p>
           )}
-          <button type="button" className="quiet" onClick={showLine}>
+          {ended && !stale && !vehicle.offRoute && (
+            <p className="warning" role="status">
+              {t(
+                "Selected trip no longer active. Showing the current direction.",
+                "छानिएको यात्रा सकियो। अहिलेको दिशा देखाइएको छ।",
+              )}
+            </p>
+          )}
+          <button type="button" className="quiet" onClick={() => showLine(direction === -1)}>
             {t("Show full route", "पूरै मार्ग हेर्नुहोस्")}
             <ChevronRight />
           </button>
@@ -156,6 +181,7 @@ export function LineDetails({
               key={v.id}
               line={line}
               vehicle={v}
+              now={feed.now}
               onSelect={() => {
                 setList(false);
                 onVehicle(v);
@@ -168,18 +194,10 @@ export function LineDetails({
       ) : (
         <ol className="timeline" aria-label={timelineLabel}>
           {stops.map((s, i) => {
-            const prediction =
-              vehicle && !inbound
-                ? predictions.find((p) => p.stop.id === s.id)
-                : feed.board
-                    .get(s.id)
-                    ?.find(
-                      (a) =>
-                        a.line === line &&
-                        a.direction === direction &&
-                        (!vehicle || a.vehicle.id === vehicle.id),
-                    );
-            const passed = vehicle && !inbound && !stale && !vehicle.offRoute && !prediction;
+            const prediction = vehicle
+              ? predictions.find((p) => p.stop.id === s.id)
+              : feed.board.get(s.id)?.find((a) => a.line === line && a.direction === direction);
+            const passed = vehicle && !stale && !vehicle.offRoute && !prediction;
             return (
               <li key={s.id} className={passed ? "passed" : ""}>
                 <button
@@ -194,7 +212,11 @@ export function LineDetails({
                     <strong>{name(s)}</strong>
                     {(i === 0 || i === stops.length - 1 || next === s.id) && (
                       <small>
-                        {next === s.id ? t("Next stop", "अर्को बिसौनी") : t(s.nameNe, s.name)}
+                        {next === s.id
+                          ? t("Next stop", "अर्को बिसौनी")
+                          : scheduled && i === 0
+                            ? t("Departure", "प्रस्थान")
+                            : t(s.nameNe, s.name)}
                       </small>
                     )}
                   </span>

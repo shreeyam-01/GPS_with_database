@@ -6,6 +6,8 @@ export type Selection = {
   line?: string;
   vehicle?: string;
   reverse?: boolean;
+  boarding?: string;
+  at?: number;
   from?: string;
   to?: string;
   option?: number;
@@ -35,6 +37,8 @@ export function parameters(query: Record<string, unknown>): Selection {
         : query.reverse === false || query.reverse === "false"
           ? false
           : undefined,
+    boarding: identifier(query.boarding),
+    at: integer(query.at),
     from: identifier(query.from),
     to: identifier(query.to),
     option: integer(query.option),

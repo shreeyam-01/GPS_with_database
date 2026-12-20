@@ -1,4 +1,11 @@
-import type { Line, Mode, Route, Stop, TrackedVehicle } from "@aayo/transit";
+import {
+  FRESH_MS,
+  type Line,
+  type Mode,
+  type Route,
+  type Stop,
+  type TrackedVehicle,
+} from "@aayo/transit";
 import {
   Bookmark,
   Bus,
@@ -164,21 +171,34 @@ export function StopRow({ stop, onSelect }: { stop: Stop; onSelect: () => void }
 export function VehicleRow({
   vehicle,
   line,
+  now,
   onSelect,
 }: {
   vehicle: TrackedVehicle;
   line: Line;
+  now: number;
   onSelect: () => void;
 }) {
   const { t, name, mode } = useLanguage();
   const end = line.stops[vehicle.direction === 1 ? line.stops.length - 1 : 0];
+  const status =
+    now - vehicle.recordedAt > FRESH_MS
+      ? t("Signal delayed", "संकेत ढिलो")
+      : vehicle.offRoute
+        ? t("Off route", "मार्ग बाहिर")
+        : null;
   return (
     <button type="button" className="list-row" onClick={onSelect}>
       <Badge route={line.route} />
       <span className="row-text">
         <strong>{vehicle.name}</strong>
         <small>
-          {mode(line.route.mode)} · {t("Towards", "गन्तव्य")} {name(end)}
+          {mode(line.route.mode)} ·{" "}
+          {status ? (
+            <span className="warning">{status}</span>
+          ) : (
+            `${t("Towards", "गन्तव्य")} ${name(end)}`
+          )}
         </small>
       </span>
       <ChevronRight className="chevron" />

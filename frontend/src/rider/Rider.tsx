@@ -1,4 +1,12 @@
-import { MAX_SAVED, metres, type Point, plan, type Stop, type TrackedVehicle } from "@aayo/transit";
+import {
+  type Arrival,
+  MAX_SAVED,
+  metres,
+  type Point,
+  plan,
+  type Stop,
+  type TrackedVehicle,
+} from "@aayo/transit";
 import { Link } from "@tanstack/react-router";
 import {
   Bookmark,
@@ -72,6 +80,11 @@ export function Rider() {
   const [location, setLocation] = useState<Point>();
   const [notice, setNotice] = useState("");
   const [locating, setLocating] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const showOutage = feed.unavailable && !dismissed && !saveError && !notice && !locating;
+  useEffect(() => {
+    if (!feed.unavailable) setDismissed(false);
+  }, [feed.unavailable]);
   const panel = useRef<HTMLDivElement>(null);
   const startY = useRef<number | null>(null);
   const suppressClick = useRef(false);
@@ -197,10 +210,17 @@ export function Rider() {
     }
     chooseStop(s, target);
   }
-  function showVehicle(v: TrackedVehicle, reverse?: boolean) {
+  function showVehicle(v: TrackedVehicle, departure?: Arrival) {
     setSheet("normal");
     setSearch(null);
-    go(tab, { ...selection, line: v.routeId, vehicle: v.id, reverse });
+    go(tab, {
+      ...selection,
+      line: v.routeId,
+      vehicle: v.id,
+      reverse: departure ? departure.direction === -1 : undefined,
+      boarding: departure?.stop.id,
+      at: departure?.at,
+    });
   }
   function locate(target: SearchFor = "any") {
     setSearch(null);
@@ -410,24 +430,27 @@ export function Rider() {
                 line={line}
                 feed={feed}
                 favorites={favorites}
-                reverse={selection.reverse}
+                selection={selection}
                 vehicle={vehicle}
                 missing={Boolean(selection.vehicle && !vehicle)}
                 onVehicle={(v) => showVehicle(v)}
                 onStop={(s) => chooseStop(s)}
-                showLine={() =>
+                showLine={(reverse) =>
                   go(tab, {
                     ...selection,
                     vehicle: undefined,
-                    reverse: selection.reverse ?? vehicle?.direction === -1,
+                    boarding: undefined,
+                    at: undefined,
+                    reverse,
                   })
                 }
-                switchSide={(reverse) => go(tab, { ...selection, vehicle: undefined, reverse })}
                 back={() => {
                   go(tab, {
                     ...selection,
                     line: undefined,
                     vehicle: undefined,
+                    boarding: undefined,
+                    at: undefined,
                     reverse: undefined,
                   });
                   setSheet(tab === "/" ? "normal" : "full");
@@ -440,7 +463,7 @@ export function Rider() {
                 filter={filter}
                 setFilter={setFilter}
                 favorites={favorites}
-                open={(a) => showVehicle(a.vehicle, a.direction === -1)}
+                open={(a) => showVehicle(a.vehicle, a)}
                 locate={() => locate()}
                 distance={location ? metres(location, stop.point) : undefined}
                 plan={() => {
@@ -548,6 +571,8 @@ export function Rider() {
                     ...selection,
                     line: leg.line.route.id,
                     vehicle: leg.vehicleId ?? undefined,
+                    boarding: leg.vehicleId ? leg.from.id : undefined,
+                    at: leg.departure ?? undefined,
                     reverse: leg.direction === -1,
                   });
                 }}
@@ -555,47 +580,48 @@ export function Rider() {
             )}
           </div>
         </aside>
-        {(notice || locating || feed.unavailable || saveError) && (
-          <div className="toast" role="status">
-            {feed.unavailable ? <WifiOff /> : <Compass />}
-            <span>
-              {saveError ||
-                notice ||
-                (locating
-                  ? t("Getting your location…", "स्थान खोज्दै…")
-                  : feed.mismatch
-                    ? t(
-                        "Routes changed. Refreshing the network…",
-                        "मार्गहरू फेरिए। सञ्जाल अद्यावधिक हुँदैछ…",
-                      )
-                    : feed.vehicles.length
-                      ? t(
-                          "Updates paused. Showing last known positions.",
-                          "अद्यावधिक रोकियो। पछिल्लो स्थान देखाइएको छ।",
-                        )
-                      : t(
-                          "Vehicle updates unavailable. Routes still work.",
-                          "सवारीको विवरण उपलब्ध छैन। मार्ग हेर्न सकिन्छ।",
-                        ))}
-            </span>
-            {saveError ? (
-              <button type="button" onClick={dismissError} aria-label={t("Dismiss", "बन्द")}>
-                <X />
-              </button>
-            ) : (
-              feed.unavailable && (
-                <button type="button" onClick={() => feed.retry()}>
-                  {t("Retry", "पुनः")}
-                </button>
-              )
-            )}
-          </div>
-        )}
       </main>
+      {(notice || locating || showOutage || saveError) && (
+        <div className="service-notice" role="status">
+          {showOutage ? <WifiOff /> : <Compass />}
+          <span>
+            {saveError ||
+              notice ||
+              (locating
+                ? t("Getting your location…", "स्थान खोज्दै…")
+                : feed.mismatch
+                  ? t("Routes changed. Refreshing the network…", "मार्गहरू फेरिए। सञ्जाल अद्यावधिक हुँदैछ…")
+                  : feed.vehicles.length
+                    ? t(
+                        "Updates paused. Showing last known positions.",
+                        "अद्यावधिक रोकियो। पछिल्लो स्थान देखाइएको छ।",
+                      )
+                    : t(
+                        "Vehicle updates unavailable. Routes still work.",
+                        "सवारीको विवरण उपलब्ध छैन। मार्ग हेर्न सकिन्छ।",
+                      ))}
+          </span>
+          {showOutage && (
+            <button type="button" onClick={() => feed.retry()}>
+              {t("Retry", "पुनः")}
+            </button>
+          )}
+          {(saveError || showOutage) && (
+            <button
+              type="button"
+              onClick={saveError ? dismissError : () => setDismissed(true)}
+              aria-label={t("Dismiss", "बन्द")}
+            >
+              <X />
+            </button>
+          )}
+        </div>
+      )}
       {search && (
         <Search
           target={search}
           vehicles={feed.vehicles}
+          now={feed.now}
           onClose={() => setSearch(null)}
           onStop={(s) => selectResult(s, search)}
           onLine={(l) => {
@@ -622,6 +648,19 @@ export function Rider() {
             </button>
           </div>
           <div className="info-body modal-scroll">
+            {feed.unavailable && (
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => {
+                  setDismissed(false);
+                  setInfo(false);
+                  void feed.retry();
+                }}
+              >
+                <WifiOff /> {t("Retry vehicle updates", "सवारीको विवरण फेरि खोज्नुहोस्")}
+              </button>
+            )}
             <h2>
               {network.demo ? t("Simulated service", "सिमुलेसन सेवा") : t("GPS service", "जीपीएस सेवा")}
             </h2>
