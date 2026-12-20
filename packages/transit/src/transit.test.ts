@@ -132,7 +132,10 @@ describe("arrival board", () => {
       );
     }
     const leaving = { ...tracked(b1, 2), simulated: true };
-    expect(departures(index, [leaving], now).has("ratna-park")).toBe(false);
+    // No immediate boarding: the next opportunity is almost a full cycle away.
+    const next = departures(index, [leaving], now).get("ratna-park")?.[0];
+    expect(next?.at).toBeGreaterThan(now + 80 * 60_000);
+    expect(next?.at).toBeLessThan(now + 90 * 60_000);
   });
 });
 

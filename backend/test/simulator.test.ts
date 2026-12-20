@@ -3,9 +3,11 @@ import {
   departures,
   indexNetwork,
   metres,
+  nextDeparture,
   plan,
   project,
   type Snapshot,
+  TRANSFER_SECONDS,
   TURN_SECONDS,
   upcoming,
 } from "@aayo/transit";
@@ -63,6 +65,48 @@ test("the stop after a simulated turn is served without a detour or a second far
       }
     }
   }
+});
+
+test("the planner catches later cycles without extending real or expired reports", () => {
+  const now = Date.UTC(2026, 0, 1);
+  using db = openDatabase(":memory:", true);
+  const store = new FleetStore(db, network);
+  const units = simulate(network, 600);
+  store.provision(units);
+  for (const unit of units) store.ingest(sample(unit, now), unit.token, now);
+  const { vehicles } = store.snapshot(now);
+  const board = departures(network, vehicles, now);
+  for (const [origin, destination] of [
+    ["ratna-park", "thankot"],
+    ["sankhu", "godawari"],
+    ["aakashdhara", "tika-bhairab"],
+    ["sanga", "tokha"],
+  ]) {
+    const [trip] = plan(network, board, origin, destination, now);
+    expect(trip.arrival).toBeGreaterThan(now);
+    let ready = now;
+    for (const leg of trip.legs) {
+      const unit = units.find((u) => u.vehicle.id === leg.vehicleId);
+      if (!unit || leg.departure === null) throw new Error("Missing simulated departure");
+      expect(leg.departure).toBeGreaterThanOrEqual(ready);
+      const point = sample(unit, leg.departure);
+      expect(metres(leg.from.point, [point.longitude, point.latitude])).toBeLessThan(1);
+      const arrival = leg.departure + leg.rideSeconds * 1000;
+      const end = sample(unit, arrival);
+      expect(metres(leg.to.point, [end.longitude, end.latitude])).toBeLessThan(1);
+      ready = arrival + TRANSFER_SECONDS * 1000;
+    }
+  }
+  // A transfer in two hours can use the fresh simulation schedule. A real
+  // GPS report or a fleet that stopped checking in cannot promise that trip.
+  const later = now + 7_200_000;
+  const connection = (board: ReturnType<typeof departures>) =>
+    board.get("ratna-park")?.some((a) => nextDeparture(a, later) !== undefined) ?? false;
+  expect(connection(board)).toBe(true);
+  expect(connection(departures({ ...network, demo: false }, vehicles, now))).toBe(false);
+  const actual = vehicles.map((v) => ({ ...v, simulated: false }));
+  expect(connection(departures(network, actual, now))).toBe(false);
+  expect(connection(departures(network, vehicles, later))).toBe(false);
 });
 
 test("moving fixes just after leaving and just before arriving identify the right next stop", () => {

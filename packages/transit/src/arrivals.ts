@@ -16,6 +16,8 @@ export type Arrival = {
   /** Arrival on a vehicle timeline; boarding deadline on a departure board. */
   at: number;
   remaining: number;
+  /** Only scheduled simulator units repeat the same trip. */
+  repeatMs?: number;
 };
 
 /** Use the same speed estimate for a vehicle's timeline and every leg aboard it. */
@@ -73,11 +75,21 @@ export function upcoming(line: Line, vehicle: TrackedVehicle, now: number) {
   return forecast(line, vehicle, now).filter((a) => a.departAt >= now);
 }
 
+/** One repeating departure represents later connections without expanding a timetable. */
+export function nextDeparture(entry: Pick<Arrival, "at" | "repeatMs">, ready: number) {
+  const { at, repeatMs } = entry;
+  if (at >= ready) return at;
+  if (!repeatMs) return;
+  return at + Math.ceil((ready - at) / repeatMs) * repeatMs;
+}
+
 /** Index once per snapshot so the planner and boards see the same departures. */
 export function departures(index: TransitIndex, vehicles: TrackedVehicle[], now: number) {
   const board = new Map<string, Arrival[]>();
   function add(entry: Arrival) {
-    if (entry.at < now) return;
+    const at = nextDeparture(entry, now);
+    if (at === undefined) return;
+    entry.at = at;
     const list = board.get(entry.stop.id);
     if (list) list.push(entry);
     else board.set(entry.stop.id, [entry]);
@@ -85,26 +97,46 @@ export function departures(index: TransitIndex, vehicles: TrackedVehicle[], now:
   for (const vehicle of vehicles) {
     const line = index.lines.get(vehicle.routeId);
     if (!line) continue;
-    for (const arrival of forecast(line, vehicle, now)) {
-      if (arrival.stop !== arrival.destination) {
-        add({ ...arrival, at: arrival.departAt });
-        continue;
-      }
-      // Only simulated vehicles have a guaranteed return. Include every boarding
-      // on that trip so a rider one stop beyond the turn sees the same vehicle.
-      if (!index.demo || !vehicle.simulated) continue;
-      const direction = arrival.direction === 1 ? -1 : 1;
+    const timeline = forecast(line, vehicle, now);
+    const terminal = timeline.at(-1);
+    if (!terminal) continue;
+    const repeatMs =
+      index.demo && vehicle.simulated
+        ? Math.round(
+            2 *
+              ((line.length * 3600) / line.route.speed +
+                ((line.stops.length - 2) * DWELL_SECONDS + TURN_SECONDS) * 1000),
+          )
+        : undefined;
+    for (const arrival of timeline) {
+      if (arrival !== terminal) add({ ...arrival, at: arrival.departAt, repeatMs });
+    }
+    if (!repeatMs) continue;
+    // Complete exactly one cycle: the return leg, then the stops this unit
+    // has already passed on its current leg. Do not extrapolate real GPS.
+    let at = terminal.at;
+    let remaining = terminal.remaining;
+    let i = vehicle.direction === 1 ? line.stops.length - 1 : 0;
+    const reverse = vehicle.direction === 1 ? -1 : 1;
+    for (const direction of [reverse, vehicle.direction] as const) {
       const end = destination(line, direction);
-      let at = arrival.at + TURN_SECONDS * 1000;
-      let remaining = arrival.remaining;
-      for (
-        let i = direction === 1 ? 0 : line.stops.length - 1;
-        line.stops[i] !== end;
-        i += direction
-      ) {
-        add({ vehicle, line, stop: line.stops[i], remaining, at, direction, destination: end });
+      const until = direction === reverse ? end : timeline[0].stop;
+      at += TURN_SECONDS * 1000;
+      while (line.stops[i] !== until) {
+        add({
+          vehicle,
+          line,
+          stop: line.stops[i],
+          remaining,
+          at,
+          direction,
+          destination: end,
+          repeatMs,
+        });
         const span = Math.abs(line.offsets[i + direction] - line.offsets[i]);
-        at += travelMs(line, span, vehicle) + DWELL_SECONDS * 1000;
+        i += direction;
+        at += travelMs(line, span, vehicle);
+        if (line.stops[i] !== end) at += DWELL_SECONDS * 1000;
         remaining += span;
       }
     }
