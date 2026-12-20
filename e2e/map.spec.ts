@@ -40,6 +40,7 @@ test("the map defers street detail and reuses both layers without external reque
   await zoomOut.click();
   await zoomIn.click();
   await expect(map.locator(".map-scale")).toHaveText("100 m");
+  expect(requests("/api/network")).toBe(1);
   expect(requests("/valley.json")).toBe(1);
   expect(requests("/streets.json")).toBe(1);
   expect(urls.filter((url) => url.origin !== baseURL)).toEqual([]);

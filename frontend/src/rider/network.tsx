@@ -7,7 +7,7 @@ import {
   type Snapshot,
   type TransitIndex,
 } from "@aayo/transit";
-import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import {
   createContext,
@@ -70,16 +70,20 @@ export function useNetwork() {
   return network;
 }
 
+export const liveQuery = queryOptions({
+  queryKey: ["live"],
+  queryFn: ({ signal }) => read<Snapshot>("/api/live", signal),
+  retry: false,
+  structuralSharing: false,
+});
+
 export function useFeed(index: TransitIndex) {
   const client = useQueryClient();
   const online = useSyncExternalStore(onlineManager.subscribe, () => onlineManager.isOnline());
   const query = useQuery({
-    queryKey: ["live"],
-    queryFn: ({ signal }) => read<Snapshot>("/api/live", signal),
+    ...liveQuery,
     refetchInterval: 5000,
     refetchIntervalInBackground: false,
-    retry: false,
-    structuralSharing: false,
   });
   // An open tab can survive a service restart and a change of route geometry.
   // Never combine projected distances from one catalogue with another.

@@ -68,17 +68,44 @@ test("a crowded phone map exposes clear stop targets with vehicles hidden or aft
   await expect(page.getByRole("heading", { name: "Bhadrakali" })).toBeVisible();
 });
 
-test("a slow first report keeps directions usable without claiming the feed is empty", async ({
-  page,
-}) => {
+async function hold(page: Page, endpoint: "live" | "network") {
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/live", async (route) => {
+  await page.route(`**/api/${endpoint}`, async (route) => {
     await pending;
     await route.continue();
   });
+  return release;
+}
+
+test("rider pages start one live read while the catalogue is in flight", async ({ page }) => {
+  let reads = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/live")) reads++;
+  });
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Sign in to Aayo" })).toBeVisible();
+  expect(reads).toBe(0);
+  const release = await hold(page, "network");
+  try {
+    await Promise.all([
+      page.waitForResponse("**/api/live", { timeout: 5000 }),
+      page.goto("/plan?from=sankhu&to=aakashdhara"),
+    ]);
+    await expect(page.getByText("Loading Aayo…")).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page.getByText(/Reach by/)).toBeVisible();
+  expect(reads).toBe(1);
+});
+
+test("a slow first report keeps directions usable without claiming the feed is empty", async ({
+  page,
+}) => {
+  const release = await hold(page, "live");
   const panel = page.getByRole("complementary");
   const search = page.getByRole("dialog");
   await page.goto("/plan?from=sankhu&to=aakashdhara");
@@ -88,7 +115,7 @@ test("a slow first report keeps directions usable without claiming the feed is e
     await expect(panel.getByRole("status")).toContainText("Checking departures");
     await page.getByRole("button", { name: "Routes", exact: true }).click();
     const line = panel.getByRole("button", { name: /^B1 Ratna Park/ });
-    await expect(line).not.toContainText("0 reporting");
+    await expect(line).not.toContainText("reporting");
     await line.click();
     await expect(panel.getByRole("listitem")).toHaveCount(20);
     await panel.getByRole("button", { name: "Vehicles", exact: true }).click();

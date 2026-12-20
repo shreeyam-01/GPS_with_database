@@ -12,7 +12,7 @@ import { createRoot } from "react-dom/client";
 import { AccountProvider, useAccount } from "./rider/account";
 import { LanguageProvider } from "./rider/language";
 import { accountSearch, parameters, parseSearch, stringifySearch } from "./rider/navigation";
-import { Loader, NetworkProvider, useNetwork } from "./rider/network";
+import { Loader, liveQuery, NetworkProvider, useNetwork } from "./rider/network";
 import { Rider } from "./rider/Rider";
 import "./index.css";
 
@@ -39,6 +39,9 @@ const rider = createRoute({
   id: "rider",
   component: Rider,
   validateSearch: parameters,
+  // Start the first GPS read alongside the catalogue. The rider panel
+  // shares that request and can open even if the feed is unavailable.
+  onEnter: () => void client.prefetchQuery(liveQuery),
 });
 const map = createRoute({ getParentRoute: () => rider, path: "/" });
 const routes = createRoute({ getParentRoute: () => rider, path: "/routes" });
