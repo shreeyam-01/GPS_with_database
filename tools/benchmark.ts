@@ -172,7 +172,7 @@ async function benchmark(dir: string) {
     clearTimeout(deadline);
     const transfers = [{ path: live, encoding: initial.encoding, bytes: initial.bytes }];
     const layers = (await readdir("frontend/dist/assets"))
-      .filter((file) => /^(valley|streets)-[a-f0-9]{16}\.json$/.test(file))
+      .filter((file) => /^(valley|streets|local|detail)-[a-f0-9]{16}\.json$/.test(file))
       .sort()
       .map((file) => `/assets/${file}`);
     for (const path of ["/api/network", ...layers, "/valley.json", "/streets.json", "/"]) {

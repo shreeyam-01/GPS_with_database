@@ -1,22 +1,14 @@
 import type { Journey, Line, Point, Stop, TrackedVehicle } from "@aayo/transit";
-import { useQuery } from "@tanstack/react-query";
 import { Check, Crosshair, Focus, Layers, LocateFixed, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { icons } from "../rider/common";
 import { useLanguage } from "../rider/language";
 import { useNetwork } from "../rider/network";
-import {
-  DETAIL_SCALE,
-  loadDetail,
-  loadGeography,
-  paintBase,
-  paintLabels,
-  path,
-  setup,
-} from "./geography";
+import { paintLabels, path, setup } from "./geography";
 import { useGestures } from "./gestures";
 import { type Box, pinLabels, place, type SymbolPoint, type Viewport, visible } from "./markers";
-import { type Camera, constrain, fit, type Size, scaleBar, screen, zoom } from "./viewport";
+import { useStreets } from "./useStreets";
+import { type Camera, constrain, fit, scaleBar, screen, zoom } from "./viewport";
 import "./map.css";
 
 type Props = {
@@ -49,68 +41,6 @@ function linePortion(journey: Journey) {
       points: route.shape.slice(Math.min(from, to), Math.max(from, to) + 1),
     };
   });
-}
-
-/** Keep the expensive street layer independent of GPS refreshes and rider selections. */
-function useStreets(view: Camera, size: Size) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const previous = useRef<{ view: Camera; size: Size; detailed: boolean } | null>(null);
-  const { data, isError } = useQuery({
-    queryKey: ["geography"],
-    queryFn: loadGeography,
-    staleTime: Infinity,
-    structuralSharing: false,
-  });
-  const detailQuery = useQuery({
-    queryKey: ["streets"],
-    queryFn: loadDetail,
-    enabled: view.scale >= DETAIL_SCALE,
-    staleTime: Infinity,
-    structuralSharing: false,
-  });
-  const detail = view.scale >= DETAIL_SCALE ? detailQuery.data : undefined;
-  useLayoutEffect(() => {
-    const canvas = ref.current;
-    if (!canvas || !data) return;
-    // Paint a small margin once. Reuse those pixels on short pans and during a pinch;
-    // draw the new street resolution as soon as the gesture settles.
-    const pad = Math.min(128, Math.ceil(size.width * 0.16));
-    const width = size.width + 2 * pad,
-      height = size.height + 2 * pad;
-    const redraw = () => {
-      paintBase(canvas, { width, height }, view, data, detail);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      canvas.style.transform = `translate(${-pad}px,${-pad}px)`;
-      previous.current = { view, size, detailed: Boolean(detail) };
-    };
-    const old = previous.current;
-    if (old && old.size === size && old.detailed === Boolean(detail)) {
-      const ratio = view.scale / old.view.scale;
-      const dx = size.width / 2 - (width * ratio) / 2 + (old.view.x - view.x) * view.scale;
-      const dy = size.height / 2 - (height * ratio) / 2 + (old.view.y - view.y) * view.scale;
-      if (
-        ratio < 1.32 &&
-        dx <= 0 &&
-        dy <= 0 &&
-        dx + width * ratio >= size.width &&
-        dy + height * ratio >= size.height
-      ) {
-        canvas.style.transform = `translate(${dx}px,${dy}px) scale(${ratio})`;
-        if (ratio === 1) return;
-        const idle = window.setTimeout(redraw, 130);
-        return () => window.clearTimeout(idle);
-      }
-    }
-    redraw();
-  }, [data, detail, size, view]);
-  const showMinor = Boolean(detail && view.scale >= 0.8);
-  const labels = useMemo(
-    () => (showMinor && detail && data ? [...data.labels, ...detail.labels] : (data?.labels ?? [])),
-    [data, detail, showMinor],
-  );
-  const missingDetail = view.scale >= DETAIL_SCALE && detailQuery.isError;
-  return { ref, isError, missingDetail, labels };
 }
 
 function useViewport() {

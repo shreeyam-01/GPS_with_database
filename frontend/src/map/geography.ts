@@ -1,11 +1,11 @@
 import type { Point } from "@aayo/transit";
-import { decode, type Label, type Streets, valleyPaths } from "./coordinates";
+import { decode, type Label, type Valley, valleyPaths } from "./coordinates";
 import type { Box } from "./markers";
+import { CELL_METRES, type Tile, visibleArea } from "./tiles";
 import { type Camera, type Size, world, type XY } from "./viewport";
 
 declare const __AAYO_MAPS__: { valley: string; streets: string };
 export type MapLabel = Pick<Label, "name" | "kind" | "angle"> & XY;
-export const DETAIL_SCALE = 0.46;
 
 function label(l: Label): MapLabel {
   return { ...world([l.lon, l.lat]), name: l.name, kind: l.kind, angle: l.angle };
@@ -23,14 +23,14 @@ export function path(lines: Point[][]) {
   return result;
 }
 
-type Cell = { shape: Path2D; left: number; right: number; top: number; bottom: number };
+export type Cell = { shape: Path2D; left: number; right: number; top: number; bottom: number };
 
 /** Batch neighboring paths but keep the true extent, including roads crossing a cell edge. */
 function cells(lines: Point[][]) {
   const index = new Map<string, Cell>();
   for (const line of lines) {
     const start = world(line[0]);
-    const key = `${Math.floor(start.x / 800)}:${Math.floor(start.y / 800)}`;
+    const key = `${Math.floor(start.x / CELL_METRES)}:${Math.floor(start.y / CELL_METRES)}`;
     let cell = index.get(key);
     if (!cell) {
       cell = {
@@ -55,22 +55,33 @@ function cells(lines: Point[][]) {
   return [...index.values()];
 }
 
+async function readLayer(url: string) {
+  // A road tile can identify the area being viewed. Keep account cookies and
+  // the selected stop or trip URL off these public asset requests.
+  const response = await fetch(url, {
+    mode: "same-origin",
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(25_000),
+  });
+  if (!response.ok) throw new Error("Street map unavailable");
+  return response.json();
+}
+export async function loadRoads(url: string) {
+  return cells(decode(await readLayer(url)));
+}
 export async function loadDetail() {
-  const response = await fetch(__AAYO_MAPS__.streets, { signal: AbortSignal.timeout(25_000) });
-  if (!response.ok) throw new Error("Street detail unavailable");
-  const { roads, labels }: Streets<number[]> = await response.json();
-  return { roads: cells(decode(roads)), labels: labels.map(label) };
+  const { labels, tiles }: { labels: Label[]; tiles: Tile[] } = await readLayer(
+    __AAYO_MAPS__.streets,
+  );
+  return { tiles, labels: labels.map(label) };
 }
 
 export async function loadGeography() {
-  const response = await fetch(__AAYO_MAPS__.valley, { signal: AbortSignal.timeout(25_000) });
-  if (!response.ok) throw new Error("Street map unavailable");
-  const { roads, parks, airport, water, rivers, labels } = valleyPaths(
-    await response.json(),
-    decode,
-  );
+  const base: Valley<number[]> & { tiles: Tile[] } = await readLayer(__AAYO_MAPS__.valley);
+  const { roads, parks, airport, water, rivers, labels } = valleyPaths(base, decode);
   return {
-    local: cells(roads.local),
+    tiles: base.tiles,
     secondary: cells(roads.secondary),
     primary: path(roads.primary),
     major: path(roads.major),
@@ -82,7 +93,6 @@ export async function loadGeography() {
   };
 }
 export type GeographyPaths = Awaited<ReturnType<typeof loadGeography>>;
-export type DetailPaths = Awaited<ReturnType<typeof loadDetail>>;
 
 export function setup(canvas: HTMLCanvasElement, size: Size, view: Camera) {
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -115,19 +125,14 @@ export function paintBase(
   size: Size,
   view: Camera,
   g: GeographyPaths,
-  detail?: DetailPaths,
+  local: Cell[],
+  detail: Cell[],
 ) {
   const ctx = setup(canvas, size, view);
   if (!ctx) return;
   const { scale } = view;
   const unit = 1 / scale;
-  const dx = (size.width / 2 + 10) * unit,
-    dy = (size.height / 2 + 10) * unit;
-  const visible = (cell: Cell) =>
-    cell.left < view.x + dx &&
-    cell.right > view.x - dx &&
-    cell.top < view.y + dy &&
-    cell.bottom > view.y - dy;
+  const visible = visibleArea(view, size);
   const weight = Math.min(2.1, Math.max(0.65, Math.sqrt(scale / 0.145)));
   ctx.fillStyle = "#c9e5c8";
   for (const cell of g.parks) if (visible(cell)) ctx.fill(cell.shape);
@@ -136,12 +141,10 @@ export function paintBase(
   ctx.fillStyle = "#a6d6ef";
   ctx.fill(g.water);
   stroke(ctx, g.rivers, "#a6d6ef", unit * weight * 4.3);
-  if (detail)
-    for (const cell of detail.roads)
-      if (visible(cell)) stroke(ctx, cell.shape, "#fffffff2", unit * weight * 0.95);
-  if (scale > 0.038)
-    for (const cell of g.local)
-      if (visible(cell)) stroke(ctx, cell.shape, "#fff", unit * weight * 1.48);
+  for (const cell of detail)
+    if (visible(cell)) stroke(ctx, cell.shape, "#fffffff2", unit * weight * 0.95);
+  for (const cell of local)
+    if (visible(cell)) stroke(ctx, cell.shape, "#fff", unit * weight * 1.48);
   const roads = (shape: Path2D, width: number) => {
     stroke(ctx, shape, "#d4d6d0", unit * (weight * width + 1.4));
     stroke(ctx, shape, width > 5 ? "#ffeebc" : "#fffefa", unit * weight * width);

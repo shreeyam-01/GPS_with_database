@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import type { Point } from "@aayo/transit";
+import { mapFiles } from "../../map-assets";
 import { decode, encode, type Streets, type Valley, valleyPaths } from "./coordinates";
+import { splitRoads, type Tile, visibleArea } from "./tiles";
+import { fit, world } from "./viewport";
 
 test("coordinate differences preserve separate paths, negative steps and closed polygons", () => {
   const paths: Point[][] = [
@@ -24,19 +27,64 @@ test("coordinate differences preserve separate paths, negative steps and closed 
   expect(() => encode([[[85.300001, 27.7]]])).toThrow("lost precision");
 });
 
-test("both packed map layers reproduce every vertex and label within the transfer budgets", async () => {
+test("a road starting outside the view stays whole and visible across a tile boundary", () => {
+  const crossing: Point[] = [
+    [85.26, 27.7],
+    [85.39, 27.7],
+  ];
+  const other: Point[] = [
+    [85.39, 27.7],
+    [85.4, 27.7],
+  ];
+  const tiles = splitRoads([crossing, other]);
+  expect(tiles).toHaveLength(2);
+  const size = { width: 390, height: 400 };
+  const visible = visibleArea(fit([[85.325, 27.7]], size, 1), size);
+  expect(tiles.filter(visible).flatMap((tile) => tile.paths)).toEqual([crossing]);
+});
+
+test("the compiled indexes and tiles retain every path and label within the transfer budgets", async () => {
   const base: Valley<Point[]> = await Bun.file(
     new URL("../../public/valley.json", import.meta.url),
   ).json();
   const detail: Streets<Point[]> = await Bun.file(
     new URL("../../public/streets.json", import.meta.url),
   ).json();
-  const valley = JSON.stringify(valleyPaths(base, encode));
-  const streets = JSON.stringify({ ...detail, roads: encode(detail.roads) });
-  const read: Streets<number[]> = JSON.parse(streets);
+  const { files, valley, streets } = mapFiles(base, detail);
+  const read = (url: string) => {
+    const body = files.get(url.slice(1));
+    if (!body) throw new Error(`Missing ${url}`);
+    expect(url).toEndWith(`-${Bun.SHA256.hash(body, "hex").slice(0, 16)}.json`);
+    return JSON.parse(body);
+  };
+  const { tiles: local, ...overview } = read(valley);
+  const { tiles: minor, labels } = read(streets);
   // Compare at JSON precision: stringify normalizes a road label's -0° to 0°.
-  expect(valleyPaths(JSON.parse(valley), decode)).toEqual(JSON.parse(JSON.stringify(base)));
-  expect({ ...read, roads: decode(read.roads) }).toEqual(JSON.parse(JSON.stringify(detail)));
-  expect(Bun.gzipSync(valley, { level: 4 }).length).toBeLessThan(360_000);
-  expect(Bun.gzipSync(streets, { level: 4 }).length).toBeLessThan(400_000);
+  const expected = JSON.parse(JSON.stringify(base));
+  expected.roads.local = [];
+  expect(valleyPaths<number[], Point[]>(overview, decode)).toEqual(expected);
+  expect(labels).toEqual(JSON.parse(JSON.stringify(detail.labels)));
+
+  const paths = (roads: Point[][]) => roads.map((road) => JSON.stringify(road)).sort();
+  function checkTiles(tiles: Tile[], roads: Point[][]) {
+    const decoded = tiles.flatMap((tile) => {
+      const lines = decode(read(tile.url));
+      const contains = (point: Point) => {
+        const { x, y } = world(point);
+        return x >= tile.left && x <= tile.right && y >= tile.top && y <= tile.bottom;
+      };
+      expect(lines.every((line) => line.every(contains))).toBe(true);
+      return lines;
+    });
+    // Tiles may be visited in any order. Preserve duplicates and line direction.
+    expect(paths(decoded)).toEqual(paths(roads));
+  }
+  checkTiles(local, base.roads.local);
+  checkTiles(minor, detail.roads);
+  const bytes = (body: string) =>
+    body.length > 1024 ? Bun.gzipSync(body, { level: 4 }).length : body.length;
+  const initial = files.get(valley.slice(1));
+  if (!initial) throw new Error("Missing overview");
+  expect(bytes(initial)).toBeLessThan(110_000);
+  expect([...files.values()].reduce((total, body) => total + bytes(body), 0)).toBeLessThan(750_000);
 });

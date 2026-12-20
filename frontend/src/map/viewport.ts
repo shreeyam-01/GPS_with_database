@@ -1,4 +1,5 @@
-import { METRES_X, METRES_Y, type Point } from "@aayo/transit";
+import type { Point } from "@aayo/transit";
+import { METRES_X, METRES_Y } from "@aayo/transit/geometry";
 
 export type Size = { width: number; height: number };
 export type Camera = { x: number; y: number; scale: number };

@@ -51,20 +51,34 @@ export async function mountWeb(app: Hono, root: string) {
     "licenses.txt",
   ];
   const required = new Set(["valley", "streets"]);
+  const maps = new Map<string, string>();
+  const tiles = new Set<string>();
   for (const file of readdirSync(join(root, "assets"), { withFileTypes: true })) {
     if (!file.isFile()) continue;
-    const map = /^(valley|streets)-[a-f0-9]{16}\.json$/.exec(file.name);
-    if (map) required.delete(map[1]);
+    const map = /^(valley|streets|local|detail)-([a-f0-9]{16})\.json$/.exec(file.name);
+    if (map) {
+      required.delete(map[1]);
+      maps.set(`assets/${file.name}`, map[2]);
+    }
     if (map || /\.(js|css|woff2)$/.test(file.name)) paths.push(`assets/${file.name}`);
   }
   if (required.size) throw new Error("Missing compiled map layers");
   await Promise.all(
     paths.map(async (path) => {
       const file = Bun.file(join(root, path));
+      const bytes = await file.bytes();
+      const hash = maps.get(path);
+      if (hash && !Bun.SHA256.hash(bytes, "hex").startsWith(hash))
+        throw new Error(`Incorrect compiled map content: ${path}`);
+      if (/^assets\/(valley|streets)-/.test(path) && hash) {
+        const index = JSON.parse(new TextDecoder().decode(bytes));
+        for (const tile of index.tiles) tiles.add(tile.url);
+      }
       const cache = path.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache";
-      web.set(`/${path}`, resource(await file.bytes(), file.type, cache));
+      web.set(`/${path}`, resource(bytes, file.type, cache));
     }),
   );
+  for (const url of tiles) if (!web.has(url)) throw new Error(`Missing compiled road tile: ${url}`);
   app.get("*", (c) => {
     const path = c.req.path;
     const page = [

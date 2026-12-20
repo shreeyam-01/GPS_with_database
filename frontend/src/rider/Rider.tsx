@@ -709,8 +709,8 @@ export function Rider() {
             </p>
             <p>
               {t(
-                "Your location is used only on this device to find the nearest stop.",
-                "नजिकको बिसौनी खोज्न तपाईंको स्थान यही उपकरणमा मात्र प्रयोग गरिन्छ।",
+                "Your coordinates stay on this device when you use Nearest stop. Aayo loads streets for the area in view.",
+                "नजिकको बिसौनी खोज्दा तपाईंको स्थान यही उपकरणमा रहन्छ। आयोले नक्सामा देखिएको क्षेत्रका सडकहरू लोड गर्छ।",
               )}
             </p>
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">

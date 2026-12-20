@@ -3,6 +3,8 @@ import { expect, type Page, test } from "@playwright/test";
 
 const baseLayer = /\/assets\/valley-[a-f0-9]{16}\.json$/;
 const streetLayer = /\/assets\/streets-[a-f0-9]{16}\.json$/;
+const localTile = /\/assets\/local-[a-f0-9]{16}\.json$/;
+const detailTile = /\/assets\/detail-[a-f0-9]{16}\.json$/;
 
 test("the map defers street detail and reuses both layers without external requests", async ({
   page,
@@ -11,8 +13,10 @@ test("the map defers street detail and reuses both layers without external reque
 }) => {
   const urls: URL[] = [];
   page.on("request", (request) => urls.push(new URL(request.url())));
-  const [base, live, script] = await Promise.all([
+  await page.context().addCookies([{ url: `${baseURL}/`, name: "example", value: "present" }]);
+  const [base, local, live, script] = await Promise.all([
     page.waitForResponse(baseLayer),
+    page.waitForResponse(localTile),
     page.waitForResponse("**/api/live"),
     page.waitForResponse(/\/assets\/index-[\w-]+\.js$/),
     page.goto("/"),
@@ -23,14 +27,20 @@ test("the map defers street detail and reuses both layers without external reque
   const map = page.getByRole("region", { name: "Transit map" });
   await expect(map.getByRole("button", { name: "Ratna Park" })).toBeInViewport();
   expect(requests(streetLayer)).toBe(0);
+  expect(requests(detailTile)).toBe(0);
   if (isMobile) await map.getByRole("button", { name: "Map layers" }).click();
   const zoomIn = map.getByRole("button", { name: "Zoom in" });
   const zoomOut = map.getByRole("button", { name: "Zoom out" });
   const detailResponse = page.waitForResponse(streetLayer);
+  const tileResponse = page.waitForResponse(detailTile);
   for (let i = 0; i < 4; i++) await zoomIn.click();
   const detail = await detailResponse;
-  for (const layer of [base, detail]) {
+  const tile = await tileResponse;
+  for (const layer of [base, local, detail, tile]) {
     await layer.finished();
+    const sent = await layer.request().allHeaders();
+    expect(sent.cookie).toBeUndefined();
+    expect(sent.referer).toBeUndefined();
     const headers = layer.headers();
     expect(headers["content-encoding"]).toBe("gzip");
     expect(headers["content-type"]).toContain("application/json");
@@ -53,8 +63,58 @@ test("the map defers street detail and reuses both layers without external reque
   expect(requests(/^\/api\/network$/)).toBe(1);
   expect(requests(baseLayer)).toBe(1);
   expect(requests(streetLayer)).toBe(1);
+  const roads = urls
+    .map((url) => url.pathname)
+    .filter((path) => localTile.test(path) || detailTile.test(path));
+  expect(new Set(roads).size).toBe(roads.length);
+  if (isMobile) expect(roads).toHaveLength(2);
   expect(requests(/^\/(valley|streets)\.json$/)).toBe(0);
   expect(urls.filter((url) => url.origin !== baseURL)).toEqual([]);
+});
+
+test("a phone loads local roads only when the trip is close enough to draw them", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const roads: string[] = [];
+  page.on("request", (request) => {
+    if (localTile.test(request.url()) || detailTile.test(request.url())) roads.push(request.url());
+  });
+  await page.goto("/plan?from=sankhu&to=aakashdhara");
+  const map = page.getByRole("region", { name: "Transit map" });
+  await expect(map.locator("canvas").first()).toHaveAttribute("style", /width:/);
+  await expect(page.locator(".leg")).toHaveCount(2);
+  expect(roads).toEqual([]);
+  await map.getByRole("button", { name: "Map layers" }).click();
+  const zoom = map.getByRole("button", { name: "Zoom in" });
+  const tile = page.waitForResponse(localTile);
+  for (let i = 0; i < 3; i++) await zoom.click();
+  expect((await tile).status()).toBe(200);
+  expect(roads.every((url) => localTile.test(url))).toBe(true);
+});
+
+test("an unavailable local road tile can recover when the rider returns to the area", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let blocked = true;
+  await page.route(localTile, (route) =>
+    blocked ? route.fulfill({ status: 503 }) : route.continue(),
+  );
+  await page.goto("/");
+  const map = page.getByRole("region", { name: "Transit map" });
+  const warning = map.getByRole("status");
+  await expect(warning).toHaveText("Detail unavailable");
+  await expect(map.locator("canvas").first()).toHaveAttribute("style", /width:/);
+  await expect(map.getByRole("button", { name: "Ratna Park" })).toBeVisible();
+  await map.getByRole("button", { name: "Map layers" }).click();
+  for (let i = 0; i < 3; i++) await map.getByRole("button", { name: "Zoom out" }).click();
+  await expect(warning).toHaveCount(0);
+  blocked = false;
+  const restored = page.waitForResponse(localTile);
+  await map.getByRole("button", { name: "Recenter" }).click();
+  expect((await restored).status()).toBe(200);
+  await expect(warning).toHaveCount(0);
 });
 
 test("a failed detail layer keeps the base map and retries on the next close zoom", async ({
