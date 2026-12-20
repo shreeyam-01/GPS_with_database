@@ -35,11 +35,15 @@ test("departure callbacks follow the sampled dwell in either direction across cy
   }
 });
 
-test("the default fleet has unique identities and uses all service types", () => {
-  const units = simulate(network, 600);
-  expect(new Set(units.map((u) => u.deviceId)).size).toBe(600);
-  expect(new Set(units.map((u) => u.token)).size).toBe(600);
+test("the default fleet has unique identities and uses all service types", async () => {
+  const config = await settings({}, true);
+  expect(config.size).toBe(530);
+  const units = simulate(network, config.size);
+  expect(new Set(units.map((u) => u.deviceId)).size).toBe(config.size);
+  expect(new Set(units.map((u) => u.token)).size).toBe(config.size);
   expect(new Set(units.map((u) => u.vehicle.routeId)).size).toBe(routes.length);
+  expect((await settings({ SIM_FLEET: "600" }, true)).size).toBe(600);
+  expect((await settings({ SIM_FLEET: "0" }, true)).size).toBe(0);
 });
 
 test("the stop after a simulated turn is served without a detour or a second fare", () => {

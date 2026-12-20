@@ -11,6 +11,8 @@ export type Settings = {
 };
 
 const loopback = new Set(["127.0.0.1", "localhost"]);
+// About 10% of the historical 5,295 regular-route vehicles (docs/simulation.md).
+export const DEFAULT_DEMO_FLEET = 530;
 
 function integer(value: string, label: string, min: number, max: number) {
   const n = Number(value);
@@ -55,7 +57,7 @@ export async function settings(
     port,
     origin: origin.origin,
     passwordHash,
-    size: demo ? integer(env.SIM_FLEET ?? "600", "SIM_FLEET", 0, 2000) : 0,
+    size: demo ? integer(env.SIM_FLEET ?? String(DEFAULT_DEMO_FLEET), "SIM_FLEET", 0, 2000) : 0,
     database: env.DB_PATH || (demo ? "data/demo.sqlite" : "data/live.sqlite"),
     webRoot: env.WEB_ROOT || "frontend/dist",
     networkPath: env.NETWORK_PATH || undefined,

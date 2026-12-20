@@ -1,0 +1,89 @@
+# Rehearse service without GPS hardware
+
+From the repository root with Bun 1.5.0 and dependencies installed:
+
+```sh
+bun run demo
+```
+
+Open <http://127.0.0.1:3000/>. The **Simulation** badge identifies demo
+mode. Search `demo-0001`, open its stop list and watch the reading change.
+Use **Sign in → Try demo operator → Simulated** to inspect the fleet. The
+demo operator shortcut appears only when `ADMIN_PASSWORD` is unset or empty.
+Keep this service on loopback, away from public proxies and tunnels.
+
+## Why 530?
+
+The World Bank's [*Gender and Public Transport, Kathmandu, Nepal* (2013),
+Annex 9, pp. 54–55](https://documents1.worldbank.org/curated/en/558581468053931803/pdf/860850WP0Final0Box382164B000PUBLIC0.pdf#page=60)
+cites a 2012 JICA estimate of **5,295** vehicles providing regular-route
+service in Kathmandu Valley. Ten percent, rounded to the nearest vehicle,
+is **530**. This is a historical reference for sizing a demo. A current
+operating fleet count has yet to be verified.
+
+There is uncertainty even within that source: the four JICA rows in Table
+10.1 (large bus, minibus, microbus, tempo) sum to 5,305, and footnote 43
+mentions a different ADB estimate. Taxis are listed separately. Aayo uses
+the stated regular-route total and distributes the simulated vehicles across
+the [pilot corridors](network.md) for coverage. The numbers by mode, trip
+frequencies and operating hours are illustrative.
+
+## Change the workload
+
+After `bun run build` and `bun run build:server`, run **one** of these
+commands at a time. Stop with Ctrl+C.
+
+```sh
+dist/aayo --demo
+SIM_FLEET=600 dist/aayo --demo
+SIM_FLEET=0 DB_PATH=:memory: dist/aayo --demo
+```
+
+`SIM_FLEET` accepts 0–2,000 units. Use 0 to test an empty feed or to
+provision a test device yourself. With an updated reference fleet of `N`,
+set it to `round(N / 10)` within those bounds. [Browser tests and the
+benchmark](performance.md) use a fixed, slightly heavier 600-unit workload.
+
+By default demo accounts and operator-created records persist in
+`data/demo.sqlite`. The simulator replaces its own `demo-` records and
+issues fresh tokens on startup. `DB_PATH=:memory:` discards **all** demo
+state on exit. Live mode ignores `SIM_FLEET`, starts no simulator and
+refuses to open a demo database.
+
+## What happens on the wire
+
+1. At startup the simulator assigns units to routes round-robin and spaces
+   them evenly in time on each line. The bundled network has 22 units on
+   each of 22 routes and 23 on each of the other two. A fleet smaller than
+   the number of routes leaves the last routes unserved.
+2. A unit follows the route polyline at the configured speed, waits 12 s
+   at intermediate stops and changes direction during a 45 s terminal
+   dwell. The simulation runs continuously, including at night. It does
+   not model traffic signals, congestion, missed runs or driver breaks.
+3. Each unit posts to the same [authenticated telemetry endpoint](devices.md#send-a-gps-fix)
+   as a physical device. Initial reports arrive in batches of up to 24.
+   `/healthz` becomes ready after the first round succeeds. The scheduler
+   then sends one of 50 groups every 200 ms, about 53 fixes/s at the default
+   size. Busy ticks are skipped, and subsequent samples use the current
+   time. Failed reports generate an aggregate warning at the end of a cycle.
+4. `/api/live` returns accepted GPS readings. While a simulated vehicle
+   is stationary, the server can add its scheduled departure timestamp.
+   A fresh simulated reading supports later cycles. Ordinary device
+   readings only support forecasts through the current terminal. Both
+   lose predictions after 45 seconds or when off route.
+
+## Check the journeys
+
+```sh
+bun run test:journeys
+```
+
+This deterministic check fixes time at `2026-01-01T00:00:00Z` and calls the
+fleet store directly. It compares all 20,880 ordered pairs of distinct pilot
+stops with an independent earliest-arrival calculation over the continuous
+vehicle schedules. Each predicted boarding and arrival must place the
+assigned unit within one metre of the stop, and each change must allow at
+least four minutes. The final arrival must be within 100 ms of the reference
+to allow for GPS projection and rounding. This checks consistency of the
+model. Real ETA accuracy needs field observations. The separate
+[live smoke test](../tools/live-smoke.ts) exercises the compiled HTTP server.

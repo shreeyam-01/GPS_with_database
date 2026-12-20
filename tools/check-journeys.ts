@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { loadCatalogue } from "../backend/src/catalogue";
+import { DEFAULT_DEMO_FLEET } from "../backend/src/config";
 import { openDatabase } from "../backend/src/database";
 import { FleetStore } from "../backend/src/fleet";
 import { sample, simulate } from "../backend/src/simulator";
@@ -9,7 +10,7 @@ import { departures, metres, plan, TRANSFER_SECONDS } from "../packages/transit/
 // map matching, the passenger forecast and the round-based journey planner.
 const now = Date.UTC(2026, 0, 1);
 const network = await loadCatalogue(undefined, true);
-const units = simulate(network, 600);
+const units = simulate(network, DEFAULT_DEMO_FLEET);
 const byId = new Map(units.map((unit) => [unit.vehicle.id, unit]));
 using db = openDatabase(":memory:", true);
 const store = new FleetStore(db, network);
@@ -100,5 +101,5 @@ for (const from of network.stops.keys()) {
 }
 assert.equal(pairs, network.stops.size * (network.stops.size - 1));
 console.log(
-  `${pairs} timed journeys, ${legs} rides. Largest schedule difference: ${worstMs.toFixed(2)} ms.`,
+  `${units.length} vehicles, ${pairs} timed journeys, ${legs} rides. Largest schedule difference: ${worstMs.toFixed(2)} ms.`,
 );
