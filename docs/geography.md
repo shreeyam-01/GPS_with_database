@@ -1,7 +1,8 @@
-# Kathmandu Valley map data
+# Greater Kathmandu Valley map data
 
 **[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
-The data in `frontend/public/valley.json` is a derivative database distributed
+The data in `frontend/public/valley.json` and `frontend/public/streets.json`
+forms a derivative database distributed
 under the [Open Database License 1.0 (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).**
 This notice applies to the map data independently of the application's code license.
 
@@ -17,44 +18,74 @@ Use the archived 1 January 2026 [Geofabrik Nepal extract](https://download.geofa
 so the input stays fixed across builds. The browser needs only the resulting
 JSON. No tile service, API key or application dependency is involved.
 
-From the repository root, with `curl` and `uv`:
+From the repository root, with `uv` and an existing extract:
 
 ```sh
-d=".artifacts/geography/$(date +%F)"
-mkdir -p "$d"
-curl -fL https://download.geofabrik.de/asia/nepal/nepal-260101.osm.pbf -o "$d/nepal-260101.osm.pbf"
-uv run tools/geography/build.py "$d/nepal-260101.osm.pbf"
+uv run tools/geography/build.py .artifacts/routes/2026-12-20/nepal-260101.osm.pbf
 python3 tools/geography/check.py
 ```
 
+If needed, download the [exact PBF](https://download.geofabrik.de/asia/nepal/nepal-260101.osm.pbf)
+(~408 MB) and substitute its path above. The generator reads it without
+modification and verifies its SHA-256 before extracting features.
+
 The final command also works offline on the checked-in JSON with Python 3.12
 and the standard library. It checks the schema, bounds, path lengths, polygon
-closure, label coverage and budgets of 1,800,000 bytes raw and 400,000 bytes
-with gzip level 9. The source PBF (~408 MB) is disposable.
+closure, named roads, selected landmark and town positions, nearby road
+coverage and size budgets. The base must fit 3,500,000 bytes raw and 650,000
+bytes gzip; detail must fit 1,000,000 bytes gzip.
 
-`build.py` verifies the source SHA-256 before reading any features. On Linux
-with Python 3.12 and the pinned wheels (GEOS 3.13.1), the JSON is 1,661,384
-bytes (329,948 gzip), SHA-256
-`32a65d007022b4f7d105e025ac248940e624b865fa9981f26f6532cd8feec3cd`.
+Linux, Python 3.12 and pinned wheels (GEOS 3.13.1), gzip level 9:
+
+| Asset | Raw bytes | Gzip bytes | SHA-256 |
+| --- | ---: | ---: | --- |
+| `valley.json` | 2,532,557 | 610,460 | `af6231d8cecd3104af7980590a307bbf43977f122ddf98884435ee54a4eb53a4` |
+| `streets.json` | 2,887,662 | 696,791 | `8534fe04c6031f541bf8de5bfcbf4adc9edcfa3c40955d1e2f2ca5206a294bb3` |
 
 ## Drawing conventions
 
 Coordinates are absolute WGS84 `[longitude, latitude]` pairs inside
-`[85.23, 27.615, 85.46, 27.79]` (west, south, east, north). Draw each path
+`[85.17, 27.54, 85.53, 27.83]` (west, south, east, north). Draw each path
 separately. Fill the `parks`, `airport` and `water` exterior rings, stroke
 `rivers`, then stroke roads from `local` through `secondary`, `primary` and
 `major`. Give higher-priority labels room and suppress collisions at runtime.
-The 81 labels are ordered by display priority. `district` is a display rank
+The first 195 labels identify places and landmarks. `district` is a display rank
 for prominent towns and neighborhoods, independent of administrative status.
-The English spelling “Boudha” corresponds to the OSM place node “Baudha”.
+Display aliases include Boudha (Baudha), Sankhu (Shankharapur town node)
+and Sanga (Nasikasthan Sanga). Godawari uses the suburb near the botanical
+garden. `Budhanilkantha` marks the town; its temple has a separate anchor.
 
 Roads include links with their parent class: `major` covers trunk and motorway,
 `primary` covers primary, `secondary` combines secondary and tertiary, and
-`local` includes unclassified roads, residential roads and living streets
-of roughly 40 m or longer after joining consecutive ways. `rivers` also
-includes longer streams.
+`local` includes unclassified roads, residential roads and living streets.
+After merging connected ways, the base keeps local paths longer than about
+65 m in the core and 135 m outside it. `rivers` also includes longer streams.
 
-The asset is generalized for display. Coordinates are rounded to 0.0001°
-(roughly 10 m); small features and polygon holes are omitted. `parks` includes
+## Mobile loading and labels
+
+- Serve both files with HTTP compression. Load `valley.json` first. Its
+  `roads` object retains the four classes. The only label extension is
+  `{"kind":"road","name":"Durbar Marg","lon":85.31764,"lat":27.71163,"angle":-82.6}`.
+  There are 320 main road anchors. Names repeat along long roads. Use the
+  position as part of each key and check for label collisions.
+- Start with major road names around Web Mercator zoom 14, other road names
+  around 15. These recommendations use a 256 CSS pixel world at zoom 0.
+  `angle` is degrees clockwise from horizontal on a north-up screen, kept
+  within ±90° for readable text. Center text at the anchor; for Canvas use
+  `rotate(angle * Math.PI / 180)` after translating to the projected point.
+- Fetch `streets.json` once when zoom reaches 16 (about 2.1 metres per CSS
+  pixel here, or an 830 m span on a 390 px phone). Its `roads` is a flat
+  array of 22,349 additional polylines, and `labels` contains 1,482 road
+  anchors. Keep the base loaded. Stroke detail beneath local roads; show
+  minor names around zoom 17. Some detail names refer to local roads whose
+  geometry is already in the base. Index paths by bounding box at load time
+  and draw only the visible subset during pans. These are starting thresholds;
+  profile the renderer on target devices.
+
+Road coordinates are rounded to 0.00001° (roughly 1 m), water and green areas
+to 0.0001° (roughly 10 m). Simplification introduces additional error. Small
+features and polygon holes are omitted. `parks` includes
 woodland, scrub, grass and recreation areas, so green shading does not imply
-public access. There is no elevation layer. Use separate data for routing.
+public access. Detail mixes short streets, service lanes, tracks, paths,
+steps and pedestrian ways. It does not encode vehicle access. There are no
+building footprints or elevation layers. Use separate data for routing.
