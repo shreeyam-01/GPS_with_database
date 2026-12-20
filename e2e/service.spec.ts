@@ -205,12 +205,59 @@ test("partial coverage keeps the unreported return direction available without a
 
 test("route and stop controls still work when the street layer fails", async ({ page }) => {
   await page.route("**/assets/valley-*.json", (route) => route.fulfill({ status: 503 }));
+  await page.setViewportSize({ width: 320, height: 480 });
   await page.goto("/routes?line=B1");
-  await expect(page.getByText(/Streets unavailable/)).toBeVisible();
+  const warning = page
+    .getByRole("region", { name: /Transit map|यातायात नक्सा/ })
+    .getByRole("status");
+  await expect(warning).toHaveText("Streets unavailable");
   await expect(page.getByRole("link", { name: /OpenStreetMap contributors/ })).toHaveAttribute(
     "href",
     "https://www.openstreetmap.org/copyright",
   );
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [
+    [320, 480],
+    [520, 360],
+    [768, 360],
+  ]) {
+    await page.setViewportSize({ width, height });
+    if (width === 520) {
+      await page.getByRole("button", { name: "नेपालीमा हेर्नुहोस्" }).click();
+      await expect(warning).toHaveText("सडक नक्सा खुलेन");
+      await page.evaluate(() => document.fonts.ready);
+    }
+    await expect
+      .poll(() =>
+        warning.evaluate((el) => {
+          const map = el.closest("section");
+          if (!map || el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
+            return false;
+          const box = el.getBoundingClientRect();
+          const bounds = map.getBoundingClientRect();
+          if (
+            box.left < bounds.left ||
+            box.right > bounds.right ||
+            box.top < bounds.top ||
+            box.bottom > bounds.bottom
+          )
+            return false;
+          const targets = map.querySelectorAll("button, .map-pin span, .map-scale, .osm");
+          return [...targets].every((target) => {
+            if (!target.getClientRects().length || getComputedStyle(target).visibility === "hidden")
+              return true;
+            const r = target.getBoundingClientRect();
+            // Firefox can round the same flex edge differently on each child.
+            const dx = Math.min(box.right, r.right) - Math.max(box.left, r.left);
+            const dy = Math.min(box.bottom, r.bottom) - Math.max(box.top, r.top);
+            return dx < 0.01 || dy < 0.01;
+          });
+        }),
+      )
+      .toBe(true);
+    if (width === 520) await page.getByRole("button", { name: "Switch to English" }).click();
+  }
+  await page.getByRole("button", { name: "Recenter" }).click();
   await page
     .getByRole("complementary")
     .getByRole("button", { name: /Koteshwor/ })

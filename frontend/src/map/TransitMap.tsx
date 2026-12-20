@@ -109,7 +109,8 @@ function useStreets(view: Camera, size: Size) {
     () => (showMinor && detail && data ? [...data.labels, ...detail.labels] : (data?.labels ?? [])),
     [data, detail, showMinor],
   );
-  return { ref, isError, labels };
+  const missingDetail = view.scale >= DETAIL_SCALE && detailQuery.isError;
+  return { ref, isError, missingDetail, labels };
 }
 
 function useViewport() {
@@ -454,11 +455,6 @@ export function TransitMap(props: Props) {
           );
         })}
       </div>
-      {streets.isError && (
-        <p className="map-error" role="status">
-          {t("Streets unavailable · route view only", "सडक नक्सा लोड हुन सकेन")}
-        </p>
-      )}
       <div className="scale-space" data-map-overlay style={{ width: scaleSpace }}>
         <div className="map-scale" style={{ width: scale.width }}>
           {scale.label}
@@ -535,15 +531,23 @@ export function TransitMap(props: Props) {
           <LocateFixed />
         </button>
       </div>
-      <a
-        className="osm"
-        data-map-overlay
-        href="https://www.openstreetmap.org/copyright"
-        target="_blank"
-        rel="noreferrer"
-      >
-        © OpenStreetMap contributors
-      </a>
+      <div className="map-credit" data-map-overlay>
+        {(streets.isError || streets.missingDetail) && (
+          <p className="map-error" role="status">
+            {streets.isError
+              ? t("Streets unavailable", "सडक नक्सा खुलेन")
+              : t("Detail unavailable", "विस्तृत नक्सा खुलेन")}
+          </p>
+        )}
+        <a
+          className="osm"
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noreferrer"
+        >
+          © OpenStreetMap contributors
+        </a>
+      </div>
     </section>
   );
 }

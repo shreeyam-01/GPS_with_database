@@ -57,6 +57,34 @@ test("the map defers street detail and reuses both layers without external reque
   expect(urls.filter((url) => url.origin !== baseURL)).toEqual([]);
 });
 
+test("a failed detail layer keeps the base map and retries on the next close zoom", async ({
+  page,
+  isMobile,
+}) => {
+  let failed = true;
+  await page.route(streetLayer, (route) =>
+    failed ? route.fulfill({ status: 503 }) : route.continue(),
+  );
+  await page.goto("/");
+  const map = page.getByRole("region", { name: "Transit map" });
+  const base = map.locator("canvas").first();
+  await expect(base).toHaveAttribute("style", /width:/);
+  if (isMobile) await map.getByRole("button", { name: "Map layers" }).click();
+  const zoom = map.getByRole("button", { name: "Zoom in" });
+  for (let i = 0; i < 4; i++) await zoom.click();
+  const status = map.getByRole("status");
+  await expect(status).toHaveText("Detail unavailable");
+  await expect(base).toBeVisible();
+  await map.getByRole("button", { name: "Zoom out" }).click();
+  await expect(status).toHaveCount(0);
+  failed = false;
+  const response = page.waitForResponse(streetLayer);
+  await zoom.click();
+  expect((await response).status()).toBe(200);
+  await expect(status).toHaveCount(0);
+  await expect(map.getByRole("button", { name: "Ratna Park" })).toBeVisible();
+});
+
 const corridors = {
   horizontal: { point: [85.31722, 27.70615], heading: 270, distance: 98 },
   vertical: { point: [85.31622, 27.70515], heading: 0, distance: 111 },
