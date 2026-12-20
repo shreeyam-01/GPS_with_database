@@ -172,6 +172,7 @@ export function TransitMap(props: Props) {
   const [layers, setLayers] = useState({ vehicles: true, stops: true, routes: true });
   const [open, setOpen] = useState(false);
   const controls = useRef<HTMLDivElement>(null);
+  const layerButton = useRef<HTMLButtonElement>(null);
   const paths = useMemo(() => {
     if (journey) return linePortion(journey);
     return (line ? [line] : lines).map((item) => ({ line: item, points: item.route.shape }));
@@ -341,23 +342,29 @@ export function TransitMap(props: Props) {
 
   useEffect(() => {
     if (!open) return;
-    const outside = (event: PointerEvent) => {
+    const outside = (event: PointerEvent | FocusEvent) => {
       if (!controls.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      layerButton.current?.focus({ preventScroll: true });
     };
     window.addEventListener("pointerdown", outside);
+    window.addEventListener("focusin", outside);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("pointerdown", outside);
+      window.removeEventListener("focusin", outside);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
 
   const zoomBy = (factor: number) =>
     change((v) => zoom(v, size, factor, { x: size.width / 2, y: size.height / 2 }));
-  const scale = scaleBar(view.scale);
+  // Observe a fixed space for the distance bar so zooming only resizes its contents.
+  const scaleSpace = mobile ? 60 : 85;
+  const scale = scaleBar(view.scale, scaleSpace);
   const here = location && screen(location, view, size);
   const buttons = [
     { label: t("Zoom in", "ठूलो बनाउनुहोस्"), icon: Plus, action: () => zoomBy(1.5) },
@@ -452,11 +459,14 @@ export function TransitMap(props: Props) {
           {t("Streets unavailable · route view only", "सडक नक्सा लोड हुन सकेन")}
         </p>
       )}
-      <div className="map-scale" style={{ width: scale.width }}>
-        {scale.label}
+      <div className="scale-space" data-map-overlay style={{ width: scaleSpace }}>
+        <div className="map-scale" style={{ width: scale.width }}>
+          {scale.label}
+        </div>
       </div>
       <div className="map-layers map-tool" ref={controls} data-map-overlay>
         <button
+          ref={layerButton}
           type="button"
           className="tool"
           onClick={() => setOpen(!open)}
@@ -467,13 +477,16 @@ export function TransitMap(props: Props) {
         </button>
         {open && (
           <div className="layer-options">
-            {mobile &&
-              buttons.map(({ label, icon: Icon, action }) => (
-                <button type="button" key={label} onClick={action}>
-                  {label}
-                  <Icon />
-                </button>
-              ))}
+            {mobile && (
+              <div className="zoom-options">
+                {buttons.map(({ label, icon: Icon, action }) => (
+                  <button type="button" key={label} onClick={action} aria-label={label}>
+                    <span>{label}</span>
+                    <Icon />
+                  </button>
+                ))}
+              </div>
+            )}
             {(["vehicles", "stops", "routes"] as const).map((key, i) => (
               <button
                 type="button"

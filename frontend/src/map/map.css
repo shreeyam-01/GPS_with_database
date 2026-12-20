@@ -79,6 +79,14 @@
   top: 0;
   min-width: 152px;
 }
+@media (min-width: 761px) {
+  @container (width < 550px) {
+    /* The vehicle count occupies the top row beside the layer button. */
+    .layer-options {
+      top: 56px;
+    }
+  }
+}
 .layer-options button {
   display: flex;
   align-items: center;
@@ -295,15 +303,19 @@
   background: white;
   border-radius: 10px;
 }
-.map-scale {
+.scale-space {
   position: absolute;
   left: 22px;
   bottom: 18px;
+  pointer-events: none;
+}
+.map-scale {
+  position: relative;
+  white-space: nowrap;
   text-align: center;
   font-size: 10.5px;
   font-weight: 620;
   line-height: 14px;
-  pointer-events: none;
   text-shadow: 0 0 4px #fff;
   border-bottom: 2px solid #53647c;
   background: #ffffffad;
@@ -350,11 +362,34 @@
     top: 72px;
   }
   .layer-options {
-    max-height: calc(100dvh - var(--header) - var(--nav) - var(--sheet) - 98px);
+    max-height: calc(100cqh - var(--sheet-overlap) - 102px);
     overflow: auto;
   }
-  .map-scale {
-    left: 12px;
+  @container (height < 345px) {
+    /* Keep every layer switch visible above the attribution on short phones. */
+    .layer-options {
+      display: grid;
+      grid-template-columns: 1fr 48px;
+      width: clamp(180px, 100cqw - 144px, 210px);
+    }
+    .layer-options button {
+      min-height: 41px;
+      padding-block: 6px;
+    }
+    .zoom-options {
+      grid-area: 1 / 2 / span 3;
+      display: grid;
+      border-left: 1px solid var(--color-line);
+    }
+    .zoom-options button {
+      justify-content: center;
+    }
+    .zoom-options button span {
+      display: none;
+    }
+  }
+  .scale-space {
+    left: 10px;
     bottom: 40px;
   }
   .map-buttons {

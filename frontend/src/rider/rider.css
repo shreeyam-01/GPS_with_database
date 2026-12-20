@@ -1251,11 +1251,11 @@
   .map-buttons {
     bottom: 14px;
   }
-  .map-scale {
+  .scale-space {
     bottom: 24px;
   }
   .layer-options {
-    max-height: calc(100dvh - var(--header) - var(--nav) - 17px);
+    max-height: calc(100cqh - 40px);
   }
   .modes {
     padding-inline: 9px;

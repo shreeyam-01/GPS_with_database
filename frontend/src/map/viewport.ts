@@ -83,10 +83,11 @@ export function fit(points: Point[], size: Size, preferred = 0.17, labels = fals
   return view;
 }
 
-export function scaleBar(scale: number) {
+export function scaleBar(scale: number, maxWidth = 85) {
   const value =
-    [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].filter((n) => n * scale <= 85).at(-1) ??
-    10;
+    [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000]
+      .filter((n) => n * scale <= maxWidth)
+      .at(-1) ?? 10;
   return { label: value >= 1000 ? `${value / 1000} km` : `${value} m`, width: value * scale };
 }
 

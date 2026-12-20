@@ -41,6 +41,7 @@ test("pan is bounded by Greater Kathmandu but both terminals fit on small screen
 test("distance bar stays in metres at street zoom and in km at valley zoom", () => {
   expect(scaleBar(0.118)).toEqual({ label: "500 m", width: 59 });
   expect(scaleBar(0.014)).toEqual({ label: "5 km", width: 70 });
+  expect(scaleBar(0.014, 60)).toEqual({ label: "2 km", width: 28 });
 });
 
 test("a selected fix is visible up to each map edge, with wider GPS bounds kept distinct", () => {

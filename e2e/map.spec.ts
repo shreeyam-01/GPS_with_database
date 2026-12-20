@@ -258,3 +258,49 @@ test("a pan ends at the release point even when the last move is skipped", async
   await expect.poll(center).toBeCloseTo(start + 75, 0);
   await expect(page).toHaveURL(/\/$/);
 });
+
+test("all layer choices fit on short screens and closing restores keyboard access", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const map = page.getByRole("region", { name: "Transit map" });
+  const layers = map.getByRole("button", { name: "Map layers" });
+  const menu = map.locator(".layer-options");
+  const pin = map.getByRole("button", { name: "Ratna Park", exact: true });
+  await expect(pin).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [
+    [320, 480],
+    [568, 320],
+    [780, 360],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await layers.press("Enter");
+    await expect(menu.getByRole("button")).toHaveCount(width <= 760 ? 5 : 3);
+    await expect
+      .poll(() =>
+        menu.evaluate((el) => {
+          if (el.scrollHeight > el.clientHeight + 1) return false;
+          const box = el.getBoundingClientRect();
+          return [...document.querySelectorAll(".osm, .map-count, .map-scale")].every((other) => {
+            const r = other.getBoundingClientRect();
+            return (
+              box.right <= r.left ||
+              r.right <= box.left ||
+              box.bottom <= r.top ||
+              r.bottom <= box.top
+            );
+          });
+        }),
+      )
+      .toBe(true);
+    await menu.getByRole("button", { name: "Routes" }).press("Escape");
+    await expect(layers).toBeFocused();
+    await layers.press("Enter");
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Shift+Tab");
+    await expect(pin).toBeFocused();
+    await expect(menu).toHaveCount(0);
+  }
+});
