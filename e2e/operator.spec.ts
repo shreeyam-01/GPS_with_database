@@ -114,6 +114,10 @@ test("operator publishes a GPS fix, moves the tracker and retires its credential
       await expect(button(`Edit vehicle ${vehicle.id}`)).toBeVisible();
     }
     await button("Devices").click();
+    await expect(page.getByRole("link", { name: "Open phone GPS sender" })).toHaveAttribute(
+      "href",
+      "/tracker",
+    );
     await button("Add device").click();
     await dialog.getByLabel("Device ID").fill(deviceId);
     await dialog.getByLabel("Assigned vehicle").selectOption(first.id);

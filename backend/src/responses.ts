@@ -55,7 +55,16 @@ export async function mountWeb(app: Hono, root: string) {
   );
   app.get("*", (c) => {
     const path = c.req.path;
-    const page = ["/", "/plan", "/saved", "/admin", "/routes", "/login", "/account"].includes(path)
+    const page = [
+      "/",
+      "/plan",
+      "/saved",
+      "/admin",
+      "/routes",
+      "/login",
+      "/account",
+      "/tracker",
+    ].includes(path)
       ? "/index.html"
       : path;
     const respond = web.get(page);

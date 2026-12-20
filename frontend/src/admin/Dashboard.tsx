@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   Radio,
+  Satellite,
   Search,
   Waypoints,
 } from "lucide-react";
@@ -19,10 +20,17 @@ import { type Edit, Editor } from "./Editor";
 type Props = { network: Network; fleet: Fleet; refresh: () => void; onExpired: () => void };
 type View = "Vehicles" | "Devices" | "Events";
 const pageSize = 12;
-const clock = new Intl.DateTimeFormat(undefined, {
+const timeZone = "Asia/Kathmandu";
+const clock = new Intl.DateTimeFormat("en-US", {
+  timeZone,
   hour: "numeric",
   minute: "2-digit",
   second: "2-digit",
+});
+const stamp = new Intl.DateTimeFormat("en-US", {
+  timeZone,
+  dateStyle: "medium",
+  timeStyle: "medium",
 });
 
 function health(device: Device | undefined, time: number) {
@@ -116,7 +124,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
           <h1>Fleet overview</h1>
           <p>
             <Activity />
-            Updated {clock.format(time)} · Refreshes every 10s
+            Updated {clock.format(time)} NPT · Refreshes every 10s
           </p>
         </div>
         {(virtual ||
@@ -217,6 +225,15 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
           )}
         </div>
         {notice && <p role="status">{notice}</p>}
+        {view === "Devices" && (
+          <p>
+            <a className="aa-tracker" href="/tracker" target="_blank" rel="noreferrer">
+              <Satellite />
+              Open phone GPS sender
+            </a>{" "}
+            Use an authorized fleet phone with an assigned device token.
+          </p>
+        )}
         {events ? (
           <p>Recent activity across the fleet</p>
         ) : (
@@ -238,7 +255,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
                 <strong>{event.action.replace(/[._-]/g, " ")}</strong>
                 <span>{event.subject}</span>
                 <time dateTime={new Date(event.at).toISOString()}>
-                  {new Date(event.at).toLocaleString()}
+                  {stamp.format(event.at)} NPT
                 </time>
               </li>
             ))}
@@ -285,7 +302,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
                     <div>
                       {fix != null ? (
                         <time
-                          title={new Date(fix).toLocaleString()}
+                          title={`${stamp.format(fix)} NPT`}
                           dateTime={new Date(fix).toISOString()}
                         >
                           {age(time - fix)}

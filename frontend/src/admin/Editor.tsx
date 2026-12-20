@@ -30,6 +30,7 @@ export function Editor({ edit, fleet, network, close, onExpired, saved }: Props)
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const assigned = vehicle && fleet.devices.find((d) => d.vehicleId === vehicle.id);
+  const stops = new Map(network.stops.map((s) => [s.id, s.name]));
   const taken = new Set(fleet.devices.filter((d) => d.id !== device?.id).map((d) => d.vehicleId));
   const reassigned = device && (device.vehicleId ?? "") !== vehicleId;
   const disable = device?.enabled && !enabled;
@@ -202,7 +203,8 @@ export function Editor({ edit, fleet, network, close, onExpired, saved }: Props)
                         <option value="">Choose a route</option>
                         {network.routes.map((route) => (
                           <option key={route.id} value={route.id}>
-                            {route.code} · {route.mode}
+                            {route.code} · {stops.get(route.stops[0])} –{" "}
+                            {stops.get(route.stops[route.stops.length - 1])} · {route.mode}
                           </option>
                         ))}
                       </select>
@@ -318,6 +320,10 @@ function Token({ id, token, close }: { id: string; token: string; close: () => v
         HTTP header:
       </p>
       <code>Authorization: Bearer &lt;token&gt;</code>
+      <p>
+        Using a mounted phone? Open <strong>/tracker</strong> on the authorized phone and enter the
+        device ID and token there. Start sharing while parked.
+      </p>
       <div className="aa-footer">
         <button type="button" className="aa-primary" onClick={close}>
           Done

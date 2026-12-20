@@ -18,6 +18,7 @@ import "./index.css";
 
 const Admin = lazy(() => import("./admin/Admin"));
 const AccountPage = lazy(() => import("./account/AccountPage"));
+const Tracker = lazy(() => import("./tracker/Tracker"));
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 2000 } } });
 
 const root = createRootRoute({
@@ -43,6 +44,15 @@ const map = createRoute({ getParentRoute: () => rider, path: "/" });
 const routes = createRoute({ getParentRoute: () => rider, path: "/routes" });
 const plan = createRoute({ getParentRoute: () => rider, path: "/plan" });
 const saved = createRoute({ getParentRoute: () => rider, path: "/saved" });
+const tracker = createRoute({
+  getParentRoute: () => root,
+  path: "/tracker",
+  component: () => (
+    <Suspense fallback={<Loader />}>
+      <Tracker />
+    </Suspense>
+  ),
+});
 const login = createRoute({
   getParentRoute: () => root,
   path: "/login",
@@ -97,6 +107,7 @@ const router = createRouter({
     admin,
     login,
     account,
+    tracker,
   ]),
 });
 

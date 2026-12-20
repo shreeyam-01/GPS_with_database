@@ -1,0 +1,147 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import type { Network, Snapshot } from "../packages/transit/src";
+
+test.use({ trace: "off", screenshot: "off", video: "off" });
+
+test("only an explicit foreground fleet session publishes phone readings", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const api = context.request;
+  const headers = { Origin: new URL(baseURL as string).origin };
+  const id = randomUUID().slice(0, 8);
+  const vehicleId = `bus-${id}`;
+  const deviceId = `phone-${id}`;
+  const network: Network = await (await api.get("/api/network")).json();
+  const route = network.routes[0];
+  const [longitude, latitude] = route.shape[Math.floor(route.shape.length / 2)];
+  const login = await api.post("/api/session", {
+    headers,
+    data: { username: "admin", password: "" },
+  });
+  expect(login.ok()).toBe(true);
+  const vehicle = await api.post("/api/admin/vehicles", {
+    headers,
+    data: { id: vehicleId, name: `Phone ${id}`, routeId: route.id },
+  });
+  expect(vehicle.status()).toBe(201);
+  try {
+    const device = await api.post("/api/admin/devices", {
+      headers,
+      data: { id: deviceId, vehicleId },
+    });
+    expect(device.status()).toBe(201);
+    const { token } = await device.json();
+    await page.addInitScript(() => {
+      let watches = 0;
+      let cleared = 0;
+      Object.defineProperty(navigator, "geolocation", {
+        value: {
+          watchPosition(success: PositionCallback, failure: PositionErrorCallback) {
+            // Keep callbacks after clearWatch to exercise late browser events.
+            window.addEventListener("sample", (event) => success((event as CustomEvent).detail));
+            window.addEventListener("deny", () => failure({ code: 1 } as GeolocationPositionError));
+            return ++watches;
+          },
+          clearWatch() {
+            cleared++;
+          },
+        },
+      });
+      Object.defineProperty(window, "sensorCounts", { get: () => [watches, cleared] });
+    });
+    let posts = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/telemetry")) posts++;
+    });
+    expect((await page.goto("/tracker"))?.status()).toBe(200);
+    const counts = () => page.evaluate(() => Reflect.get(window, "sensorCounts"));
+    const start = page.getByRole("button", { name: "Start sharing" });
+    const stop = page.getByRole("button", { name: "Stop sharing" });
+    const key = page.getByLabel("Device token");
+    async function enter() {
+      await page.getByLabel("Device ID").fill(deviceId);
+      // Avoid including the one-time value in Playwright's fill step title.
+      await key.evaluate((element: HTMLInputElement, value: string) => {
+        element.value = value;
+      }, token);
+    }
+    async function sample(accuracy: number, moving: boolean) {
+      await page.evaluate(
+        (coords) => {
+          window.dispatchEvent(
+            new CustomEvent("sample", { detail: { coords, timestamp: Date.now() } }),
+          );
+        },
+        { longitude, latitude, accuracy, speed: moving ? 5 : 0, heading: moving ? 90 : null },
+      );
+    }
+    await enter();
+    expect(await counts()).toEqual([0, 0]);
+    await start.click();
+    await expect(stop).toBeInViewport();
+    await sample(500, true);
+    await expect(page.getByRole("status")).toContainText("accuracy");
+    await sample(4, false);
+    await expect(page.getByRole("status")).toContainText("direction");
+    expect(posts).toBe(0);
+    const delivery = page.waitForResponse("**/api/telemetry", { timeout: 8000 });
+    await sample(4, true);
+    const response = await delivery;
+    expect(response.status()).toBe(202);
+    expect(Boolean(await response.request().headerValue("cookie"))).toBe(false);
+    await expect(page.getByRole("status")).toHaveText("Location accepted");
+    await expect
+      .poll(async () => {
+        const live: Snapshot = await (await api.get("/api/live")).json();
+        return live.vehicles.find((v) => v.id === vehicleId);
+      })
+      .toMatchObject({ point: [longitude, latitude], speed: 18 });
+    // Advance only the sensor clock; let the real API and five-second throttle run normally.
+    await page.clock.setFixedTime(new Date(Date.now() + 3000));
+    const estimated = page.waitForResponse("**/api/telemetry", { timeout: 8000 });
+    await page.evaluate(
+      (coords) => {
+        window.dispatchEvent(
+          new CustomEvent("sample", { detail: { coords, timestamp: Date.now() } }),
+        );
+      },
+      { longitude: longitude + 0.0002, latitude, accuracy: 4, speed: null, heading: null },
+    );
+    expect(posts).toBe(1);
+    const second = await estimated;
+    expect(second.status()).toBe(202);
+    const fix = second.request().postDataJSON();
+    expect(fix.headingDegrees).toBeCloseTo(90);
+    expect(fix.speedKmph).toBeGreaterThan(0);
+    await page.clock.setFixedTime(new Date(Date.now() + 1000));
+    await sample(4, true);
+    await stop.click();
+    await expect(key).toHaveValue("");
+    expect(await counts()).toEqual([1, 1]);
+    await enter();
+    await start.click();
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+      Reflect.deleteProperty(document, "visibilityState");
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(page.getByRole("status")).toContainText("hidden");
+    expect(await counts()).toEqual([2, 2]);
+    await sample(4, true);
+    await enter();
+    await start.click();
+    await page.evaluate(() => window.dispatchEvent(new Event("deny")));
+    await expect(page.getByRole("status")).toContainText("Allow location");
+    expect(await counts()).toEqual([3, 3]);
+    expect(posts).toBe(2);
+  } finally {
+    const removed = await api.delete(`/api/admin/devices/${deviceId}`, { headers });
+    const retired = await api.delete(`/api/admin/vehicles/${vehicleId}`, { headers });
+    expect(removed.ok()).toBe(true);
+    expect(retired.ok()).toBe(true);
+  }
+});
