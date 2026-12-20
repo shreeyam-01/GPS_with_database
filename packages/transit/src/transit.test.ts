@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   along,
+  DWELL_SECONDS,
   departures,
   FRESH_MS,
   indexNetwork,
@@ -75,14 +76,72 @@ describe("arrival board", () => {
     const list = upcoming(b1, v, now);
     expect(list.map((a) => a.stop.id)).toEqual(["bhrikutimandap", "ratna-park"]);
     expect(list[0].at).toBe(now);
-    const demo = departures(index, [v], now).get("ratna-park")?.[0];
+    expect(departures(index, [v], now).has("ratna-park")).toBe(false);
+    const simulated = { ...v, simulated: true };
+    const demo = departures(index, [simulated], now).get("ratna-park")?.[0];
     expect(demo?.direction).toBe(1);
-    expect(demo?.at).toBe(list[1].at + TURN_SECONDS * 1000);
-    expect(departures({ ...index, demo: false }, [v], now).has("ratna-park")).toBe(false);
+    expect(demo?.at).toBe(upcoming(b1, simulated, now)[0].at + TURN_SECONDS * 1000);
+    expect(departures({ ...index, demo: false }, [simulated], now).has("ratna-park")).toBe(false);
+  });
+  test("expired boarding and Due labels disappear without shifting later arrivals", () => {
+    const v = tracked(b1, 0);
+    const later = now + DWELL_SECONDS * 1000 + 1;
+    const initial = upcoming(b1, v, now);
+    expect(upcoming(b1, v, later)).toEqual(initial.slice(1));
+    expect(departures(index, [v], later).has("ratna-park")).toBe(false);
+    expect(departures(index, [v], now).get("ratna-park")?.[0].at).toBe(later - 1);
+  });
+  test("a simulated turn survives the inbound ETA expiring, with no second dwell", () => {
+    const v = { ...tracked(b1, 10, -1), simulated: true };
+    const later = now + 30_000;
+    expect(upcoming(b1, v, later)).toEqual([]);
+    const board = departures(index, [v], later);
+    const [trip] = plan(index, board, "ratna-park", "bhrikutimandap", later);
+    const turn = now + TURN_SECONDS * 1000 + Math.round((10 * 3600) / b1.route.speed);
+    expect(trip.legs[0].departure).toBe(turn);
+    expect(trip.arrival).toBe(turn + Math.round((b1.offsets[1] * 3600) / b1.route.speed));
+  });
+  test("stationary reports preserve departure and downstream times until doors close", () => {
+    const departAt = now + TURN_SECONDS * 1000;
+    const v = { ...tracked(b1, 0), speed: 0, simulated: true, departAt };
+    const downstream = upcoming(b1, v, now)[1].at;
+    for (const recordedAt of [now, now + 20_000, now + 40_000]) {
+      const fix = { ...v, recordedAt };
+      const board = departures(index, [fix], recordedAt);
+      expect(board.get("ratna-park")?.[0].at).toBe(departAt);
+      expect(upcoming(b1, fix, recordedAt)[1].at).toBe(downstream);
+      expect(plan(index, board, "ratna-park", "bhrikutimandap", recordedAt)[0].arrival).toBe(
+        downstream,
+      );
+    }
+    const leaving = { ...tracked(b1, 2), simulated: true };
+    expect(departures(index, [leaving], now).has("ratna-park")).toBe(false);
   });
 });
 
 describe("journey planning", () => {
+  test("a slow B1 cannot connect to B4 at Tinkune without the full transfer interval", () => {
+    const b4 = index.lines.get("B4") as Line;
+    const slow = { ...tracked(b1, 0), speed: 3 };
+    const bus = { ...tracked(b4, 3900), id: "unit-2" };
+    const board = departures(index, [slow, bus], now);
+    const eta = upcoming(b1, slow, now)[b1.route.stops.indexOf("tinkune")].at;
+    expect(plan(index, board, "ratna-park", "tinkune", now)[0].arrival).toBe(eta);
+    expect(plan(index, board, "ratna-park", "tribhuvan-airport", now)[0].arrival).toBeNull();
+    const feasible = departures(index, [slow, { ...bus, distance: 2000 }], now);
+    const [trip] = plan(index, feasible, "ratna-park", "tribhuvan-airport", now);
+    expect(trip.legs[1].from.id).toBe("tinkune");
+    expect(trip.legs[1].departure).toBeGreaterThanOrEqual(eta + TRANSFER_SECONDS * 1000);
+  });
+  test("a later, faster bus can arrive first, including at the terminal", () => {
+    const slow = { ...tracked(b1, b1.offsets[1]), speed: 3 };
+    const fast = { ...tracked(b1, b1.offsets[1] - 100), id: "fast" };
+    const board = departures(index, [slow, fast], now);
+    const [trip] = plan(index, board, "bhrikutimandap", "bhaktapur", now);
+    expect(trip.legs[0].vehicleId).toBe("fast");
+    const timeline = upcoming(b1, fast, now);
+    expect(trip.arrival).toBe(timeline[timeline.length - 1].at);
+  });
   test("offers direct service from a live vehicle in both directions", () => {
     const board = departures(index, [tracked(b1, 0), tracked(b1, b1.length, -1)], now);
     for (const [a, b] of [

@@ -12,40 +12,63 @@ export type Arrival = {
   destination: Stop;
   direction: Direction;
   line: Line;
+  /** Arrival on a vehicle timeline; boarding deadline on a departure board. */
   at: number;
   remaining: number;
 };
 
-/** Forecasts are anchored to GPS time; refreshing an unchanged fix must not push ETAs back. */
-export function upcoming(line: Line, vehicle: TrackedVehicle, now: number): Arrival[] {
+/** Use the same speed estimate for a vehicle's timeline and every leg aboard it. */
+export function travelMs(line: Line, metres: number, vehicle?: TrackedVehicle) {
+  const nominal = line.route.speed;
+  const speed =
+    !vehicle || vehicle.speed < 3
+      ? nominal
+      : 0.75 * nominal + 0.25 * Math.min(2 * nominal, vehicle.speed);
+  return Math.round((metres * 3600) / speed);
+}
+
+type Forecast = Arrival & { departAt: number };
+
+/** Advance from the recorded fix, including dwell even at stops that have since expired. */
+function forecast(line: Line, vehicle: TrackedVehicle, now: number): Forecast[] {
   if (vehicle.offRoute || now - vehicle.recordedAt > FRESH_MS) return [];
   const direction = vehicle.direction;
   const to = destination(line, direction);
-  const result: Arrival[] = [];
-  const nominal = line.route.speed;
-  // Limit the effect of a single speed reading, especially at a traffic light.
-  const speed =
-    vehicle.speed < 3 ? nominal : 0.75 * nominal + 0.25 * Math.min(2 * nominal, vehicle.speed);
+  const result: Forecast[] = [];
+  const scheduled = vehicle.simulated ? vehicle.departAt : undefined;
+  const movingDemo = vehicle.simulated && vehicle.speed > 0;
+  let distance = vehicle.distance;
+  let time = vehicle.recordedAt;
   for (
     let i = direction === 1 ? 0 : line.stops.length - 1;
     i >= 0 && i < line.stops.length;
     i += direction
   ) {
     const remaining = (line.offsets[i] - vehicle.distance) * direction;
+    // A moving simulator has already closed its doors as soon as it passes a stop.
     if (remaining < -BOARDING_RADIUS) continue;
-    const seconds =
-      remaining <= BOARDING_RADIUS ? 0 : (remaining * 3.6) / speed + result.length * DWELL_SECONDS;
+    if (movingDemo && remaining <= 0 && line.stops[i] !== to) continue;
+    const here = !result.length && !movingDemo && Math.abs(remaining) <= BOARDING_RADIUS;
+    const at = here ? time : time + travelMs(line, Math.abs(line.offsets[i] - distance), vehicle);
+    const departAt = here && scheduled !== undefined ? scheduled : at + DWELL_SECONDS * 1000;
     result.push({
       vehicle,
       stop: line.stops[i],
       destination: to,
       direction,
       line,
-      at: vehicle.recordedAt + Math.round(seconds * 1000),
+      at,
+      departAt,
       remaining: Math.max(0, remaining),
     });
+    time = departAt;
+    distance = line.offsets[i];
   }
   return result;
+}
+
+export function upcoming(line: Line, vehicle: TrackedVehicle, now: number) {
+  return forecast(line, vehicle, now).filter((a) => a.departAt >= now);
 }
 
 /** Index once per snapshot so the planner and boards see the same departures. */
@@ -54,22 +77,22 @@ export function departures(index: TransitIndex, vehicles: TrackedVehicle[], now:
   for (const vehicle of vehicles) {
     const line = index.lines.get(vehicle.routeId);
     if (!line) continue;
-    for (const arrival of upcoming(line, vehicle, now)) {
-      if (arrival.at < now - DWELL_SECONDS * 1000) continue;
+    for (const arrival of forecast(line, vehicle, now)) {
+      const terminal = arrival.stop === arrival.destination;
+      if (terminal && !(index.demo && vehicle.simulated)) continue;
+      const at = terminal ? arrival.at + TURN_SECONDS * 1000 : arrival.departAt;
+      if (at < now) continue;
       const list = board.get(arrival.stop.id) ?? [];
-      if (arrival.stop === arrival.destination) {
-        // The simulator turns every trip around. A real vehicle may terminate service.
-        if (!index.demo) continue;
-        const direction = arrival.direction === 1 ? -1 : 1;
-        list.push({
-          ...arrival,
-          at: arrival.at + TURN_SECONDS * 1000,
-          direction,
-          destination: destination(line, direction),
-        });
-      } else {
-        list.push(arrival);
-      }
+      const direction = terminal ? (arrival.direction === 1 ? -1 : 1) : arrival.direction;
+      list.push({
+        vehicle,
+        line,
+        stop: arrival.stop,
+        remaining: arrival.remaining,
+        at,
+        direction,
+        destination: destination(line, direction),
+      });
       board.set(arrival.stop.id, list);
     }
   }

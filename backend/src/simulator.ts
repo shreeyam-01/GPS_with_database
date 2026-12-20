@@ -11,7 +11,11 @@ import { issueToken, type VirtualUnit } from "./fleet";
 
 type Segment = { start: number; end: number; from: number; to: number; direction: Direction };
 export type Schedule = { line: Line; segments: Segment[]; cycle: number };
-export type Simulated = VirtualUnit & { schedule: Schedule; offset: number };
+export type Simulated = VirtualUnit & {
+  schedule: Schedule;
+  offset: number;
+  departAt: (time: number) => number | undefined;
+};
 const cadence = 10_000;
 
 /** Piecewise travel and dwell schedule; stays on the same shape on the way back. */
@@ -42,24 +46,36 @@ export function simulate(index: TransitIndex, size: number): Simulated[] {
     const line = schedules[which];
     const count = Math.ceil((size - which) / schedules.length);
     const unit = String(i + 1).padStart(4, "0");
-    return {
+    const simulated: Simulated = {
       vehicle: { id: `demo-${unit}`, name: `KTM ${unit}`, routeId: line.line.route.id },
       deviceId: `demo-gps-${unit}`,
       token: issueToken(),
       schedule: line,
       offset: (line.cycle * (Math.floor(i / schedules.length) + 0.5)) / count,
+      departAt: (time) => {
+        const { segment, second } = position(simulated, time);
+        return segment.from === segment.to
+          ? time + Math.round((segment.end - second) * 1000)
+          : undefined;
+      },
     };
+    return simulated;
   });
+}
+
+function position(unit: Simulated, time: number) {
+  const { segments, cycle } = unit.schedule;
+  const second = (time / 1000 + unit.offset) % cycle;
+  const segment = segments.find((s) => second < s.end) ?? segments[segments.length - 1];
+  return { segment, second };
 }
 
 export function sample(unit: Simulated, time: number): Telemetry {
   const {
-    schedule: { line, segments, cycle },
-    offset,
+    schedule: { line },
     deviceId,
   } = unit;
-  const second = (time / 1000 + offset) % cycle;
-  const segment = segments.find((s) => second < s.end) ?? segments[segments.length - 1];
+  const { segment, second } = position(unit, time);
   const fraction = (second - segment.start) / (segment.end - segment.start);
   const distance = segment.from + fraction * (segment.to - segment.from);
   const { point, heading } = along(line, distance);

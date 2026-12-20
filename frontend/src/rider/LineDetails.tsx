@@ -58,6 +58,12 @@ export function LineDetails({
   const inbound = vehicle && direction !== vehicle.direction;
   const predictions = vehicle && !inbound ? upcoming(line, vehicle, feed.now) : [];
   const next = predictions[0]?.stop.id;
+  const timelineLabel =
+    vehicle && !inbound
+      ? t("Estimated arrivals for this vehicle", "यो सवारीको अनुमानित आगमन")
+      : inbound
+        ? t("Return departure", "फिर्ता प्रस्थान")
+        : t("Next departure at each stop", "हरेक बिसौनीबाट अर्को प्रस्थान");
   return (
     <>
       <div className="detail-bar">
@@ -101,6 +107,9 @@ export function LineDetails({
               {t(`${Math.floor(age / 1000)}s ago`, `${Math.floor(age / 1000)} सेकेन्ड अघि`)}
             </span>
           </div>
+          <p className="break-all">
+            {t("Vehicle ID", "सवारी आईडी")}: {vehicle.id}
+          </p>
           {vehicle.offRoute || stale ? (
             <p className="warning flex items-center gap-2">
               <TriangleAlert />
@@ -108,16 +117,14 @@ export function LineDetails({
                 ? t("Signal delayed. Last position only.", "पछिल्लो स्थान मात्र।")
                 : t("Off route. Predictions paused.", "मार्ग बाहिर। समय उपलब्ध छैन।")}
             </p>
-          ) : (
+          ) : inbound || next ? (
             <p>
               {Math.round(vehicle.speed)} km/h ·{" "}
               {inbound ? t("Returning to", "फर्कँदै") : t("Next", "अर्को")}{" "}
-              {inbound
-                ? name(stops[0])
-                : predictions[0]
-                  ? name(predictions[0].stop)
-                  : name(destination(line, direction))}
+              {name(inbound ? stops[0] : predictions[0].stop)}
             </p>
+          ) : (
+            <p>{t("No upcoming stops", "आगामी बिसौनी छैन")}</p>
           )}
           <button type="button" className="quiet" onClick={showLine}>
             {t("Show full route", "पूरै मार्ग हेर्नुहोस्")}
@@ -138,6 +145,7 @@ export function LineDetails({
           {t("Vehicles", "सवारीहरू")} ({units.length})
         </button>
       </div>
+      {!list && <h2 className="section-label">{timelineLabel}</h2>}
       {list ? (
         units.length ? (
           units.map((v) => (
@@ -155,11 +163,19 @@ export function LineDetails({
           <Empty icon={BusFront} title={t("No recent signals", "नयाँ विवरण छैन")} />
         )
       ) : (
-        <ol className="timeline">
+        <ol className="timeline" aria-label={timelineLabel}>
           {stops.map((s, i) => {
-            const prediction = vehicle
-              ? predictions.find((p) => p.stop.id === s.id)
-              : feed.board.get(s.id)?.find((a) => a.line === line && a.direction === direction);
+            const prediction =
+              vehicle && !inbound
+                ? predictions.find((p) => p.stop.id === s.id)
+                : feed.board
+                    .get(s.id)
+                    ?.find(
+                      (a) =>
+                        a.line === line &&
+                        a.direction === direction &&
+                        (!vehicle || a.vehicle.id === vehicle.id),
+                    );
             const passed = vehicle && !inbound && !stale && !vehicle.offRoute && !prediction;
             return (
               <li key={s.id} className={passed ? "passed" : ""}>
