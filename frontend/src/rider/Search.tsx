@@ -1,6 +1,6 @@
 import type { Line, Stop, TrackedVehicle } from "@aayo/transit";
 import { LocateFixed, Search as Magnifier, SearchX, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useAccount } from "./account";
 import { Empty, RouteRow, StopRow, VehicleRow } from "./common";
 import { useLanguage } from "./language";
@@ -28,7 +28,7 @@ export function Modal({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     dialog.showModal();

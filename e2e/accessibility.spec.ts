@@ -1,0 +1,72 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+async function check(page: Page, screen: string) {
+  await test.step(screen, async () => {
+    await page.evaluate(() => document.fonts.ready);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect.soft(overflow, `${screen}: horizontal page overflow`).toBeLessThanOrEqual(1);
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    const problems = results.violations.map(({ id, nodes, helpUrl }) => ({
+      id,
+      helpUrl,
+      targets: nodes.map(({ target }) => target),
+    }));
+    expect.soft(problems, screen).toEqual([]);
+  });
+}
+
+test("rider screens and stop search pass the automated accessibility checks", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^B1 Bhaktapur / })).toBeVisible();
+  await check(page, "Departures");
+  const trigger = page.getByRole("button", { name: /Search stops, routes or vehicles/ });
+  await trigger.focus();
+  await trigger.press("Enter");
+  const search = page.getByRole("searchbox");
+  await expect(search).toBeFocused();
+  await search.fill("भक्तपुर");
+  await expect(page.getByRole("dialog").getByText("Bhaktapur").first()).toBeVisible();
+  await check(page, "Bilingual search");
+  // A populated native search field can consume Escape to clear its value.
+  await search.clear();
+  await search.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  for (const [url, title] of [
+    ["/routes", "Routes"],
+    ["/routes?line=B1", "Bhaktapur"],
+    ["/plan?from=kirtipur&to=bhaktapur", "Plan a trip"],
+    ["/saved", "Saved"],
+  ]) {
+    await page.goto(url);
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    await check(page, title);
+  }
+});
+
+test("shared login, fleet, account and mounted sender are accessible before entry", async ({
+  page,
+}) => {
+  await page.goto("/admin");
+  const login = page.getByRole("button", { name: "Try demo operator" });
+  await expect(login).toBeVisible();
+  await check(page, "Shared sign-in");
+  await login.click();
+  await expect(page.getByRole("heading", { name: "Fleet overview" })).toBeVisible();
+  await check(page, "Fleet");
+  await page.getByRole("button", { name: "Add vehicle" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Vehicle ID")).toBeVisible();
+  await check(page, "New vehicle");
+  await page.goto("/account");
+  await expect(page.getByLabel("Home stop")).toBeVisible();
+  await check(page, "Account settings");
+  await page.goto("/tracker");
+  await expect(page.getByRole("heading", { name: "Vehicle GPS sender" })).toBeVisible();
+  await check(page, "Mounted sender");
+});
