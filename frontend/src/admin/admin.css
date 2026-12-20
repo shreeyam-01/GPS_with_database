@@ -286,6 +286,12 @@
   & .aa-list [role="status"] {
     color: #087450;
   }
+  & .aa-sender {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 12px;
+  }
   & .aa-tracker {
     color: var(--blue);
     padding-inline: 0;

@@ -324,11 +324,11 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
         </div>
         {notice && <p role="status">{notice}</p>}
         {view === "Devices" && (
-          <p>
+          <p className="aa-sender">
             <a className="aa-tracker" href="/tracker" target="_blank" rel="noreferrer">
               <Satellite />
               Open phone GPS sender
-            </a>{" "}
+            </a>
             Use an authorized fleet phone with an assigned device token.
           </p>
         )}
