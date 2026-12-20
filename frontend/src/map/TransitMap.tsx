@@ -63,38 +63,76 @@ function visible({ x, y }: XY, size: Size, margin: number) {
   return x >= margin && x <= size.width - margin && y >= margin && y <= size.height - margin;
 }
 
+// Reserve the CSS maximum label size so changing language or loading fonts
+// needs no DOM measurements during pans. Keep the dots at their true positions.
+function pinLabels(pins: XY[], size: Size, mobile: boolean) {
+  const labels = pins.map(({ x, y }) => {
+    const besideTool = y < 170 || y > size.height - (mobile ? 140 : 256);
+    const right = size.width - (besideTool ? (mobile ? 60 : 74) : 6);
+    const width = Math.min(180, right - 6);
+    const left = Math.max(6, Math.min(x - width / 2, right - width));
+    return { left, right: left + width, below: y < 120 };
+  });
+  if (pins.length !== 2 || !pins.every((p) => visible(p, size, 0))) return labels;
+  const [a, b] = pins;
+  const [first, second] = labels;
+  if (first.right + 6 < second.left || second.right + 6 < first.left) return labels;
+  const center = (i: number) => pins[i].y + (labels[i].below ? 35 : -35);
+  if (
+    Math.abs(center(0) - center(1)) > 42 &&
+    Math.abs(center(0) - b.y) > 31 &&
+    Math.abs(center(1) - a.y) > 31
+  )
+    return labels;
+  // Put labels on the outsides of the pair when there's room above and below.
+  if (Math.min(a.y, b.y) >= 120 && Math.max(a.y, b.y) <= size.height - 88) {
+    first.below = a.y > b.y;
+    second.below = !first.below;
+  } else {
+    // Near the search bar or sheet, share the available row instead.
+    const [left, right] = a.x <= b.x ? labels : [second, first];
+    const mid = Math.max(left.left + 40, Math.min(right.right - 40, (a.x + b.x) / 2));
+    left.right = mid - 3;
+    right.left = mid + 3;
+  }
+  return labels;
+}
+
 /** Rank the selected unit first, then keep symbols separated while zoomed out. */
 function place(
   vehicles: TrackedVehicle[],
   view: Camera,
   size: Size,
   pins: XY[],
+  labels: ReturnType<typeof pinLabels>,
   mobile: boolean,
   selected?: TrackedVehicle,
 ) {
-  const symbols: { vehicle: TrackedVehicle; xy: XY }[] = [];
+  const symbols: { vehicle: TrackedVehicle; xy: XY; anchor?: XY }[] = [];
   const gap = size.width < 600 ? 62 : 75;
   const candidates = selected ? [selected, ...vehicles] : vehicles;
+  const clear = ({ x, y }: XY) =>
+    (mobile
+      ? y >= 77 && !(x > size.width - 70 && y < 132) && y <= size.height - 45
+      : !((x < 294 || x > size.width - 88) && y < 85) && y <= size.height - 42) &&
+    !(x > size.width - 84 && y > size.height - (mobile ? 143 : 257));
+  const hitsPin = ({ x, y }: XY) =>
+    pins.some((pin, i) => {
+      const { left, right, below } = labels[i];
+      return (
+        (Math.abs(x - pin.x) < 34 && Math.abs(y - pin.y) < 34) ||
+        (x > left - 22 && x < right + 22 && Math.abs(y - pin.y - (below ? 35 : -35)) < 41)
+      );
+    });
+  let hidden: { vehicle: TrackedVehicle; xy: XY } | undefined;
   for (const vehicle of candidates) {
     const xy = screen(vehicle.point, view, size);
     if (!visible(xy, size, 21)) continue;
-    if (vehicle !== selected) {
-      if (
-        mobile
-          ? xy.y < 77 || (xy.x > size.width - 70 && xy.y < 132) || xy.y > size.height - 45
-          : ((xy.x < 294 || xy.x > size.width - 88) && xy.y < 85) || xy.y > size.height - 42
-      )
-        continue;
-      if (xy.x > size.width - 84 && xy.y > size.height - (mobile ? 143 : 257)) continue;
-    }
-    if (
-      vehicle !== selected &&
-      pins.some(
-        (station) =>
-          Math.abs(xy.x - station.x) < 85 && xy.y - station.y < 34 && xy.y - station.y > -82,
-      )
-    )
+    if (vehicle !== selected && hitsPin(xy)) {
+      if (pins.length === 2) hidden ??= { vehicle, xy };
       continue;
+    }
+    if (vehicle !== selected && !clear(xy)) continue;
     if (
       symbols.some(
         (other) => Math.abs(xy.x - other.xy.x) < gap && Math.abs(xy.y - other.xy.y) < gap * 0.8,
@@ -103,6 +141,28 @@ function place(
       continue;
     symbols.push({ vehicle, xy });
     if (symbols.length >= 48) break;
+  }
+  // A short shuttle can have its entire fleet at a terminal. Offset one
+  // symbol only if all were suppressed, and tether it to the actual fix.
+  if (!symbols.length && hidden) {
+    const { vehicle, xy: anchor } = hidden;
+    // Try nearby positions first. Include the edges of the usable area
+    // when there is less than a full marker's height above or below a pin.
+    let nearest: XY | undefined;
+    let distance = Infinity;
+    for (const dx of [0, 40, -40, 80, -80, 120, -120]) {
+      for (const dy of [0, 40, -40, 80, -80]) {
+        const xy = {
+          x: anchor.x + dx,
+          y: Math.max(mobile ? 77 : 85, Math.min(size.height - 45, anchor.y + dy)),
+        };
+        const squared = dx * dx + (xy.y - anchor.y) ** 2;
+        if (squared >= distance || !visible(xy, size, 21) || !clear(xy) || hitsPin(xy)) continue;
+        nearest = xy;
+        distance = squared;
+      }
+    }
+    if (nearest) symbols.push({ vehicle, xy: nearest, anchor });
   }
   return symbols;
 }
@@ -269,9 +329,10 @@ export function TransitMap(props: Props) {
     return [...new Set([origin, destination].filter((s): s is Stop => Boolean(s)))];
   }, [line, vehicle, reverse, stop, origin, destination]);
   const pins = useMemo(() => marked.map((s) => screen(s.point, view, size)), [marked, view, size]);
+  const labelsForPins = useMemo(() => pinLabels(pins, size, mobile), [pins, size, mobile]);
   const markers = useMemo(
-    () => (layers.vehicles ? place(vehicles, view, size, pins, mobile, vehicle) : []),
-    [layers.vehicles, vehicles, view, size, pins, mobile, vehicle],
+    () => place(layers.vehicles ? vehicles : [], view, size, pins, labelsForPins, mobile, vehicle),
+    [layers.vehicles, vehicles, view, size, pins, labelsForPins, mobile, vehicle],
   );
   const selected = Boolean(line || journey);
   const stops = useMemo(() => {
@@ -408,7 +469,7 @@ export function TransitMap(props: Props) {
         {here && visible(here, size, 0) && (
           <span className="map-here" style={{ left: here.x, top: here.y }} />
         )}
-        {markers.map(({ xy, vehicle: unit }) => {
+        {markers.map(({ xy, anchor, vehicle: unit }) => {
           const route = index.lines.get(unit.routeId)?.route;
           if (!route) return null;
           const Icon = icons[route.mode];
@@ -426,6 +487,15 @@ export function TransitMap(props: Props) {
                 color: route.color,
               }}
             >
+              {anchor && (
+                <span
+                  className="vehicle-link"
+                  style={{
+                    width: Math.hypot(anchor.x - xy.x, anchor.y - xy.y),
+                    transform: `rotate(${Math.atan2(anchor.y - xy.y, anchor.x - xy.x)}rad)`,
+                  }}
+                />
+              )}
               <span className="vehicle-arrow" style={{ transform: `rotate(${unit.heading}deg)` }} />
               <span className="vehicle-icon" style={{ background: route.color }}>
                 <Icon />
@@ -437,11 +507,9 @@ export function TransitMap(props: Props) {
         {marked.map((s, i) => {
           const xy = pins[i];
           if (!visible(xy, size, 0)) return null;
-          const below = xy.y < 120;
-          const besideTool = xy.y < 170 || xy.y > size.height - (mobile ? 140 : 256);
-          const margin = besideTool ? (mobile ? 60 : 74) : 6;
+          const { left, right, below } = labelsForPins[i];
           // Percentages here are relative to the rendered text, including Nepali names.
-          const shift = `clamp(calc(50% + ${6 - xy.x}px), 0px, calc(${size.width - xy.x - margin}px - 50%))`;
+          const shift = `clamp(calc(50% + ${left - xy.x}px), 0px, calc(${right - xy.x}px - 50%))`;
           return (
             <button
               key={s.id}
@@ -450,7 +518,9 @@ export function TransitMap(props: Props) {
               style={{ left: xy.x, top: xy.y }}
               onClick={() => onStop(s)}
             >
-              <span style={{ transform: `translateX(${shift})` }}>{name(s)}</span>
+              <span style={{ maxWidth: right - left, transform: `translateX(${shift})` }}>
+                {name(s)}
+              </span>
             </button>
           );
         })}

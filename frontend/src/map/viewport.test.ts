@@ -43,6 +43,14 @@ test("distance bar stays in metres at street zoom and in km at valley zoom", () 
   expect(scaleBar(0.014)).toEqual({ label: "5 km", width: 70 });
 });
 
+test("short paths use street zoom without changing the ceiling for longer corridors", () => {
+  const east: Point = [85.31722, 27.70615];
+  const view = fit([stop, east], size, 0.36, true);
+  expect(screen(east, view, size).x - screen(stop, view, size).x).toBeGreaterThan(140);
+  expect(fit([stop, [85.32222, 27.70615]], size, 0.36, true).scale).toBe(0.36);
+  expect(fit([stop, east], size).scale).toBe(0.17);
+});
+
 test("auto-fit leaves room for the search bar, pins and sheet on portrait phones", () => {
   for (const viewport of [
     { width: 320, height: 251 },

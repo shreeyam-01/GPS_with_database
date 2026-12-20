@@ -104,7 +104,12 @@ export function Search({ target, vehicles, onClose, onStop, onVehicle, onLine, o
           autoComplete="off"
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) first();
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              // The dialog restores focus to the invoking button on close.
+              // Do not let this same Enter activate it and reopen the dialog.
+              event.preventDefault();
+              first();
+            }
           }}
         />
         <button

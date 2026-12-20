@@ -148,6 +148,16 @@
   height: 17px;
   stroke-width: 2.2;
 }
+.vehicle-link {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 2px;
+  transform-origin: left center;
+  background: currentColor;
+  box-shadow: 0 0 0 1px white;
+  pointer-events: none;
+}
 .vehicle-arrow {
   position: absolute;
   inset: 0;

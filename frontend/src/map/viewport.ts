@@ -49,8 +49,11 @@ export function fit(points: Point[], size: Size, preferred = 0.17, labels = fals
   // their coordinates. Keep that headroom when fitting a line automatically.
   const topInset = labels ? (size.height < 350 ? 85 : 126) : padding;
   const bottomInset = labels ? Math.min(65, size.height * 0.19) : padding;
+  // Only raise the zoom ceiling for a selected path shorter than 150 screen
+  // pixels. Keep the usual framing for longer routes and respect both insets.
+  const shortPathScale = labels ? 150 / Math.max(right - left, bottom - top, 1) : 0;
   const scale = Math.min(
-    preferred,
+    Math.min(1.5, Math.max(preferred, shortPathScale)),
     Math.max(100, size.width - 2 * padding) / Math.max(right - left, 1),
     Math.max(labels ? 40 : 120, size.height - topInset - bottomInset) / Math.max(bottom - top, 1),
   );
