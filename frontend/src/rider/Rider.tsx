@@ -391,7 +391,10 @@ export function Rider() {
             <BusFront />
             {feed.loading
               ? t("Connecting…", "जोडिँदै…")
-              : t(`${visible.length} vehicles`, `${visible.length} सवारी`)}
+              : t(
+                  visible.length === 1 ? "1 vehicle" : `${visible.length} vehicles`,
+                  `${visible.length} सवारी`,
+                )}
             <span />
             <Clock3 />
             {time(feed.now)} NPT
@@ -506,7 +509,9 @@ export function Rider() {
                 {importable.length > 0 && (
                   <div className="sync-note">
                     {t(
-                      `${importable.length} guest bookmarks on this device.`,
+                      importable.length === 1
+                        ? "1 guest bookmark on this device."
+                        : `${importable.length} guest bookmarks on this device.`,
                       `यस उपकरणमा ${importable.length} सुरक्षित छन्।`,
                     )}{" "}
                     {available === 0 ? (

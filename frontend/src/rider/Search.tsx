@@ -1,6 +1,6 @@
 import type { Line, Stop, TrackedVehicle } from "@aayo/transit";
 import { LocateFixed, Search as Magnifier, SearchX, X } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAccount } from "./account";
 import { Empty, RouteRow, StopRow, VehicleRow } from "./common";
 import { useLanguage } from "./language";
@@ -56,6 +56,73 @@ const normalize = (value: string) =>
     .toLowerCase()
     .normalize("NFC")
     .replace(/[\s._-]|\u200c|\u200d/g, "");
+
+// A full operator catalogue can have 2,000 stops. Render the first screen
+// promptly and extend the unfiltered list as the reader approaches its end.
+const batch = 32;
+function Results<T>({
+  items,
+  render,
+  more,
+  continuous = false,
+}: {
+  items: T[];
+  render: (item: T) => ReactNode;
+  more: string;
+  continuous?: boolean;
+}) {
+  const [limit, setLimit] = useState(batch);
+  const button = useRef<HTMLButtonElement>(null);
+  const remaining = items.length - limit;
+  const hasMore = remaining > 0;
+  useLayoutEffect(() => {
+    const target = button.current;
+    if (!hasMore || !continuous || !target || !("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting && document.activeElement !== target) setLimit((n) => n + batch);
+      },
+      { root: target.closest(".modal-scroll"), rootMargin: "240px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [continuous, hasMore]);
+  return (
+    <>
+      {items.slice(0, limit).map(render)}
+      {hasMore && (
+        <button
+          ref={button}
+          type="button"
+          className="near-button"
+          onClick={(event) => {
+            const last = event.currentTarget.previousElementSibling;
+            setLimit((n) => n + batch);
+            requestAnimationFrame(() => {
+              const firstNew = last?.nextElementSibling;
+              if (firstNew instanceof HTMLButtonElement) firstNew.focus();
+            });
+          }}
+        >
+          {more} ({remaining})
+        </button>
+      )}
+    </>
+  );
+}
+
+function rank(text: string, query: string) {
+  const name = normalize(text);
+  return name === query ? 0 : name.startsWith(query) ? 1 : name.includes(query) ? 2 : 3;
+}
+
+// Keep catalogue order within exact, prefix and substring matches.
+function ranked<T>(items: Iterable<T>, score: (item: T) => number) {
+  const buckets: T[][] = [[], [], []];
+  for (const item of items) buckets[score(item)]?.push(item);
+  return buckets.flat();
+}
+
 export function Search({
   target,
   vehicles,
@@ -77,25 +144,36 @@ export function Search({
     : target === "from"
       ? t("Choose your starting stop", "सुरु बिसौनी छान्नुहोस्")
       : t("Where are you going?", "कहाँ जाँदै हुनुहुन्छ?");
-  const matches = (s: Stop) => [s.id, s.name, s.nameNe].some((n) => normalize(n).includes(q));
-  const recent = q
-    ? []
-    : preferences.recent.map((id) => index.stops.get(id)).filter((s): s is Stop => Boolean(s));
-  const stops = network.stops
-    .filter((s) => matches(s) && !recent.includes(s))
-    .sort(
-      (a, b) => Number(normalize(b.name).startsWith(q)) - Number(normalize(a.name).startsWith(q)),
+  const { recent, stops, lines } = useMemo(() => {
+    if (!q) {
+      const recent = preferences.recent
+        .map((id) => index.stops.get(id))
+        .filter((s): s is Stop => Boolean(s));
+      return {
+        recent,
+        stops: recent.length ? network.stops.filter((s) => !recent.includes(s)) : network.stops,
+        lines: [],
+      };
+    }
+    const stops = ranked(network.stops, (stop) =>
+      Math.min(rank(stop.id, q), rank(stop.name, q), rank(stop.nameNe, q)),
     );
-  const lines =
-    any && q
-      ? [...index.lines.values()].filter(
-          (l) => normalize(l.route.code).includes(q) || l.stops.some(matches),
+    const matched = new Set(stops);
+    const lines = any
+      ? ranked(index.lines.values(), (l) =>
+          Math.min(
+            rank(l.route.code, q),
+            rank(l.route.id, q),
+            l.stops.some((s) => matched.has(s)) ? 2 : 3,
+          ),
         )
       : [];
-  const units =
-    any && q
-      ? vehicles.filter((v) => normalize(v.name).includes(q) || normalize(v.id).includes(q))
-      : [];
+    return { recent: [], stops, lines };
+  }, [q, any, index, network, preferences.recent]);
+  const units = useMemo(() => {
+    if (!any || !q) return [];
+    return ranked(vehicles, (v) => Math.min(rank(v.name, q), rank(v.id, q)));
+  }, [q, any, vehicles]);
   function first() {
     if (recent[0]) onStop(recent[0]);
     else if (stops[0]) onStop(stops[0]);
@@ -131,7 +209,7 @@ export function Search({
           <X />
         </button>
       </div>
-      <div className="modal-scroll">
+      <div key={q} className="modal-scroll">
         {!q && (
           <button type="button" className="near-button" onClick={onLocate}>
             <LocateFixed />
@@ -160,39 +238,45 @@ export function Search({
             <h2 className="section-label">
               {q ? t("Stops", "बिसौनीहरू") : t("All stops", "सबै बिसौनीहरू")}
             </h2>
-            {stops.map((s) => (
-              <StopRow key={s.id} stop={s} onSelect={() => onStop(s)} />
-            ))}
+            <Results
+              items={stops}
+              more={t("Show more stops", "थप बिसौनी हेर्नुहोस्")}
+              continuous={!lines.length && !units.length}
+              render={(s) => <StopRow key={s.id} stop={s} onSelect={() => onStop(s)} />}
+            />
           </>
         )}
         {lines.length > 0 && (
           <>
             <h2 className="section-label">{t("Routes", "मार्गहरू")}</h2>
-            {lines.map((l) => (
-              <RouteRow key={l.route.id} line={l} onSelect={() => onLine(l)} />
-            ))}
+            <Results
+              items={lines}
+              more={t("Show more routes", "थप मार्ग हेर्नुहोस्")}
+              continuous={!units.length}
+              render={(l) => <RouteRow key={l.route.id} line={l} onSelect={() => onLine(l)} />}
+            />
           </>
         )}
         {units.length > 0 && (
           <>
             <h2 className="section-label">{t("Vehicles", "सवारीहरू")}</h2>
-            {units.slice(0, 35).map((v) => {
-              const line = index.lines.get(v.routeId);
-              return line ? (
-                <VehicleRow
-                  key={v.id}
-                  vehicle={v}
-                  line={line}
-                  now={now}
-                  onSelect={() => onVehicle(v)}
-                />
-              ) : null;
-            })}
-            {units.length > 35 && (
-              <p className="text-muted p-4 text-center">
-                {t("Type more characters to narrow the list.", "थप अक्षर लेख्नुहोस्।")}
-              </p>
-            )}
+            <Results
+              items={units}
+              more={t("Show more vehicles", "थप सवारी हेर्नुहोस्")}
+              continuous
+              render={(v) => {
+                const line = index.lines.get(v.routeId);
+                return line ? (
+                  <VehicleRow
+                    key={v.id}
+                    vehicle={v}
+                    line={line}
+                    now={now}
+                    onSelect={() => onVehicle(v)}
+                  />
+                ) : null;
+              }}
+            />
           </>
         )}
         {!(stops.length || recent.length || lines.length || units.length) && (

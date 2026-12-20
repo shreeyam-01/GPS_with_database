@@ -73,7 +73,9 @@ export function Planner({ from, to, now, choose, update, options, active, onLeg 
                     : option.legs.length === 1
                       ? t("Direct", "सिधा")
                       : t(
-                          `${option.legs.length - 1} changes`,
+                          option.legs.length === 2
+                            ? "1 change"
+                            : `${option.legs.length - 1} changes`,
                           `${option.legs.length - 1} पटक बदल्ने`,
                         )}
                 </button>
@@ -116,7 +118,8 @@ export function Planner({ from, to, now, choose, update, options, active, onLeg 
                     {name(leg.from)} <ArrowRight /> {name(leg.to)}
                   </strong>
                   <small>
-                    {mode(leg.line.route.mode)} · {t(`${leg.stops} stops`, `${leg.stops} बिसौनी`)} ·{" "}
+                    {mode(leg.line.route.mode)} ·{" "}
+                    {t(leg.stops === 1 ? "1 stop" : `${leg.stops} stops`, `${leg.stops} बिसौनी`)} ·{" "}
                     {min(Math.ceil(leg.rideSeconds / 60))}
                   </small>
                   {leg.departure !== null && (

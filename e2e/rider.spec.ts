@@ -76,6 +76,41 @@ test("search a simulated vehicle, locate it on the map and reopen it from its ro
   await expect(details.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
 });
 
+test("search extends long lists on scroll, resets on input and reaches later vehicles", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Search stops/ }).click();
+  const dialog = page.getByRole("dialog");
+  const search = dialog.getByRole("searchbox");
+  const stops = dialog.locator(".list-row");
+  await expect(stops).toHaveCount(32);
+  await dialog.getByRole("button", { name: /Show more stops/ }).scrollIntoViewIfNeeded();
+  await expect(stops).toHaveCount(64);
+  await search.fill("KTM");
+  const units = dialog.getByRole("button", { name: /KTM \d/ });
+  await expect(units).toHaveCount(32);
+  await dialog.getByRole("button", { name: /Show more vehicles/ }).scrollIntoViewIfNeeded();
+  await expect(units).toHaveCount(64);
+  await search.fill("KTM 0600");
+  await expect(units).toHaveCount(1);
+  await search.press("Enter");
+  await expect(panel(page).getByText(/Vehicle ID: demo-0600/)).toBeVisible();
+});
+
+test("search still pages by keyboard without scroll observation", async ({ page }) => {
+  await page.addInitScript(() => Reflect.deleteProperty(window, "IntersectionObserver"));
+  await page.goto("/");
+  await page.getByRole("button", { name: /Search stops/ }).click();
+  const dialog = page.getByRole("dialog");
+  const more = dialog.getByRole("button", { name: /Show more stops/ });
+  await more.press("Enter");
+  await expect(dialog.locator(".list-row").nth(32)).toBeFocused();
+  await dialog.getByRole("searchbox").fill("Bhaktapur");
+  await expect(dialog.getByRole("button", { name: /^Bhaktapur/ }).first()).toBeInViewport();
+  await expect(more).toHaveCount(0);
+});
+
 test("tapping a planned endpoint opens its picker without discarding the other stop", async ({
   page,
 }) => {

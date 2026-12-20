@@ -207,7 +207,8 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
           <p>
             {network.source === "pilot" ? "Illustrative pilot" : "Operator catalogue"}
             {" · "}
-            {network.routes.length} routes · {network.stops.length} stops
+            {network.routes.length === 1 ? "1 route" : `${network.routes.length} routes`} ·{" "}
+            {network.stops.length} stops
           </p>
         </div>
         {(virtual ||
