@@ -10,9 +10,18 @@ ENV/
 build/
 dist/
 
-# Frontend artifacts
-frontend/node_modules/
-frontend/dist/
+# Dependencies, local state and generated reports
+node_modules/
+.artifacts/
+.env.*
+!.env.example
+*.sqlite*
+*.db
+*.db-*
+data/
+coverage/
+playwright-report/
+test-results/
 
 # Tooling and logs
 *.log
