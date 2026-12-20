@@ -1,0 +1,99 @@
+import { expect, type Page, test } from "@playwright/test";
+import { EXPIRE_MS, type Fleet } from "../packages/transit/src";
+
+function simulatedFleet(count: number): Fleet {
+  const time = Date.now();
+  const vehicles = Array.from({ length: count }, (_, i) => ({
+    id: String(i + 1),
+    name: `Bus ${count - i}`,
+    routeId: i % 2 ? "B1" : "B2",
+    revision: "1",
+    simulated: true,
+  }));
+  const ages = [null, 0, EXPIRE_MS + 1, EXPIRE_MS];
+  const devices = vehicles.map(({ id }, i) => ({
+    id: `gps-${id}`,
+    vehicleId: id,
+    enabled: i !== 1,
+    simulated: true,
+    revision: "1",
+    lastFix: ages[i] === null ? null : time - (ages[i] ?? i * 1000),
+    offRoute: false,
+  }));
+  return { time, vehicles, devices, events: [] };
+}
+
+async function openFleet(page: Page) {
+  let count = 15;
+  await page.route("**/api/admin/fleet", (route) => route.fulfill({ json: simulatedFleet(count) }));
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Try demo operator" }).click();
+  await expect(page.getByText("1–12 of 15")).toBeVisible();
+  return (size: number) => {
+    count = size;
+  };
+}
+
+test("sort the full fleet, filter both views and open only public fixes on the map", async ({
+  page,
+}) => {
+  await openFleet(page);
+  const rows = page.getByRole("listitem");
+  const sort = page.getByRole("combobox", { name: "Sort by" });
+  const status = page.getByRole("combobox", { name: "Feed status" });
+  const next = page.getByRole("button", { name: "Next page" });
+  await expect(rows.first()).toContainText("gps-1");
+  for (const i of [0, 1, 2]) await expect(rows.nth(i).getByRole("link")).toHaveCount(0);
+  const map = rows.nth(3).getByRole("link", { name: /Bus 12 .*rider map.*new tab/ });
+  await expect(map).toHaveAttribute("href", "/routes?line=B1&vehicle=4");
+  await expect(map).toHaveAttribute("target", "_blank");
+  await next.click();
+  await expect(rows).toHaveCount(3);
+  await sort.selectOption("Name");
+  await expect(rows.first()).toContainText("gps-15");
+  await sort.selectOption("Route");
+  await expect(rows.first()).toContainText("B1");
+  await sort.selectOption("Oldest fix");
+  await expect(rows.first()).toContainText("gps-3");
+  await sort.selectOption("Newest fix");
+  await expect(rows.first()).toContainText("gps-2");
+  await next.click();
+  await expect(rows.last()).toContainText("No fix");
+  await status.selectOption("Stale");
+  await expect(page.getByText("1–2 of 2")).toBeVisible();
+  await page.getByRole("searchbox").fill("b1");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("gps-4");
+  await page.getByRole("button", { name: "Devices", exact: true }).click();
+  await sort.selectOption("ID");
+  await next.click();
+  await expect(rows.first().getByText("gps-13", { exact: true })).toBeVisible();
+  await sort.selectOption("Oldest fix");
+  await expect(rows.first()).toContainText("gps-3");
+  await status.selectOption("Live");
+  await expect(rows).toHaveCount(11);
+  await expect(rows.first().getByRole("link")).toHaveAttribute(
+    "href",
+    "/routes?line=B2&vehicle=15",
+  );
+  await page.getByRole("button", { name: "Events", exact: true }).click();
+  await expect(sort).toHaveCount(0);
+  await expect(page.getByText("No events yet")).toBeVisible();
+});
+
+test("refresh keeps the current page and clamps it when the fleet shrinks", async ({ page }) => {
+  await page.clock.install();
+  const resize = await openFleet(page);
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.getByText("13–15 of 15")).toBeVisible();
+  for (const [count, range] of [
+    [14, "13–14 of 14"],
+    [10, "1–10 of 10"],
+    [15, "1–12 of 15"],
+  ] as const) {
+    resize(count);
+    await page.clock.fastForward(10_100);
+    await expect(page.getByText(range)).toBeVisible();
+    await expect(page.getByRole("listitem")).toHaveCount(count === 14 ? 2 : Math.min(count, 12));
+  }
+});

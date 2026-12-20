@@ -259,7 +259,11 @@
   }
   & .aa-tools select {
     width: auto;
-    flex: 1;
+    flex: 1 1 120px;
+    padding-inline: 7px;
+  }
+  & .aa-tools button {
+    flex: 1 1 100%;
   }
   & .aa-search {
     width: 100%;
@@ -287,6 +291,20 @@
     padding-inline: 0;
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  & .aa-map {
+    color: var(--blue);
+    white-space: normal;
+    padding: 0;
+    min-height: 24px;
+    font-size: 14px;
+    font-weight: 640;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  & .aa-map svg {
+    width: 14px;
+    height: 14px;
   }
   & .aa-empty {
     display: grid;
@@ -437,9 +455,6 @@
     & .aa-stats svg {
       display: none;
     }
-    & .aa-tools button {
-      flex: 1;
-    }
   }
   @media (min-width: 640px) {
     & main {
@@ -484,18 +499,12 @@
       font-size: 14px;
       padding-block: 18px;
     }
-    & .aa-search {
-      max-width: 380px;
-      flex: 1;
-    }
     & input:not([type="checkbox"]),
     & select {
       font-size: 14px;
     }
-    & .aa-tools select {
-      flex: none;
-    }
     & .aa-tools button {
+      flex: none;
       margin-left: auto;
     }
     & .aa-event {
@@ -503,6 +512,16 @@
     }
     & .aa-event time {
       grid-column: auto;
+    }
+  }
+  @media (min-width: 720px) {
+    & .aa-search {
+      max-width: 380px;
+      flex: 1;
+      min-width: 0;
+    }
+    & .aa-tools select {
+      flex: none;
     }
   }
   @media (min-width: 800px) {

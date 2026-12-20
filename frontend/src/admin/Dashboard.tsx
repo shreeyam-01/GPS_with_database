@@ -1,4 +1,22 @@
-import { type Device, type Fleet, type FleetVehicle, FRESH_MS, type Network } from "@aayo/transit";
+import {
+  type Device,
+  EXPIRE_MS,
+  type Fleet,
+  type FleetVehicle,
+  FRESH_MS,
+  type Network,
+  type Route,
+} from "@aayo/transit";
+import {
+  createColumnHelper,
+  createPaginatedRowModel,
+  createSortedRowModel,
+  rowPaginationFeature,
+  rowSortingFeature,
+  sortFn_alphanumeric,
+  tableFeatures,
+  useTable,
+} from "@tanstack/react-table";
 import {
   Activity,
   BusFront,
@@ -6,6 +24,7 @@ import {
   ChevronRight,
   Clock3,
   Cpu,
+  ExternalLink,
   History,
   Pencil,
   Plus,
@@ -14,11 +33,46 @@ import {
   Search,
   Waypoints,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { type Edit, Editor } from "./Editor";
 
 type Props = { network: Network; fleet: Fleet; refresh: () => void; onExpired: () => void };
 type View = "Vehicles" | "Devices" | "Events";
+type FleetRow = {
+  id: string;
+  vehicle?: FleetVehicle;
+  device?: Device;
+  route?: Route;
+  status: string;
+};
+const features = tableFeatures({
+  rowSortingFeature,
+  rowPaginationFeature,
+  sortedRowModel: createSortedRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+});
+const column = createColumnHelper<typeof features, FleetRow>();
+const columns = column.columns([
+  column.accessor("id", { sortFn: sortFn_alphanumeric }),
+  column.accessor((row) => row.vehicle?.name, {
+    id: "name",
+    sortFn: sortFn_alphanumeric,
+    sortUndefined: "last",
+  }),
+  column.accessor((row) => row.route?.code, {
+    id: "route",
+    sortFn: sortFn_alphanumeric,
+    sortUndefined: "last",
+  }),
+  column.accessor((row) => row.device?.lastFix ?? undefined, { id: "fix", sortUndefined: "last" }),
+]);
+const sorts = [
+  { label: "ID", id: "id", desc: false },
+  { label: "Name", id: "name", desc: false },
+  { label: "Route", id: "route", desc: false },
+  { label: "Oldest fix", id: "fix", desc: false },
+  { label: "Newest fix", id: "fix", desc: true },
+];
 const pageSize = 12;
 const timeZone = "Asia/Kathmandu";
 const clock = new Intl.DateTimeFormat("en-US", {
@@ -59,6 +113,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
   const [view, setView] = useState<View>("Vehicles");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
+  const [sort, setSort] = useState(sorts[0]);
   const [page, setPage] = useState(0);
   const list = useRef<HTMLElement>(null);
   function changePage(next: number) {
@@ -68,11 +123,14 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
   }
   const [edit, setEdit] = useState<Edit>();
   const [notice, setNotice] = useState("");
-  const routes = new Map(network.routes.map((r) => [r.id, r]));
-  const vehicles = fleet.vehicles.filter((v) => v.simulated === virtual);
-  const devices = fleet.devices.filter((d) => d.simulated === virtual);
-  const byVehicle = new Map(devices.map((d) => [d.vehicleId, d]));
-  const byId = new Map(vehicles.map((v) => [v.id, v]));
+  const vehicles = useMemo(
+    () => fleet.vehicles.filter((v) => v.simulated === virtual),
+    [fleet.vehicles, virtual],
+  );
+  const devices = useMemo(
+    () => fleet.devices.filter((d) => d.simulated === virtual),
+    [fleet.devices, virtual],
+  );
   const { time } = fleet;
   const feeds = devices.map((d) => health(d, time));
   const stats = [
@@ -85,26 +143,46 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
   const isVehicle = view === "Vehicles";
   const events = view === "Events";
   const query = search.trim().toLowerCase();
-  function row(vehicle?: FleetVehicle, device?: Device) {
-    const route = vehicle && routes.get(vehicle.routeId);
-    const status = health(device, time);
-    return { vehicle, device, route, status };
-  }
-  const rows = (
-    isVehicle
-      ? vehicles.map((v) => row(v, byVehicle.get(v.id)))
-      : devices.map((d) => row(d.vehicleId ? byId.get(d.vehicleId) : undefined, d))
-  ).filter(
-    ({ vehicle, device, route, status }) =>
-      (!filter || status === filter) &&
-      [vehicle?.name, vehicle?.id, device?.id, route?.code, route?.mode]
-        .join(" ")
-        .toLowerCase()
-        .includes(query),
-  );
+  const rows = useMemo(() => {
+    if (events) return [];
+    const routes = new Map(network.routes.map((r) => [r.id, r]));
+    const byVehicle = new Map(devices.map((d) => [d.vehicleId, d]));
+    const byId = new Map(vehicles.map((v) => [v.id, v]));
+    function row(id: string, vehicle?: FleetVehicle, device?: Device): FleetRow {
+      const route = vehicle && routes.get(vehicle.routeId);
+      const status = health(device, time);
+      return { id, vehicle, device, route, status };
+    }
+    return (
+      isVehicle
+        ? vehicles.map((v) => row(v.id, v, byVehicle.get(v.id)))
+        : devices.map((d) => row(d.id, d.vehicleId ? byId.get(d.vehicleId) : undefined, d))
+    ).filter(
+      ({ vehicle, device, route, status }) =>
+        (!filter || status === filter) &&
+        [vehicle?.name, vehicle?.id, device?.id, route?.code, route?.mode]
+          .join(" ")
+          .toLowerCase()
+          .includes(query),
+    );
+  }, [devices, events, filter, isVehicle, network.routes, query, time, vehicles]);
   const logs = fleet.events.filter((e) => `${e.action} ${e.subject}`.toLowerCase().includes(query));
   const total = events ? logs.length : rows.length;
   const current = Math.min(page, Math.max(0, Math.ceil(total / pageSize) - 1));
+  if (current !== page) setPage(current);
+  const table = useTable({
+    features,
+    columns,
+    data: rows,
+    autoResetPageIndex: false,
+    state: useMemo(
+      () => ({
+        sorting: [sort],
+        pagination: { pageIndex: current, pageSize },
+      }),
+      [sort, current],
+    ),
+  });
   const start = current * pageSize;
   function show(next: View, status = "") {
     setView(next);
@@ -218,6 +296,20 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
                   <option key={s}>{s}</option>
                 ))}
               </select>
+              <select
+                aria-label="Sort by"
+                value={sort.label}
+                onChange={(e) => {
+                  setSort(sorts[e.target.selectedIndex]);
+                  setPage(0);
+                }}
+              >
+                {sorts.map(({ label }) => (
+                  <option key={label} value={label}>
+                    {label === "ID" ? "Sort by ID" : label}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
                 className="aa-primary"
@@ -275,63 +367,77 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
               <span>Last fix</span>
             </div>
             <ul>
-              {rows.slice(start, start + pageSize).map(({ vehicle, device, route, status }) => {
-                const id = isVehicle ? vehicle?.id : device?.id;
-                const vehicleLabel = vehicle ? (
-                  <span>
-                    <strong>{vehicle.name}</strong>
-                    <small>{vehicle.id}</small>
-                  </span>
-                ) : (
-                  "Unassigned"
-                );
-                const tracker = device?.id ?? "No device";
-                const fix = device?.lastFix;
-                return (
-                  <li className="aa-row" key={id}>
-                    <div>{isVehicle ? vehicleLabel : <strong>{tracker}</strong>}</div>
-                    <div>{isVehicle ? tracker : vehicleLabel}</div>
-                    <div>
-                      {route ? (
-                        <span className="aa-route">
-                          <i style={{ backgroundColor: route.color }} />
-                          {route.code} · {route.mode}
-                        </span>
-                      ) : (
-                        "—"
-                      )}
-                    </div>
-                    <span className="aa-badge" data-health={status}>
-                      {status}
-                    </span>
-                    <div>
-                      {fix != null ? (
-                        <time
-                          title={`${stamp.format(fix)} NPT`}
-                          dateTime={new Date(fix).toISOString()}
+              {table
+                .getRowModel()
+                .rows.map(({ original: { id, vehicle, device, route, status } }) => {
+                  const fix = device?.lastFix;
+                  const publicFix = device?.enabled && fix != null && time - fix <= EXPIRE_MS;
+                  const vehicleLabel = vehicle ? (
+                    <span>
+                      {publicFix ? (
+                        <a
+                          className="aa-map"
+                          href={`/routes?${new URLSearchParams({ line: vehicle.routeId, vehicle: vehicle.id })}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`${vehicle.name} (${vehicle.id}) on rider map (opens in new tab)`}
                         >
-                          {age(time - fix)}
-                        </time>
+                          {vehicle.name} <ExternalLink aria-hidden="true" />
+                        </a>
                       ) : (
-                        "—"
+                        <strong>{vehicle.name}</strong>
                       )}
-                    </div>
-                    {!virtual && (
-                      <button
-                        type="button"
-                        aria-label={`Edit ${isVehicle ? "vehicle" : "device"} ${id}`}
-                        onClick={() =>
-                          open(
-                            isVehicle ? { kind: "vehicle", vehicle } : { kind: "device", device },
-                          )
-                        }
-                      >
-                        <Pencil />
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
+                      <small>{vehicle.id}</small>
+                    </span>
+                  ) : (
+                    "Unassigned"
+                  );
+                  const tracker = device?.id ?? "No device";
+                  return (
+                    <li className="aa-row" key={id}>
+                      <div>{isVehicle ? vehicleLabel : <strong>{tracker}</strong>}</div>
+                      <div>{isVehicle ? tracker : vehicleLabel}</div>
+                      <div>
+                        {route ? (
+                          <span className="aa-route">
+                            <i style={{ backgroundColor: route.color }} />
+                            {route.code} · {route.mode}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </div>
+                      <span className="aa-badge" data-health={status}>
+                        {status}
+                      </span>
+                      <div>
+                        {fix != null ? (
+                          <time
+                            title={`${stamp.format(fix)} NPT`}
+                            dateTime={new Date(fix).toISOString()}
+                          >
+                            {age(time - fix)}
+                          </time>
+                        ) : (
+                          "—"
+                        )}
+                      </div>
+                      {!virtual && (
+                        <button
+                          type="button"
+                          aria-label={`Edit ${isVehicle ? "vehicle" : "device"} ${id}`}
+                          onClick={() =>
+                            open(
+                              isVehicle ? { kind: "vehicle", vehicle } : { kind: "device", device },
+                            )
+                          }
+                        >
+                          <Pencil />
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
             </ul>
           </>
         )}
