@@ -1,8 +1,8 @@
 # Greater Kathmandu Valley map data
 
 **[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
-The data in `frontend/public/valley.json` and `frontend/public/streets.json`
-forms a derivative database distributed
+The data in `frontend/public/valley.json`, `frontend/public/streets.json`
+and their encoded copies in the web build form a derivative database distributed
 under the [Open Database License 1.0 (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).**
 This notice applies to the map data independently of the application's code license.
 
@@ -16,7 +16,8 @@ the app can serve the JSON itself. See the [OSMF attribution guidelines](https:/
 
 Use the archived 1 January 2026 [Geofabrik Nepal extract](https://download.geofabrik.de/asia/nepal.html)
 so the input stays fixed across builds. The browser needs only the resulting
-JSON. No tile service, API key or application dependency is involved.
+JSON. The build creates the road tiles locally. No third-party map service
+or API key is required.
 
 From the repository root, with `uv` and an existing extract:
 
@@ -42,6 +43,45 @@ Linux, Python 3.12 and pinned wheels (GEOS 3.13.1), gzip level 9:
 | `valley.json` | 2,532,557 | 610,460 | `af6231d8cecd3104af7980590a307bbf43977f122ddf98884435ee54a4eb53a4` |
 | `streets.json` | 2,887,662 | 696,791 | `8534fe04c6031f541bf8de5bfcbf4adc9edcfa3c40955d1e2f2ca5206a294bb3` |
 
+## Downloads and browser delivery
+
+The service information dialog links to `/valley.json` and `/streets.json`.
+These files contain the original absolute coordinates and are suitable for
+reuse. For display, the [Vite plugin](../frontend/map-assets.ts) builds two
+indexes and 60 road tiles. Each map JSON URL under `/assets/` includes the
+first 16 hex digits of the file's SHA-256. After changing the data, restart
+Vite in development or rebuild the website and restart the compiled server.
+
+| File | Contents |
+| --- | --- |
+| `valley-<hash>.json` | Main roads, land, water, labels and the local road index. The `roads.local` array is empty here. |
+| `local-<hash>.json` | One of 30 groups covering the 14,201 local roads. |
+| `streets-<hash>.json` | Additional road labels and the detail index. |
+| `detail-<hash>.json` | One of 30 groups covering 22,349 more paths at street zoom. |
+
+The [tile builder](../frontend/src/map/tiles.ts) groups whole paths by the
+8 km square containing their first vertex. Squares are centred on multiples
+of 8 km in the [map's local plane](../frontend/src/map/viewport.ts), where
+`[85.325, 27.7]` is the origin, x increases east and y increases south.
+Each index entry gives a tile URL and the bounds of **all its vertices**,
+rounded outwards to metres. Bounds can overlap. The [street renderer](../frontend/src/map/useStreets.ts)
+selects every tile intersecting the buffered canvas, allowing a further
+10 CSS pixels for strokes at its edges. This includes roads starting outside
+the canvas.
+
+The [encoder](../frontend/src/map/coordinates.ts) starts longitude and
+latitude counters at zero for each tile or overview group (each road class,
+`rivers`, `parks`, `airport`, `water`). Each path becomes a flat array of
+alternating coordinate differences in units of 0.00001°. Carry both counters
+across paths within a group, but start a new line when drawing each path.
+The build rejects coordinates that lose precision.
+
+The [round-trip tests](../frontend/src/map/coordinates.test.ts) compare all
+decoded paths and labels to the source at JSON precision, allowing whole
+roads to change order. They check each tile's extent, the content hashes and
+the [transfer budgets](performance.md#bytes-over-http): under 110,000 bytes
+for the overview and 750,000 for the complete set.
+
 ## Drawing conventions
 
 Coordinates are absolute WGS84 `[longitude, latitude]` pairs inside
@@ -63,24 +103,26 @@ After merging connected ways, the base keeps local paths longer than about
 
 ## Mobile loading and labels
 
-- Serve both files with HTTP compression. Load `valley.json` first. Its
-  `roads` object retains the four classes. The only label extension is
+- The browser draws the overview first. It requests local roads above
+  0.038 CSS pixels per metre. A road label takes the form
   `{"kind":"road","name":"Durbar Marg","lon":85.31764,"lat":27.71163,"angle":-82.6}`.
   There are 320 main road anchors. Names repeat along long roads. Use the
   position as part of each key and check for label collisions.
-- Start with major road names around Web Mercator zoom 14, other road names
-  around 15. These recommendations use a 256 CSS pixel world at zoom 0.
+- Main road names appear from 0.115 CSS pixels per metre, about Web
+  Mercator zoom 14 with a 256 CSS pixel world at zoom 0.
   `angle` is degrees clockwise from horizontal on a north-up screen, kept
   within ±90° for readable text. Center text at the anchor; for Canvas use
   `rotate(angle * Math.PI / 180)` after translating to the projected point.
-- Fetch `streets.json` once when zoom reaches 16 (about 2.1 metres per CSS
-  pixel here, or an 830 m span on a 390 px phone). Its `roads` is a flat
-  array of 22,349 additional polylines, and `labels` contains 1,482 road
-  anchors. Keep the base loaded. Stroke detail beneath local roads; show
-  minor names around zoom 17. Some detail names refer to local roads whose
-  geometry is already in the base. Index paths by bounding box at load time
-  and draw only the visible subset during pans. These are starting thresholds;
-  profile the renderer on target devices.
+- Fetch the detail index around zoom 16 (0.46 CSS pixels per metre here,
+  or an 848 m span on a 390 px phone). Its `labels` array contains 1,482 road
+  anchors. Keep the overview loaded. Stroke detail beneath local roads; show
+  minor names at 0.8 CSS pixels per metre, around zoom 17. Some names refer
+  to local roads whose geometry is already loaded.
+
+The renderer batches nearby paths in 800 m cells and skips cells outside
+the canvas. TanStack Query caches the decoded paths for a return pan.
+A failed tile can retry when it re-enters view. The [gesture measurements](performance.md#map-gestures)
+show when the browser reuses the current drawing and when it redraws.
 
 Road coordinates are rounded to 0.00001° (roughly 1 m), water and green areas
 to 0.0001° (roughly 10 m). Simplification introduces additional error. Small

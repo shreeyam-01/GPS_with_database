@@ -119,7 +119,11 @@ can report. Locations are public; obtain authorization before sharing.
    ```
 
 3. Startup may migrate the database. Repeat the health, catalogue, login
-   and fleet checks before reopening traffic. For rollback, stop Aayo,
-   restore the snapshot to a **new** path per [backup.md](backup.md),
-   restore the prior configuration and release link, set `DB_PATH` to the
-   restored file and restart. Reconcile later writes and revocations.
+   and fleet checks before reopening traffic. Reload a rider tab, zoom to
+   street level and open the account page. An older tab can still request
+   a road tile or script that only the previous release served. Reloading
+   picks up the new asset URLs. Operators must sign in again.
+4. For rollback, stop Aayo, restore the snapshot to a **new** path per
+   [backup.md](backup.md), restore the prior configuration and release link,
+   set `DB_PATH` to the restored file and restart. Reconcile later writes
+   and revocations before resuming service.

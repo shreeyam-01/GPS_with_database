@@ -85,6 +85,12 @@ operator password in memory at startup. Restrict access to database files and
 backups: home and recent stops can reveal travel habits. Keep request bodies
 and cookies out of proxy logs.
 
+**Nearest stop** uses the rider's coordinates in the browser. The host can
+still infer the area in view from requests for [street tiles](geography.md#downloads-and-browser-delivery).
+The browser omits cookies and referrers on those requests. Opening a shared
+link can also send stop or route IDs in the page URL. The [example proxy](../deploy/Caddyfile)
+omits request details from access logs.
+
 Run one service process per database. Sessions are held in process memory,
 expire after eight hours and end on restart. At 4,096 active sessions the
 oldest is evicted to make room. The host-only cookie uses `HttpOnly`,

@@ -51,10 +51,13 @@ from the compiled binary.
 2. Open [Sankhu → Aakashdhara](http://127.0.0.1:3000/plan?from=sankhu&to=aakashdhara).
    The pilot uses B8 to Chabahil and M6 from there. Each change allows four
    minutes. Tap a leg for details. On a phone, drag the handle up for the
-   list or down for the map. Use **Map layers** to hide routes, stops or
-   vehicles. Zoom in for local streets and more markers.
+   list or down for the map. On a crowded route, zoom in or hide vehicles
+   under **Map layers** to select more stops. Small dots show stops without
+   room for a separate button. The route list includes every stop.
 3. Use **Nearest stop** to select a stop within 5 km. Rider coordinates stay
    in the browser. Distance is straight-line. Location permission is optional.
+   Aayo [loads nearby streets](docs/geography.md#downloads-and-browser-delivery)
+   as you move the map. These requests reveal the area in view to the host.
 4. Bookmark a stop or route. **Saved** works on this device as a guest.
    **Sign in → Sign up** creates a rider. Copy guest bookmarks explicitly
    and set a home stop, preferred vehicle type and language in **My account**.

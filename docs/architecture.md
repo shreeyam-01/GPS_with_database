@@ -69,8 +69,14 @@ sequenceDiagram
     F->>S: Replace device fix and commit
     H-->>D: 202 accepted
   end
-  R->>H: GET /api/network
-  H-->>R: Stops, routes, mode, source and version
+  par Catalogue
+    R->>H: GET /api/network
+    H-->>R: Stops, routes, mode, source and version
+  and First GPS snapshot
+    R->>H: GET /api/live
+    H-->>R: Shared snapshot with networkVersion
+  end
+  R->>R: Match versions before calculating predictions
   loop Visible rider page, every 5 seconds
     R->>H: GET /api/live
     H-->>R: Shared snapshot with networkVersion
@@ -97,7 +103,9 @@ and its distance along the assigned shape.
 | --- | --- | --- |
 | `GET /api/network` | `Network`: `routes`, `stops`, `source`, `demo`, `version` | Load once, build an index and revalidate when service changes. |
 | `GET /api/live` | `Snapshot`: `time`, `networkVersion`, `vehicles` | Replace the previous snapshot. An empty list is valid. |
-| `GET /valley.json`, `GET /streets.json` | Vector paths and labels | Draw [local street data](geography.md). The second layer is optional at low zoom. |
+| `GET /valley.json`, `GET /streets.json` | WGS84 paths and labels | Download the [street databases](geography.md) for reuse. |
+| `GET /assets/valley-<hash>.json`, `GET /assets/streets-<hash>.json` | Overview and detail indexes | Draw the major roads, land and water; look up labels and road tiles for the current view. |
+| `GET /assets/local-<hash>.json`, `GET /assets/detail-<hash>.json` | Encoded paths | Load the whole roads in each group as the rider pans and zooms. The indexes supply the URLs. |
 | `GET /healthz` | `status` and, on success, `mode` | Check [readiness](maintenance.md), independently of vehicle freshness. |
 
 Each vehicle includes public `id`, `name`, `routeId`, `point`, `recordedAt`,
@@ -244,20 +252,50 @@ and protect every copy.
 ## Caching and drawing
 
 - The [HTTP layer](../backend/src/responses.ts) serves only known build files.
-  Fingerprinted assets have a one-year immutable lifetime. HTML, notices,
-  map data and the catalogue revalidate with weak ETags. Eligible payloads
-  over 1 KiB are gzip-compressed once per representation.
+  At startup it verifies the map file hashes and checks that every referenced
+  road tile exists. Fingerprinted assets have a one-year immutable lifetime.
+  HTML, notices, the original map downloads and the catalogue revalidate
+  with weak ETags. Eligible payloads over 1 KiB are gzip-compressed once per
+  representation.
 - The server shares a serialized live snapshot for up to one second. Fleet
   edits invalidate it immediately. Live, session, admin and health responses
-  use `no-store`. The [rider query](../frontend/src/rider/network.tsx) refreshes
-  visible pages every five seconds and keeps the catalogue fresh for five
-  minutes. The dashboard refreshes every ten seconds.
+  use `no-store`.
+- On a cold [rider page](../frontend/src/main.tsx), TanStack Query starts
+  the first GPS read alongside the catalogue. A slow first report leaves
+  route directions available while the planner checks departures. Opening
+  the sign-in page alone skips this GPS read. The [rider query](../frontend/src/rider/network.tsx)
+  refreshes visible pages every five seconds and keeps the catalogue fresh
+  for five minutes. The dashboard refreshes every ten seconds.
 - [Canvas rendering](../frontend/src/map/TransitMap.tsx) separates the streets
-  from the transit overlay. Spatial batches limit street drawing to the
-  viewport. Short pans and pinches reuse buffered pixels. Detailed streets
-  load around zoom 16. Markers favor the selected vehicle and avoid collisions,
-  with at most 48 vehicle symbols. Search and route lists reach vehicles
-  hidden at a given zoom. The map needs no remote tile or font requests.
+  from the transit overlay. The [street queries](../frontend/src/map/useStreets.ts)
+  fetch road tiles for a canvas slightly larger than the map. A short pan
+  moves this canvas without new requests. Small zooms scale it temporarily
+  and redraw at full resolution after 130 ms of inactivity. Going beyond
+  the buffer starts a new drawing immediately. Detailed streets load around
+  zoom 16. A missing tile leaves the other roads visible and shows a warning
+  beside the attribution.
+  The [map indexes and tiles](geography.md#downloads-and-browser-delivery)
+  and fonts all come from this server. The map fetches omit cookies and
+  referrers. Their URLs can still reveal which area is in view, so keep
+  request details out of access logs.
+- [Marker placement](../frontend/src/map/markers.ts) uses the same map space
+  for controls, terminal names, vehicles, stop buttons and street labels.
+  A `ResizeObserver` measures the controls. The browser measures English or
+  Nepali terminal names when the selection, language, width or font changes.
+  Panning and GPS updates reuse those measurements.
+- When a GPS fix changes, a vehicle can slide between positions over 650 ms.
+  The map checks the full rectangle the button would cross against the new
+  controls, pins, captions, stop buttons, other vehicles and their movements.
+  If space is tight, the marker moves directly to the new fix. Changing the
+  view cancels the animation. Reduced motion skips it.
+- The map prioritizes a selected vehicle and shows at most 48 vehicle symbols.
+  On a route it reserves the endpoints, then tries to fit a vehicle and an
+  intermediate stop before filling the remaining space. If every visible
+  vehicle is covered, a line can connect one displaced symbol to its GPS fix.
+  Stop dots stay at their coordinates. A transparent 24 × 24 CSS pixel button
+  can move up to 6 px around its dot. If it cannot fit, the map draws a smaller
+  dot without a button. Zoom, layer controls, search and the route list give
+  riders other ways to find a stop.
 - The [GPS reporting area](devices.md#send-a-gps-fix) extends beyond the
   [street extract](geography.md#drawing-conventions). Selecting a vehicle
   outside that extract shows its last coordinates and the assigned route.
