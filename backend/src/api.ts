@@ -14,7 +14,12 @@ import {
   vehicleInput,
 } from "./validation";
 
-export function createApi(store: FleetStore, config: Settings, clock = Date.now) {
+export function createApi(
+  store: FleetStore,
+  config: Settings,
+  clock = Date.now,
+  maintenanceReady = () => true,
+) {
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.header("X-Content-Type-Options", "nosniff");
@@ -43,8 +48,19 @@ export function createApi(store: FleetStore, config: Settings, clock = Date.now)
   const catalogue = jsonResource(network);
   let cached: { at: number; revision: number; send: ReturnType<typeof jsonResource> } | undefined;
   app.get("/healthz", (c) => {
-    store.db.query("SELECT 1").get();
-    return c.json({ status: "ok", mode: config.demo ? "demo" : "live" });
+    c.header("Cache-Control", "no-store");
+    try {
+      if (
+        maintenanceReady() &&
+        store.db.query<{ demo: number }, []>("SELECT demo FROM settings WHERE singleton=1").get()
+          ?.demo === Number(config.demo)
+      ) {
+        return c.json({ status: "ok", mode: config.demo ? "demo" : "live" });
+      }
+    } catch {
+      // A failed read and an invalid mode expose the same public response.
+    }
+    return c.json({ status: "unavailable" }, 503);
   });
   app.get("/api/network", (c) => catalogue(c));
   app.get("/api/live", (c) => {

@@ -3,6 +3,7 @@ import { loadCatalogue, pilot } from "./catalogue";
 import { settings } from "./config";
 import { openDatabase } from "./database";
 import { FleetStore } from "./fleet";
+import { startMaintenance } from "./maintenance";
 import { mountWeb } from "./responses";
 import { runSimulator, simulate } from "./simulator";
 
@@ -32,51 +33,68 @@ async function main() {
       "Pilot routes, stops and fares are illustrative. Supply operator data via NETWORK_PATH before public service.",
     );
   const db = openDatabase(config.database, config.demo);
-  const store = new FleetStore(db, network);
-  store.prune(Date.now());
-  const app = createApi(store, config);
-  if (!args.includes("--api-only")) {
-    try {
-      await mountWeb(app, config.webRoot);
-    } catch (error) {
-      db.close();
-      throw new Error(`Could not load ${config.webRoot}. Run bun run build first.`, {
-        cause: error,
-      });
-    }
-  }
-  const units = config.demo ? simulate(network, config.size) : [];
-  const server = Bun.serve({
-    hostname: config.host,
-    port: config.port,
-    maxRequestBodySize: 8192,
-    idleTimeout: 15,
-    fetch: (req) => app.fetch(req),
-  });
-  let stopSimulator: (() => void) | undefined;
+  let maintenance: ReturnType<typeof startMaintenance> | undefined;
   try {
-    if (config.demo) {
-      store.provision(units);
-      if (units.length)
-        stopSimulator = await runSimulator(`http://${config.host}:${config.port}`, units);
+    const store = new FleetStore(db, network);
+    const cleanup = startMaintenance(store);
+    maintenance = cleanup;
+    // The simulator needs the HTTP listener for its first round of reports.
+    // Advertise readiness only after the complete fleet has checked in.
+    let initialized = false;
+    const app = createApi(store, config, Date.now, () => initialized && cleanup.ready());
+    if (!args.includes("--api-only")) {
+      try {
+        await mountWeb(app, config.webRoot);
+      } catch (error) {
+        throw new Error(`Could not load ${config.webRoot}. Run bun run build first.`, {
+          cause: error,
+        });
+      }
     }
+    const units = config.demo ? simulate(network, config.size) : [];
+    const server = Bun.serve({
+      hostname: config.host,
+      port: config.port,
+      maxRequestBodySize: 8192,
+      idleTimeout: 15,
+      fetch: (req) => app.fetch(req),
+    });
+    let stopSimulator: (() => void) | undefined;
+    try {
+      if (config.demo) {
+        store.provision(units);
+        if (units.length)
+          stopSimulator = await runSimulator(`http://${config.host}:${config.port}`, units);
+      }
+    } catch (error) {
+      await server.stop(true);
+      throw error;
+    }
+    initialized = true;
+    const shutdown = async () => {
+      if (!initialized) return;
+      initialized = false;
+      cleanup.stop();
+      stopSimulator?.();
+      try {
+        await server.stop();
+      } catch {
+        console.error("Server shutdown failed.");
+        process.exitCode = 1;
+      } finally {
+        db.close();
+      }
+    };
+    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", shutdown);
+    console.log(
+      `Aayo · ${config.demo ? `demo · ${units.length} simulated vehicles` : "live GPS"} · ${config.origin}`,
+    );
   } catch (error) {
-    await server.stop(true);
+    maintenance?.stop();
     db.close();
     throw error;
   }
-  const timer = setInterval(() => store.prune(Date.now()), 3600_000);
-  const shutdown = async () => {
-    stopSimulator?.();
-    clearInterval(timer);
-    await server.stop();
-    db.close();
-  };
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
-  console.log(
-    `Aayo · ${config.demo ? `demo · ${units.length} simulated vehicles` : "live GPS"} · ${config.origin}`,
-  );
 }
 
 main().catch((error) => {
