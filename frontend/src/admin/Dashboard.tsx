@@ -1,0 +1,359 @@
+import { type Device, type Fleet, FRESH_MS, type Network, type Vehicle } from "@aayo/transit";
+import {
+  Activity,
+  BusFront,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Cpu,
+  History,
+  Pencil,
+  Plus,
+  Radio,
+  Search,
+  Waypoints,
+} from "lucide-react";
+import { useRef, useState } from "react";
+import { type Edit, Editor } from "./Editor";
+
+type Props = { network: Network; fleet: Fleet; refresh: () => void; onExpired: () => void };
+type View = "Vehicles" | "Devices" | "Events";
+const pageSize = 12;
+const clock = new Intl.DateTimeFormat(undefined, {
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
+function health(device: Device | undefined, time: number) {
+  if (!device) return "No device";
+  if (!device.enabled) return "Disabled";
+  if (!device.vehicleId) return "Unassigned";
+  if (device.lastFix === null) return "No fix";
+  if (time - device.lastFix > FRESH_MS) return "Stale";
+  return device.offRoute ? "Off route" : "Live";
+}
+
+function age(ms: number) {
+  if (ms < 1000) return "Just now";
+  if (ms < 60000) return `${Math.floor(ms / 1000)}s ago`;
+  if (ms < 3600000) return `${Math.floor(ms / 60000)}m ago`;
+  if (ms < 86400000) return `${Math.floor(ms / 3600000)}h ago`;
+  return `${Math.floor(ms / 86400000)}d ago`;
+}
+
+export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
+  const [virtual, setVirtual] = useState(
+    () =>
+      fleet.vehicles.some((v) => v.simulated) &&
+      ![...fleet.vehicles, ...fleet.devices].some((v) => !v.simulated),
+  );
+  const [view, setView] = useState<View>("Vehicles");
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("");
+  const [page, setPage] = useState(0);
+  const list = useRef<HTMLElement>(null);
+  function changePage(next: number) {
+    setPage(next);
+    list.current?.focus({ preventScroll: true });
+    list.current?.scrollIntoView({ block: "start" });
+  }
+  const [edit, setEdit] = useState<Edit>();
+  const [notice, setNotice] = useState("");
+  const routes = new Map(network.routes.map((r) => [r.id, r]));
+  const vehicles = fleet.vehicles.filter((v) => v.simulated === virtual);
+  const devices = fleet.devices.filter((d) => d.simulated === virtual);
+  const byVehicle = new Map(devices.map((d) => [d.vehicleId, d]));
+  const byId = new Map(vehicles.map((v) => [v.id, v]));
+  const { time } = fleet;
+  const feeds = devices.map((d) => health(d, time));
+  const stats = [
+    { name: "Vehicles", count: vehicles.length, icon: BusFront },
+    { name: "Devices", count: devices.length, icon: Cpu },
+    { name: "Live", count: feeds.filter((s) => s === "Live").length, icon: Radio },
+    { name: "Off route", count: feeds.filter((s) => s === "Off route").length, icon: Waypoints },
+    { name: "Stale", count: feeds.filter((s) => s === "Stale").length, icon: Clock3 },
+  ];
+  const isVehicle = view === "Vehicles";
+  const events = view === "Events";
+  const query = search.trim().toLowerCase();
+  function row(vehicle?: Vehicle, device?: Device) {
+    const route = vehicle && routes.get(vehicle.routeId);
+    const status = health(device, time);
+    return { vehicle, device, route, status };
+  }
+  const rows = (
+    isVehicle
+      ? vehicles.map((v) => row(v, byVehicle.get(v.id)))
+      : devices.map((d) => row(d.vehicleId ? byId.get(d.vehicleId) : undefined, d))
+  ).filter(
+    ({ vehicle, device, route, status }) =>
+      (!filter || status === filter) &&
+      [vehicle?.name, vehicle?.id, device?.id, route?.code, route?.mode]
+        .join(" ")
+        .toLowerCase()
+        .includes(query),
+  );
+  const logs = fleet.events.filter((e) => `${e.action} ${e.subject}`.toLowerCase().includes(query));
+  const total = events ? logs.length : rows.length;
+  const current = Math.min(page, Math.max(0, Math.ceil(total / pageSize) - 1));
+  const start = current * pageSize;
+  function show(next: View, status = "") {
+    setView(next);
+    setFilter(status);
+    setSearch("");
+    setPage(0);
+    setNotice("");
+  }
+  function open(item: Edit) {
+    setNotice("");
+    setEdit(item);
+  }
+  return (
+    <>
+      <div className="aa-title">
+        <div>
+          <h1>Fleet overview</h1>
+          <p>
+            <Activity />
+            Updated {clock.format(time)} · Refreshes every 10s
+          </p>
+        </div>
+        {(virtual ||
+          fleet.vehicles.some((v) => v.simulated) ||
+          fleet.devices.some((d) => d.simulated)) && (
+          <div className="aa-switch">
+            {["Actual", "Simulated"].map((label, i) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={virtual === Boolean(i)}
+                onClick={() => {
+                  setVirtual(Boolean(i));
+                  show(events ? "Vehicles" : view);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="aa-card aa-stats">
+        {stats.map(({ name, count, icon: Icon }) => (
+          <button
+            key={name}
+            type="button"
+            data-health={name}
+            onClick={() =>
+              show(
+                name === "Vehicles" ? "Vehicles" : "Devices",
+                name === "Vehicles" || name === "Devices" ? "" : name,
+              )
+            }
+          >
+            <span>
+              <Icon />
+              {name}
+            </span>
+            <strong>{count}</strong>
+          </button>
+        ))}
+      </div>
+      <section className="aa-card aa-list" ref={list} tabIndex={-1} aria-label={view}>
+        <div className="aa-tabs">
+          {(["Vehicles", "Devices", "Events"] as const).map((tab) => (
+            <button key={tab} type="button" aria-pressed={view === tab} onClick={() => show(tab)}>
+              {tab === "Vehicles" ? <BusFront /> : tab === "Devices" ? <Cpu /> : <History />}
+              {tab}
+            </button>
+          ))}
+        </div>
+        <div className="aa-tools">
+          <label className="aa-search">
+            <Search />
+            <input
+              type="search"
+              aria-label={`Search ${view.toLowerCase()}`}
+              placeholder={events ? "Search events" : "Search name, ID or route"}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
+            />
+          </label>
+          {!events && (
+            <>
+              <select
+                aria-label="Feed status"
+                value={filter}
+                onChange={(e) => {
+                  setFilter(e.target.value);
+                  setPage(0);
+                }}
+              >
+                <option value="">All statuses</option>
+                {[
+                  "Live",
+                  "Off route",
+                  "Stale",
+                  "No fix",
+                  "Disabled",
+                  isVehicle ? "No device" : "Unassigned",
+                ].map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="aa-primary"
+                onClick={() => open({ kind: isVehicle ? "vehicle" : "device" })}
+              >
+                <Plus />
+                Add {isVehicle ? "vehicle" : "device"}
+              </button>
+            </>
+          )}
+        </div>
+        {notice && <p role="status">{notice}</p>}
+        {events ? (
+          <p>Recent activity across the fleet</p>
+        ) : (
+          virtual && <p>Simulated records are read-only. New records go to Actual.</p>
+        )}
+        {total === 0 ? (
+          <div className="aa-empty">
+            <strong>{search || filter ? "No matches" : `No ${view.toLowerCase()} yet`}</strong>
+            {(search || filter) && (
+              <button type="button" onClick={() => show(view)}>
+                Clear filters
+              </button>
+            )}
+          </div>
+        ) : events ? (
+          <ul>
+            {logs.slice(start, start + pageSize).map((event) => (
+              <li className="aa-event" key={`${event.at}:${event.action}:${event.subject}`}>
+                <strong>{event.action.replace(/[._-]/g, " ")}</strong>
+                <span>{event.subject}</span>
+                <time dateTime={new Date(event.at).toISOString()}>
+                  {new Date(event.at).toLocaleString()}
+                </time>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <>
+            <div className="aa-row aa-head" aria-hidden="true">
+              <span>{isVehicle ? "Vehicle" : "Device"}</span>
+              <span>{isVehicle ? "Device" : "Vehicle"}</span>
+              <span>Route</span>
+              <span>Feed</span>
+              <span>Last fix</span>
+            </div>
+            <ul>
+              {rows.slice(start, start + pageSize).map(({ vehicle, device, route, status }) => {
+                const id = isVehicle ? vehicle?.id : device?.id;
+                const vehicleLabel = vehicle ? (
+                  <span>
+                    <strong>{vehicle.name}</strong>
+                    <small>{vehicle.id}</small>
+                  </span>
+                ) : (
+                  "Unassigned"
+                );
+                const tracker = device?.id ?? "No device";
+                const fix = device?.lastFix;
+                return (
+                  <li className="aa-row" key={id}>
+                    <div>{isVehicle ? vehicleLabel : <strong>{tracker}</strong>}</div>
+                    <div>{isVehicle ? tracker : vehicleLabel}</div>
+                    <div>
+                      {route ? (
+                        <span className="aa-route">
+                          <i style={{ backgroundColor: route.color }} />
+                          {route.code} · {route.mode}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </div>
+                    <span className="aa-badge" data-health={status}>
+                      {status}
+                    </span>
+                    <div>
+                      {fix != null ? (
+                        <time
+                          title={new Date(fix).toLocaleString()}
+                          dateTime={new Date(fix).toISOString()}
+                        >
+                          {age(time - fix)}
+                        </time>
+                      ) : (
+                        "—"
+                      )}
+                    </div>
+                    {!virtual && (
+                      <button
+                        type="button"
+                        aria-label={`Edit ${isVehicle ? "vehicle" : "device"} ${id}`}
+                        onClick={() =>
+                          open(
+                            isVehicle ? { kind: "vehicle", vehicle } : { kind: "device", device },
+                          )
+                        }
+                      >
+                        <Pencil />
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+        {total > 0 && (
+          <div className="aa-pagination">
+            <span aria-live="polite">
+              {start + 1}–{Math.min(start + pageSize, total)} of {total}
+            </span>
+            <button
+              type="button"
+              aria-label="Previous page"
+              disabled={!current}
+              onClick={() => changePage(current - 1)}
+            >
+              <ChevronLeft />
+            </button>
+            <button
+              type="button"
+              aria-label="Next page"
+              disabled={start + pageSize >= total}
+              onClick={() => changePage(current + 1)}
+            >
+              <ChevronRight />
+            </button>
+          </div>
+        )}
+      </section>
+      {edit && (
+        <Editor
+          edit={edit}
+          fleet={fleet}
+          network={network}
+          onExpired={onExpired}
+          close={() => setEdit(undefined)}
+          saved={(message, created) => {
+            if (created) {
+              setVirtual(false);
+              show(edit.kind === "vehicle" ? "Vehicles" : "Devices");
+            }
+            setNotice(message);
+            refresh();
+          }}
+        />
+      )}
+    </>
+  );
+}
