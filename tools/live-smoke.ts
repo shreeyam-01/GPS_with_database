@@ -99,6 +99,16 @@ async function live<T>(dir: string, run: (request: RequestApi) => Promise<T>) {
     const health = (await (await request("/healthz")).json()) as { status: string; mode: string };
     check(health.status === "ok" && health.mode === "live", "Expected healthy live server");
     check((await request("/")).headers.get("Content-Type")?.includes("text/html"), "Missing UI");
+    const notices = await (await request("/licenses.txt")).text();
+    for (const credit of [
+      "Lucide Icons",
+      "Inter Project",
+      "Noto Project",
+      "Tailwind Labs",
+      "Meta Platforms",
+      "Tanner Linsley",
+    ])
+      check(notices.includes(credit), `Missing browser notice: ${credit}`);
     const network = (await (await request("/api/network")).json()) as Network;
     check(network.demo === false, "Network marked as demo");
     return await run(request);

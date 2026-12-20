@@ -1,9 +1,40 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+const licenses = "licenses.txt";
+const resolve = createRequire(import.meta.url).resolve;
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  build: { license: { fileName: licenses } },
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: "aayo-asset-licenses",
+      apply: "build",
+      // Vite collects JavaScript licenses. Include fonts and generated styles as well.
+      generateBundle: {
+        order: "post",
+        handler(_, bundle) {
+          const file = bundle[licenses];
+          if (file?.type !== "asset" || typeof file.source !== "string")
+            throw new Error("Missing browser dependency notices");
+          for (const name of [
+            "@fontsource-variable/inter",
+            "@fontsource-variable/noto-sans-devanagari",
+            "tailwindcss",
+          ]) {
+            const dir = dirname(resolve(`${name}/package.json`));
+            file.source += `\n## ${name}\n\n${readFileSync(join(dir, "LICENSE"), "utf8")}\n`;
+          }
+        },
+      },
+    },
+  ],
   server: {
     host: "127.0.0.1",
     port: 5173,

@@ -709,6 +709,29 @@ export function Rider() {
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
               © OpenStreetMap contributors · ODbL
             </a>
+            <p>
+              {t("Download map data:", "नक्साको डेटा डाउनलोड गर्नुहोस्:")}{" "}
+              <a href="/valley.json" download>
+                {t("Valley", "उपत्यका")}
+              </a>
+              {" · "}
+              <a href="/streets.json" download>
+                {t("Streets", "सडक")}
+              </a>
+              {network.source === "pilot" && (
+                <>
+                  {" · "}
+                  <a href="/api/network" download="pilot.json">
+                    {t("Pilot routes", "नमुना मार्ग")}
+                  </a>
+                </>
+              )}
+            </p>
+            {import.meta.env.PROD && (
+              <a href="/licenses.txt" target="_blank" rel="noreferrer">
+                {t("Software and font licenses", "सफ्टवेयर र फन्टका अनुमतिपत्र")}
+              </a>
+            )}
           </div>
         </Modal>
       )}

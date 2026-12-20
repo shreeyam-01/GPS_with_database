@@ -160,4 +160,5 @@ test("a changed network refreshes before matching a new snapshot", async ({ page
   await page.getByRole("button", { name: "GPS feed" }).click();
   await expect(page.getByText(/operator supplied/)).toBeVisible();
   await expect(page.getByText(/illustrative/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Pilot routes" })).toHaveCount(0);
 });

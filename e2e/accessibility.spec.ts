@@ -25,6 +25,19 @@ test("rider screens and stop search pass the automated accessibility checks", as
   await expect(page.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^B1 Bhaktapur / })).toBeVisible();
   await check(page, "Departures");
+  await page.getByRole("button", { name: "Simulation", exact: true }).click();
+  const info = page.getByRole("dialog", { name: "Service information" });
+  await expect(info.getByText(/Routes, stops and fares are illustrative/)).toBeVisible();
+  for (const [name, url] of [
+    ["Valley", "/valley.json"],
+    ["Streets", "/streets.json"],
+    ["Pilot routes", "/api/network"],
+    ["Software and font licenses", "/licenses.txt"],
+  ]) {
+    await expect(info.getByRole("link", { name, exact: true })).toHaveAttribute("href", url);
+  }
+  await check(page, "Service information and data credits");
+  await info.getByRole("button", { name: "Close" }).click();
   const trigger = page.getByRole("button", { name: /Search stops, routes or vehicles/ });
   await trigger.focus();
   await trigger.press("Enter");
