@@ -7,6 +7,13 @@ import { startMaintenance } from "./maintenance";
 import { mountWeb } from "./responses";
 import { runSimulator, simulate } from "./simulator";
 
+function finish(code: number) {
+  // Bun's watcher stays alive on an idle event loop. Let the dev launcher
+  // stop Vite when the API shuts down or cannot bind its port.
+  if (process.execArgv.includes("--watch")) process.exit(code);
+  process.exitCode = code;
+}
+
 async function main() {
   process.umask(0o077);
   const args = process.argv.slice(2);
@@ -76,20 +83,23 @@ async function main() {
       initialized = false;
       cleanup.stop();
       stopSimulator?.();
+      let code = 0;
       try {
         await server.stop();
       } catch {
         console.error("Server shutdown failed.");
-        process.exitCode = 1;
+        code = 1;
       } finally {
         db.close();
       }
+      finish(code);
     };
     process.on("SIGINT", shutdown);
     process.on("SIGTERM", shutdown);
-    console.log(
-      `Aayo · ${config.demo ? `demo · ${units.length} simulated vehicles` : "live GPS"} · ${config.origin}`,
-    );
+    const mode = config.demo
+      ? `demo · ${units.length} simulated vehicle${units.length === 1 ? "" : "s"}`
+      : "live GPS";
+    console.log(`Aayo · ${mode} · ${config.origin}`);
   } catch (error) {
     maintenance?.stop();
     db.close();
@@ -99,5 +109,5 @@ async function main() {
 
 main().catch((error) => {
   console.error(error instanceof Error ? error.message : "Server startup failed.");
-  process.exitCode = 1;
+  finish(1);
 });
