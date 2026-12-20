@@ -1,4 +1,5 @@
 import type { Point } from "@aayo/transit";
+import type { Box } from "./markers";
 import { type Camera, type Size, world, type XY } from "./viewport";
 
 type Kind = "city" | "district" | "place" | "airport" | "landmark" | "road";
@@ -155,36 +156,15 @@ export function paintBase(
   roads(g.major, 6.7);
 }
 
-type Box = XY & { w: number; h: number };
-
 export function paintLabels(
   ctx: CanvasRenderingContext2D,
   size: Size,
   view: Camera,
   labels: MapLabel[],
-  pins: XY[],
-  markers: XY[],
-  mobile: boolean,
+  occupied: Box[],
 ) {
   const { scale } = view;
-  const boxes: Box[] = [
-    ...pins.map(({ x, y }) => ({ x, y: y - 24, w: 76, h: 40 })),
-    ...markers.map(({ x, y }) => ({ x, y, w: 22, h: 22 })),
-  ];
-  if (mobile) {
-    boxes.push(
-      { x: size.width / 2, y: 33, w: size.width / 2, h: 32 },
-      { x: size.width - 32, y: 96, w: 29, h: 26 },
-    );
-  } else {
-    boxes.push({ x: 144, y: 44, w: 135, h: 29 }, { x: size.width - 44, y: 45, w: 28, h: 28 });
-  }
-  boxes.push({
-    x: size.width - 38,
-    y: size.height - (mobile ? 81 : 134),
-    w: 34,
-    h: mobile ? 54 : 110,
-  });
+  const boxes = [...occupied];
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.globalAlpha = 1;

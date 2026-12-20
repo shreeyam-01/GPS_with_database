@@ -51,11 +51,12 @@ export function fit(points: Point[], size: Size, preferred = 0.17, labels = fals
     bottom = Math.max(bottom, y);
   }
   if (!points.length) return constrain({ x: 0, y: 0, scale: preferred }, size);
-  const padding = size.width < 650 ? (labels ? 77 : 62) : 96;
+  // Leave room for the right-hand tools and the 24px terminal buttons.
+  const padding = size.width < 650 ? (labels ? 84 : 62) : 96;
   // The search bar or count covers the first 65 px. Pin labels sit 53 px above
   // their coordinates. Keep that headroom when fitting a line automatically.
   const topInset = labels ? (size.height < 350 ? 85 : 126) : padding;
-  const bottomInset = labels ? Math.min(65, size.height * 0.19) : padding;
+  const bottomInset = labels ? clamp(size.height * 0.19, 55, 65) : padding;
   // Only raise the zoom ceiling for a selected path shorter than 150 screen
   // pixels. Keep the usual framing for longer routes and respect both insets.
   const shortPathScale = labels ? 150 / Math.max(right - left, bottom - top, 1) : 0;
@@ -65,14 +66,19 @@ export function fit(points: Point[], size: Size, preferred = 0.17, labels = fals
     Math.max(labels ? 40 : 120, size.height - topInset - bottomInset) / Math.max(bottom - top, 1),
   );
   const y = (top + bottom) / 2 - (topInset - bottomInset) / (2 * scale);
-  const view = constrain({ x: (left + right) / 2, y, scale }, size);
-  if (points.length === 1 && inMap(points[0])) {
-    // Keep a selected stop or vehicle clear of the search bar and map tools
-    // even at the extract boundary. Never move the marker off its actual fix.
-    const dx = Math.max(0, size.width / 2 - 100) / view.scale;
-    const dy = Math.max(0, size.height / 2 - 125) / view.scale;
-    view.x = clamp(view.x, left - dx, left + dx);
-    view.y = clamp(view.y, top - dy, top + dy);
+  const fitted = { x: (left + right) / 2, y, scale };
+  const view = constrain(fitted, size);
+  // A corridor spanning the whole extract needs a wider frame than a
+  // manually zoomed map, or a terminal can end up outside the viewport.
+  if (labels && scale < view.scale) return fitted;
+  if (labels || (points.length === 1 && inMap(points[0]))) {
+    // At the extract boundary, prioritise the selected fix or route over
+    // filling the viewport. Keep pins inside the control-free rectangle.
+    const dx = Math.max(0, size.width / 2 - (labels ? padding : 100)) / view.scale;
+    const above = Math.max(0, size.height / 2 - (labels ? topInset : 125)) / view.scale;
+    const below = Math.max(0, size.height / 2 - (labels ? bottomInset : 125)) / view.scale;
+    view.x = clamp(view.x, right - dx, left + dx);
+    view.y = clamp(view.y, bottom - below, top + above);
   }
   return view;
 }
@@ -87,6 +93,7 @@ export function scaleBar(scale: number) {
 /** Keep the street beneath the pointer fixed during wheel and pinch gestures. */
 export function zoom(camera: Camera, size: Size, factor: number, anchor: XY): Camera {
   const { scale } = constrain({ ...camera, scale: camera.scale * factor }, size);
+  if (factor < 1 && scale >= camera.scale) return camera;
   const change = 1 / camera.scale - 1 / scale;
   return constrain(
     {

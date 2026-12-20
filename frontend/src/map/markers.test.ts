@@ -1,0 +1,131 @@
+import { expect, test } from "bun:test";
+import type { Stop, TrackedVehicle } from "@aayo/transit";
+import { pinLabels, place, type Viewport } from "./markers";
+import { fit, screen } from "./viewport";
+
+const size: Viewport = { width: 390, height: 376, controls: [] };
+const bus: TrackedVehicle = {
+  id: "test",
+  name: "Valley One",
+  routeId: "B1",
+  point: [85.31622, 27.70615],
+  heading: 90,
+  speed: 17,
+  distance: 0,
+  direction: 1,
+  recordedAt: 0,
+  offRoute: false,
+};
+const view = fit([bus.point], size);
+const center = screen(bus.point, view, size);
+
+function symbol(name: string, dx: number, dy: number) {
+  const stop: Stop = { id: name, name, nameNe: name, point: bus.point };
+  return { stop, xy: { x: center.x + dx, y: center.y + dy } };
+}
+
+test("a stop near a vehicle keeps a full target around the original dot", () => {
+  const near = symbol("near", 28, 0);
+  const covered = symbol("covered", -10, 0);
+  const { markers, stopButtons } = place([bus], view, size, [], [], [near, covered]);
+  expect(markers[0].xy).toEqual(center);
+  expect(stopButtons.has(covered.stop)).toBe(false);
+  const target = stopButtons.get(near.stop);
+  if (!target) throw new Error("Missing adjacent stop");
+  expect(target.x - 12).toBeGreaterThan(center.x + 19);
+  expect(Math.hypot(target.x - near.xy.x, target.y - near.xy.y)).toBeLessThanOrEqual(6);
+  expect(place([], view, size, [], [], [near, covered]).stopButtons.size).toBe(2);
+});
+
+test("a 24px stop target can meet the sheet edge but cannot overlap it", () => {
+  const frame = { ...size, controls: [{ ...center, w: 150, h: 13 }] };
+  const fits = symbol("fits", 0, -19);
+  const crowded = symbol("crowded", 60, -18.5);
+  const { stopButtons } = place([], view, frame, [], [], [fits, crowded]);
+  expect(stopButtons.get(fits.stop)?.y).toBe(center.y - 25);
+  expect(stopButtons.has(crowded.stop)).toBe(false);
+});
+
+test("the first visible vehicle leaves room for a transfer before a second vehicle", () => {
+  const pins = [
+    { x: 50, y: center.y },
+    { x: 340, y: center.y },
+  ];
+  const labels = pinLabels(pins, [74, 74], size);
+  const second: TrackedVehicle = { ...bus, id: "second", point: [85.32122, 27.70615] };
+  const change = symbol("change", 84, 0);
+  const fleet = [bus, second];
+  expect(place(fleet, view, size, pins, labels, []).markers).toHaveLength(2);
+  const { markers, stopButtons } = place(fleet, view, size, pins, labels, [change]);
+  expect(markers.map(({ vehicle }) => vehicle.id)).toEqual([bus.id]);
+  expect(stopButtons.has(change.stop)).toBe(true);
+});
+
+test("route order breaks ties for crowded stops and preserves the selected vehicle tag", () => {
+  const first = symbol("first", -90, 0);
+  const second = symbol("second", -88, 4);
+  const underTag = symbol("under tag", 0, 42);
+  const stops = [first, second, underTag];
+  const selected = place([bus], view, size, [], [], stops, bus);
+  expect([...selected.stopButtons.keys()]).toEqual([first.stop]);
+  expect(selected.markers).toHaveLength(1);
+  expect(place([bus], view, size, [], [], stops).stopButtons.has(underTag.stop)).toBe(true);
+});
+
+test("panning beneath the controls never leaves a covered target in the tab order", () => {
+  const toolbar = { ...center, w: 20, h: 20 };
+  const covered = { ...size, controls: [toolbar] };
+  const pins = [center, { x: center.x + 80, y: center.y }];
+  const labels = pinLabels(pins, [100, 100], covered);
+  expect(place([], view, covered, pins, labels, []).pinButtons).toEqual([false, true]);
+  expect(place([], view, covered, [], [], [], bus).markers).toHaveLength(0);
+  const nearBottom = { ...view, y: view.y - (center.y - 30) / view.scale };
+  const { markers } = place([], nearBottom, size, [], [], [], bus);
+  expect(markers[0].tag).toBe("above");
+  expect(place([], view, size, [], [], [], bus).markers[0].tag).toBe("below");
+});
+
+test("a shuttle at the terminal stays tethered to its fix only when all vehicles are covered", () => {
+  const pins = [center, { x: center.x + 140, y: center.y }];
+  const labels = pinLabels(pins, [90, 90], size);
+  const { markers } = place([bus], view, size, pins, labels, []);
+  expect(markers).toHaveLength(1);
+  expect(markers[0].anchor).toEqual(center);
+  const { x, y } = markers[0].xy;
+  expect(Math.hypot(x - center.x, y - center.y)).toBe(40);
+  const other: TrackedVehicle = { ...bus, id: "other", point: [85.31622, 27.70115] };
+  const visible = place([bus, other], view, size, pins, labels, []);
+  expect(visible.markers).toHaveLength(1);
+  expect(visible.markers[0].vehicle).toBe(other);
+  expect(visible.markers[0].anchor).toBeUndefined();
+});
+
+test("short phone layouts share a row between terminal names without clipping either", () => {
+  const phone = {
+    width: 320,
+    height: 251,
+    controls: [
+      { x: 160, y: 35, w: 147, h: 23 },
+      { x: 286, y: 90, w: 21, h: 21 },
+      { x: 287, y: 180, w: 20, h: 44 },
+    ],
+  };
+  const pins = [
+    { x: 84, y: 106 },
+    { x: 233, y: 91 },
+  ];
+  for (const reverse of [false, true]) {
+    const widths = [67, 130];
+    const labels = reverse
+      ? pinLabels([...pins].reverse(), [...widths].reverse(), phone).reverse()
+      : pinLabels(pins, widths, phone);
+    const [a, b] = labels;
+    if (!a || !b) throw new Error("Both terminals need a label");
+    expect(a.below && b.below).toBe(true);
+    expect([a.w * 2, b.w * 2]).toEqual(widths);
+    expect(a.x + a.w).toBeLessThan(b.x - b.w);
+    expect(b.x + b.w).toBeLessThan(265);
+    expect(Math.abs(a.x - pins[0].x)).toBeLessThan(a.w);
+    expect(Math.abs(b.x - pins[1].x)).toBeLessThan(b.w);
+  }
+});

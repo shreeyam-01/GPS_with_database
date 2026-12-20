@@ -9,7 +9,7 @@ async function check(page: Page, screen: string) {
     );
     expect.soft(overflow, `${screen}: horizontal page overflow`).toBeLessThanOrEqual(1);
     const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();
     const problems = results.violations.map(({ id, nodes, helpUrl }) => ({
       id,

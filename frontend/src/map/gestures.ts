@@ -43,14 +43,18 @@ export function useGestures(size: Size, change: (fn: (view: Camera) => Camera) =
     points.current.set(event.pointerId, pos(event));
   };
   const move = (event: PointerEvent<HTMLDivElement>) => {
-    if (!points.current.has(event.pointerId)) return;
-    const before = center(points.current);
+    const previous = points.current.get(event.pointerId);
+    if (!previous) return;
     const point = pos(event);
+    if (point.x === previous.x && point.y === previous.y) return;
+    const before = center(points.current);
     if (!moved.current && Math.hypot(point.x - before.x, point.y - before.y) < 5) return;
-    if (!event.currentTarget.hasPointerCapture(event.pointerId))
-      event.currentTarget.setPointerCapture(event.pointerId);
+    if (event.type === "pointermove") {
+      if (!event.currentTarget.hasPointerCapture(event.pointerId))
+        event.currentTarget.setPointerCapture(event.pointerId);
+      setDragging(true);
+    }
     moved.current = true;
-    setDragging(true);
     points.current.set(event.pointerId, point);
     const after = center(points.current);
     change((view) => {
@@ -66,6 +70,9 @@ export function useGestures(size: Size, change: (fn: (view: Camera) => Camera) =
   };
   const up = (event: PointerEvent<HTMLDivElement>) => {
     if (event.type === "lostpointercapture" && event.target !== event.currentTarget) return;
+    // WebView may skip the last pointermove. Only a real release supplies
+    // a final position; cancellation and capture loss just retire the pointer.
+    if (event.type === "pointerup") move(event);
     points.current.delete(event.pointerId);
     if (points.current.size === 0) setDragging(false);
   };

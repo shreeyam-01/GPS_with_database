@@ -15,16 +15,8 @@ import {
   setup,
 } from "./geography";
 import { useGestures } from "./gestures";
-import {
-  type Camera,
-  constrain,
-  fit,
-  type Size,
-  scaleBar,
-  screen,
-  type XY,
-  zoom,
-} from "./viewport";
+import { type Box, pinLabels, place, type SymbolPoint, type Viewport, visible } from "./markers";
+import { type Camera, constrain, fit, type Size, scaleBar, screen, zoom } from "./viewport";
 import "./map.css";
 
 type Props = {
@@ -57,114 +49,6 @@ function linePortion(journey: Journey) {
       points: route.shape.slice(Math.min(from, to), Math.max(from, to) + 1),
     };
   });
-}
-
-function visible({ x, y }: XY, size: Size, margin: number) {
-  return x >= margin && x <= size.width - margin && y >= margin && y <= size.height - margin;
-}
-
-// Reserve the CSS maximum label size so changing language or loading fonts
-// needs no DOM measurements during pans. Keep the dots at their true positions.
-function pinLabels(pins: XY[], size: Size, mobile: boolean) {
-  const labels = pins.map(({ x, y }) => {
-    const besideTool = y < 170 || y > size.height - (mobile ? 140 : 256);
-    const right = size.width - (besideTool ? (mobile ? 60 : 74) : 6);
-    const width = Math.min(180, right - 6);
-    const left = Math.max(6, Math.min(x - width / 2, right - width));
-    return { left, right: left + width, below: y < 120 };
-  });
-  if (pins.length !== 2 || !pins.every((p) => visible(p, size, 0))) return labels;
-  const [a, b] = pins;
-  const [first, second] = labels;
-  if (first.right + 6 < second.left || second.right + 6 < first.left) return labels;
-  const center = (i: number) => pins[i].y + (labels[i].below ? 35 : -35);
-  if (
-    Math.abs(center(0) - center(1)) > 42 &&
-    Math.abs(center(0) - b.y) > 31 &&
-    Math.abs(center(1) - a.y) > 31
-  )
-    return labels;
-  // Put labels on the outsides of the pair when there's room above and below.
-  if (Math.min(a.y, b.y) >= 120 && Math.max(a.y, b.y) <= size.height - 88) {
-    first.below = a.y > b.y;
-    second.below = !first.below;
-  } else {
-    // Near the search bar or sheet, share the available row instead.
-    const [left, right] = a.x <= b.x ? labels : [second, first];
-    const mid = Math.max(left.left + 40, Math.min(right.right - 40, (a.x + b.x) / 2));
-    left.right = mid - 3;
-    right.left = mid + 3;
-  }
-  return labels;
-}
-
-/** Rank the selected unit first, then keep symbols separated while zoomed out. */
-function place(
-  vehicles: TrackedVehicle[],
-  view: Camera,
-  size: Size,
-  pins: XY[],
-  labels: ReturnType<typeof pinLabels>,
-  mobile: boolean,
-  selected?: TrackedVehicle,
-) {
-  const symbols: { vehicle: TrackedVehicle; xy: XY; anchor?: XY }[] = [];
-  const gap = size.width < 600 ? 62 : 75;
-  const candidates = selected ? [selected, ...vehicles] : vehicles;
-  const clear = ({ x, y }: XY) =>
-    (mobile
-      ? y >= 77 && !(x > size.width - 70 && y < 132) && y <= size.height - 45
-      : !((x < 294 || x > size.width - 88) && y < 85) && y <= size.height - 42) &&
-    !(x > size.width - 84 && y > size.height - (mobile ? 143 : 257));
-  const hitsPin = ({ x, y }: XY) =>
-    pins.some((pin, i) => {
-      const { left, right, below } = labels[i];
-      return (
-        (Math.abs(x - pin.x) < 34 && Math.abs(y - pin.y) < 34) ||
-        (x > left - 22 && x < right + 22 && Math.abs(y - pin.y - (below ? 35 : -35)) < 41)
-      );
-    });
-  let hidden: { vehicle: TrackedVehicle; xy: XY } | undefined;
-  for (const vehicle of candidates) {
-    const xy = screen(vehicle.point, view, size);
-    if (!visible(xy, size, 21)) continue;
-    if (vehicle !== selected && hitsPin(xy)) {
-      if (pins.length === 2) hidden ??= { vehicle, xy };
-      continue;
-    }
-    if (vehicle !== selected && !clear(xy)) continue;
-    if (
-      symbols.some(
-        (other) => Math.abs(xy.x - other.xy.x) < gap && Math.abs(xy.y - other.xy.y) < gap * 0.8,
-      )
-    )
-      continue;
-    symbols.push({ vehicle, xy });
-    if (symbols.length >= 48) break;
-  }
-  // A short shuttle can have its entire fleet at a terminal. Offset one
-  // symbol only if all were suppressed, and tether it to the actual fix.
-  if (!symbols.length && hidden) {
-    const { vehicle, xy: anchor } = hidden;
-    // Try nearby positions first. Include the edges of the usable area
-    // when there is less than a full marker's height above or below a pin.
-    let nearest: XY | undefined;
-    let distance = Infinity;
-    for (const dx of [0, 40, -40, 80, -80, 120, -120]) {
-      for (const dy of [0, 40, -40, 80, -80]) {
-        const xy = {
-          x: anchor.x + dx,
-          y: Math.max(mobile ? 77 : 85, Math.min(size.height - 45, anchor.y + dy)),
-        };
-        const squared = dx * dx + (xy.y - anchor.y) ** 2;
-        if (squared >= distance || !visible(xy, size, 21) || !clear(xy) || hitsPin(xy)) continue;
-        nearest = xy;
-        distance = squared;
-      }
-    }
-    if (nearest) symbols.push({ vehicle, xy: nearest, anchor });
-  }
-  return symbols;
 }
 
 /** Keep the expensive street layer independent of GPS refreshes and rider selections. */
@@ -229,15 +113,36 @@ function useStreets(view: Camera, size: Size) {
 }
 
 function useViewport() {
-  const [size, setSize] = useState<Size>({ width: 0, height: 0 });
+  const [size, setSize] = useState<Viewport>({ width: 0, height: 0, controls: [] });
   const container = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (!container.current) return;
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      if (width && height) setSize({ width, height });
+    const map = container.current;
+    if (!map) return;
+    // The toolbar changes from a column to a row on short phones. Measure the
+    // actual overlays on resize; panning and GPS reports reuse those bounds.
+    const overlays = map.closest("main")?.querySelectorAll("[data-map-overlay]") ?? [];
+    const observer = new ResizeObserver(() => {
+      const { width, height, left, top } = map.getBoundingClientRect();
+      if (!width || !height) return;
+      const controls: Box[] = [];
+      // The sheet handle moves during expansion. Its resting edge stays fixed.
+      const overlap = Number.parseFloat(getComputedStyle(map).getPropertyValue("--sheet-overlap"));
+      if (overlap)
+        controls.push({ x: width / 2, y: height - overlap / 2, w: width / 2, h: overlap / 2 });
+      for (const el of overlays) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height || r.right <= left) continue;
+        controls.push({
+          x: r.left - left + r.width / 2,
+          y: r.top - top + r.height / 2,
+          w: r.width / 2,
+          h: r.height / 2,
+        });
+      }
+      setSize({ width, height, controls });
     });
-    observer.observe(container.current);
+    observer.observe(map);
+    for (const el of overlays) observer.observe(el);
     return () => observer.disconnect();
   }, []);
   return { size, container };
@@ -260,7 +165,7 @@ export function TransitMap(props: Props) {
     vehicles,
     lines,
   } = props;
-  const { name, t } = useLanguage();
+  const { name, ne, t } = useLanguage();
   const { index } = useNetwork();
   const { size, container } = useViewport();
   const [custom, setCustom] = useState<{ key: string; view: Camera } | null>(null);
@@ -285,6 +190,8 @@ export function TransitMap(props: Props) {
       return fit(
         [origin, destination].flatMap((s) => (s ? [s.point] : [])),
         size,
+        0.17,
+        Boolean(origin && destination),
       );
     return fit(
       paths.flatMap((p) => p.points),
@@ -300,10 +207,11 @@ export function TransitMap(props: Props) {
   const change = useCallback(
     (fn: (view: Camera) => Camera) => {
       const previous = latest.current;
-      setCustom((old) => ({
-        key: focusKey,
-        view: fn(old?.key === focusKey ? old.view : previous),
-      }));
+      setCustom((old) => {
+        const current = old?.key === focusKey ? old.view : previous;
+        const next = fn(current);
+        return next === current ? old : { key: focusKey, view: next };
+      });
     },
     [focusKey],
   );
@@ -329,11 +237,28 @@ export function TransitMap(props: Props) {
     return [...new Set([origin, destination].filter((s): s is Stop => Boolean(s)))];
   }, [line, vehicle, reverse, stop, origin, destination]);
   const pins = useMemo(() => marked.map((s) => screen(s.point, view, size)), [marked, view, size]);
-  const labelsForPins = useMemo(() => pinLabels(pins, size, mobile), [pins, size, mobile]);
-  const markers = useMemo(
-    () => place(layers.vehicles ? vehicles : [], view, size, pins, labelsForPins, mobile, vehicle),
-    [layers.vehicles, vehicles, view, size, pins, labelsForPins, mobile, vehicle],
-  );
+  const captions = useMemo(() => marked.map((s) => (ne ? s.nameNe : s.name)), [marked, ne]);
+  const [widths, setWidths] = useState<number[]>([]);
+  useLayoutEffect(() => {
+    if (!captions.length || !size.width) return;
+    // A text range includes the portion hidden by an ellipsis. Measure once
+    // per selection or language change, never during a pan or a GPS update.
+    const measure = () => {
+      const range = document.createRange();
+      setWidths(
+        captions.map((_, i) => {
+          const el = container.current?.querySelector(`[data-pin="${i}"] span`);
+          if (!el) return 180;
+          range.selectNodeContents(el);
+          return Math.min(180, Math.ceil(range.getBoundingClientRect().width) + 25);
+        }),
+      );
+    };
+    measure();
+    document.fonts.addEventListener("loadingdone", measure);
+    return () => document.fonts.removeEventListener("loadingdone", measure);
+  }, [captions, size.width, container]);
+  const labelsForPins = useMemo(() => pinLabels(pins, widths, size), [pins, widths, size]);
   const selected = Boolean(line || journey);
   const stops = useMemo(() => {
     if (line) return line.stops;
@@ -342,7 +267,7 @@ export function TransitMap(props: Props) {
     return [...new Set([...transfers, ...lines.flatMap((l) => l.stops)])];
   }, [line, lines, journey]);
   const symbols = useMemo(() => {
-    const results: { stop: Stop; xy: XY }[] = [];
+    const results: SymbolPoint[] = [];
     if (!layers.stops) return results;
     for (const s of stops) {
       const xy = screen(s.point, view, size);
@@ -357,6 +282,10 @@ export function TransitMap(props: Props) {
     }
     return results;
   }, [layers.stops, stops, view, size, marked, line]);
+  const { markers, pinButtons, stopButtons, occupied } = useMemo(
+    () => place(layers.vehicles ? vehicles : [], view, size, pins, labelsForPins, symbols, vehicle),
+    [layers.vehicles, vehicles, view, size, pins, labelsForPins, symbols, vehicle],
+  );
   const shapes = useMemo(
     () => paths.map(({ line, points }) => ({ shape: path([points]), color: line.route.color })),
     [paths],
@@ -378,12 +307,13 @@ export function TransitMap(props: Props) {
     }
     if (layers.stops) {
       ctx.globalAlpha = 1;
-      for (const { xy } of symbols) {
+      for (const { stop, xy } of symbols) {
+        const radius = stopButtons.has(stop) ? (line ? 4.6 : 3.6) : 2.2;
         ctx.beginPath();
         ctx.arc(
           (xy.x - size.width / 2) / view.scale + view.x,
           (xy.y - size.height / 2) / view.scale + view.y,
-          (line ? 4.6 : 3.6) / view.scale,
+          radius / view.scale,
           0,
           Math.PI * 2,
         );
@@ -394,15 +324,7 @@ export function TransitMap(props: Props) {
         ctx.stroke();
       }
     }
-    paintLabels(
-      ctx,
-      size,
-      view,
-      labels,
-      pins,
-      markers.map((m) => m.xy),
-      mobile,
-    );
+    paintLabels(ctx, size, view, labels, occupied);
   }, [
     shapes,
     selected,
@@ -410,12 +332,11 @@ export function TransitMap(props: Props) {
     view,
     size,
     symbols,
+    stopButtons,
     layers.routes,
     layers.stops,
     labels,
-    pins,
-    markers,
-    mobile,
+    occupied,
   ]);
 
   useEffect(() => {
@@ -438,11 +359,6 @@ export function TransitMap(props: Props) {
     change((v) => zoom(v, size, factor, { x: size.width / 2, y: size.height / 2 }));
   const scale = scaleBar(view.scale);
   const here = location && screen(location, view, size);
-  const allowStop = (xy: XY) =>
-    visible(xy, size, 12) &&
-    !(mobile && xy.y < 70) &&
-    !(xy.x > size.width - 68 && (xy.y < 124 || xy.y > size.height - (mobile ? 136 : 248))) &&
-    !markers.some((m) => Math.abs(m.xy.x - xy.x) < 24 && Math.abs(m.xy.y - xy.y) < 24);
   const buttons = [
     { label: t("Zoom in", "ठूलो बनाउनुहोस्"), icon: Plus, action: () => zoomBy(1.5) },
     { label: t("Zoom out", "सानो बनाउनुहोस्"), icon: Minus, action: () => zoomBy(1 / 1.5) },
@@ -452,24 +368,21 @@ export function TransitMap(props: Props) {
       <div {...gestures} className={`map-surface ${dragging || moved ? "moving" : ""}`}>
         <canvas ref={streets.ref} />
         <canvas ref={overlay} />
-        {symbols.map(({ stop: s, xy }) => {
-          if (!allowStop(xy)) return null;
-          return (
-            <button
-              key={s.id}
-              type="button"
-              className="map-stop"
-              style={{ left: xy.x, top: xy.y }}
-              aria-label={`${t("Stop", "बिसौनी")}: ${name(s)}`}
-              title={name(s)}
-              onClick={() => onStop(s)}
-            />
-          );
-        })}
+        {Array.from(stopButtons, ([s, xy]) => (
+          <button
+            key={s.id}
+            type="button"
+            className="map-stop"
+            style={{ left: xy.x, top: xy.y }}
+            aria-label={`${t("Stop", "बिसौनी")}: ${name(s)}`}
+            title={name(s)}
+            onClick={() => onStop(s)}
+          />
+        ))}
         {here && visible(here, size, 0) && (
           <span className="map-here" style={{ left: here.x, top: here.y }} />
         )}
-        {markers.map(({ xy, anchor, vehicle: unit }) => {
+        {markers.map(({ xy, anchor, vehicle: unit, tag }) => {
           const route = index.lines.get(unit.routeId)?.route;
           if (!route) return null;
           const Icon = icons[route.mode];
@@ -500,26 +413,35 @@ export function TransitMap(props: Props) {
               <span className="vehicle-icon" style={{ background: route.color }}>
                 <Icon />
               </span>
-              {active && <span className="vehicle-tag">{unit.name}</span>}
+              {tag && <span className={`vehicle-tag ${tag}`}>{unit.name}</span>}
             </button>
           );
         })}
         {marked.map((s, i) => {
           const xy = pins[i];
           if (!visible(xy, size, 0)) return null;
-          const { left, right, below } = labelsForPins[i];
-          // Percentages here are relative to the rendered text, including Nepali names.
-          const shift = `clamp(calc(50% + ${left - xy.x}px), 0px, calc(${right - xy.x}px - 50%))`;
+          const label = labelsForPins[i];
+          const className = `map-pin ${i === 1 ? "end" : ""} ${label?.below ? "below" : ""}`;
+          const style = { left: xy.x, top: xy.y };
+          if (!pinButtons[i])
+            return <span key={s.id} className={className} style={style} aria-hidden="true" />;
           return (
             <button
               key={s.id}
               type="button"
-              className={`map-pin ${i === 1 ? "end" : ""} ${below ? "below" : ""}`}
-              style={{ left: xy.x, top: xy.y }}
+              data-pin={i}
+              data-labeled={label ? "" : undefined}
+              aria-label={captions[i]}
+              className={className}
+              style={style}
               onClick={() => onStop(s)}
             >
-              <span style={{ maxWidth: right - left, transform: `translateX(${shift})` }}>
-                {name(s)}
+              <span
+                style={
+                  label && { maxWidth: label.w * 2, transform: `translateX(${label.x - xy.x}px)` }
+                }
+              >
+                {captions[i]}
               </span>
             </button>
           );
@@ -533,7 +455,7 @@ export function TransitMap(props: Props) {
       <div className="map-scale" style={{ width: scale.width }}>
         {scale.label}
       </div>
-      <div className="map-layers map-tool" ref={controls}>
+      <div className="map-layers map-tool" ref={controls} data-map-overlay>
         <button
           type="button"
           className="tool"
@@ -566,7 +488,7 @@ export function TransitMap(props: Props) {
           </div>
         )}
       </div>
-      <div className="map-buttons">
+      <div className="map-buttons" data-map-overlay>
         <div className="map-tool">
           {buttons.map(({ label, icon: Icon, action }) => (
             <button
@@ -602,6 +524,7 @@ export function TransitMap(props: Props) {
       </div>
       <a
         className="osm"
+        data-map-overlay
         href="https://www.openstreetmap.org/copyright"
         target="_blank"
         rel="noreferrer"

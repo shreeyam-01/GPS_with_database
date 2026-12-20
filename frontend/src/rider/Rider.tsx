@@ -361,7 +361,7 @@ export function Rider() {
         </div>
       </header>
       <main className="stage">
-        <div className="search-frame">
+        <div className="search-frame" data-map-overlay>
           <button type="button" className="search-trigger" onClick={() => setSearch("any")}>
             <Magnifier />
             <span>{t("Search stops, routes or vehicles", "बिसौनी, मार्ग वा सवारी खोज्नुहोस्")}</span>
@@ -388,7 +388,7 @@ export function Rider() {
             onVehicle={(v) => showVehicle(v)}
             onLocate={() => locate(tab === "/plan" && !line ? "from" : "any")}
           />
-          <div className="map-count">
+          <div className="map-count" data-map-overlay>
             <BusFront />
             {feed.loading
               ? t("Connecting…", "जोडिँदै…")
@@ -701,8 +701,8 @@ export function Rider() {
             </p>
             <p>
               {t(
-                "We check for positions every five seconds. After 45 seconds without a report, predictions stop. Zoom in to see more vehicles.",
-                "हरेक पाँच सेकेन्डमा स्थान अद्यावधिक गरिन्छ। ४५ सेकेन्डसम्म विवरण नआए समय देखाइँदैन।",
+                "We check for positions every five seconds. After 45 seconds without a report, predictions stop. Zoom in to select more stops and vehicles.",
+                "हरेक पाँच सेकेन्डमा स्थान अद्यावधिक गरिन्छ। ४५ सेकेन्डसम्म विवरण नआए समय देखाइँदैन। थप बिसौनी र सवारी छान्न नक्सा ठूलो बनाउनुहोस्।",
               )}
             </p>
             <p>

@@ -67,21 +67,41 @@ test("short paths use street zoom without changing the ceiling for longer corrid
   expect(fit([stop, east], size).scale).toBe(0.17);
 });
 
-test("auto-fit leaves room for the search bar, pins and sheet on portrait phones", () => {
+test("auto-fit leaves room for the search bar, map tools and sheet across the pilot", () => {
   for (const viewport of [
     { width: 320, height: 251 },
     { width: 390, height: 376 },
+    { width: 257, height: 257 },
+    { width: 443, height: 526 },
   ]) {
     for (const route of routes) {
       const view = fit(route.shape, viewport, 0.36, true);
       for (const point of [route.shape[0], route.shape[route.shape.length - 1]]) {
         const { x, y } = screen(point, view, viewport);
-        expect(x).toBeGreaterThan(20);
-        expect(x).toBeLessThan(viewport.width - 66);
+        expect(x).toBeGreaterThan(77);
+        expect(x).toBeLessThan(viewport.width - (viewport.width === 257 ? 66 : 81));
         expect(y).toBeGreaterThan(74);
-        expect(y).toBeLessThan(viewport.height - 26);
+        expect(y).toBeLessThan(viewport.height - 53);
         if (viewport.height > 350) expect(y).toBeGreaterThan(119);
       }
     }
   }
+});
+
+test("a route spanning the extract keeps both pins on screen, even at minimum zoom", () => {
+  const terminals: Point[] = [
+    [85.17, 27.83],
+    [85.53, 27.54],
+  ];
+  const view = fit(terminals, size, 0.36, true);
+  for (const terminal of terminals) {
+    const { x, y } = screen(terminal, view, size);
+    expect(x).toBeGreaterThan(81);
+    expect(x).toBeLessThan(size.width - 81);
+    expect(y).toBeGreaterThan(119);
+    expect(y).toBeLessThan(size.height - 53);
+  }
+  const center = { x: size.width / 2, y: size.height / 2 };
+  expect(zoom(view, size, 0.8, center)).toEqual(view);
+  expect(zoom(view, size, 1.5, center).scale).toBeGreaterThan(view.scale);
 });

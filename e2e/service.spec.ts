@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Network, Snapshot, TrackedVehicle } from "../packages/transit/src";
 
@@ -27,6 +28,45 @@ function report(data: Network, overrides: Partial<TrackedVehicle> = {}): Snapsho
     ],
   };
 }
+
+test("a crowded phone map exposes clear stop targets with vehicles hidden or after zoom", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 823 });
+  const data = await network(page);
+  // At the initial zoom this bus is 28 CSS pixels from Bhadrakali.
+  await page.route("**/api/live", (route) =>
+    route.fulfill({
+      json: report(data, { point: [85.32052, 27.69855], distance: 1173, heading: 120 }),
+    }),
+  );
+  await page.goto("/");
+  const map = page.getByRole("region", { name: "Transit map" });
+  await expect(map.getByRole("button", { name: "B1 · Valley One" })).toBeVisible();
+  async function checkTargets() {
+    await page.evaluate(() => document.fonts.ready);
+    const results = await new AxeBuilder({ page }).withRules(["target-size"]).analyze();
+    const problems = results.violations.flatMap((rule) => rule.nodes.map((n) => n.target));
+    expect(problems).toEqual([]);
+  }
+  await checkTargets();
+  const layers = map.getByRole("button", { name: "Map layers" });
+  const vehicles = map.getByRole("button", { name: "Vehicles", exact: true });
+  const stop = map.getByRole("button", { name: "Stop: Bhadrakali" });
+  await stop.click({ trial: true });
+  await map.getByRole("button", { name: "Stop: Tripureshwor" }).click({ trial: true });
+  await layers.click();
+  await vehicles.click();
+  await layers.click();
+  await stop.click({ trial: true });
+  await layers.click();
+  await vehicles.click();
+  await map.getByRole("button", { name: "Zoom in" }).click();
+  await layers.click();
+  await checkTargets();
+  await stop.click();
+  await expect(page.getByRole("heading", { name: "Bhadrakali" })).toBeVisible();
+});
 
 test("catalogue and live requests recover independently, including the first empty feed", async ({
   page,
