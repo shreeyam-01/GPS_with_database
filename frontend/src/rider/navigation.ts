@@ -1,4 +1,4 @@
-import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
+import { stringifySearchWith, useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 
 export type Tab = "/" | "/routes" | "/plan" | "/saved";
 export type Selection = {
@@ -10,21 +10,49 @@ export type Selection = {
   to?: string;
   option?: number;
 };
-const text = (value: unknown) =>
-  typeof value === "string" && value.length <= 64 ? value : undefined;
+// Catalogue IDs are opaque strings, including values like 0012, true or 1e5.
+// Only the fields with explicit number and boolean types should be converted.
+export const parseSearch = (search: string) => Object.fromEntries(new URLSearchParams(search));
+export const stringifySearch = stringifySearchWith(JSON.stringify);
+function identifier(value: unknown) {
+  if (typeof value !== "string") return;
+  // Older links from the default router serializer can include JSON quotes.
+  const id = value.replace(/^"([a-zA-Z0-9_-]+)"$/, "$1");
+  return /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(id) ? id : undefined;
+}
+function integer(value: unknown) {
+  const n = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+}
 export function parameters(query: Record<string, unknown>): Selection {
   return {
-    stop: text(query.stop),
-    line: text(query.line),
-    vehicle: text(query.vehicle),
-    reverse: typeof query.reverse === "boolean" ? query.reverse : undefined,
-    from: text(query.from),
-    to: text(query.to),
-    option:
-      typeof query.option === "number" && Number.isSafeInteger(query.option) && query.option >= 0
-        ? query.option
-        : undefined,
+    stop: identifier(query.stop),
+    line: identifier(query.line),
+    vehicle: identifier(query.vehicle),
+    reverse:
+      query.reverse === true || query.reverse === "true"
+        ? true
+        : query.reverse === false || query.reverse === "false"
+          ? false
+          : undefined,
+    from: identifier(query.from),
+    to: identifier(query.to),
+    option: integer(query.option),
   };
+}
+
+export function riderLink(tab: Tab, selection: Selection) {
+  return tab + stringifySearch(parameters(selection));
+}
+
+/** Rebuild the target from a known local tab and the permitted rider fields. */
+export function accountSearch({ next }: Record<string, unknown>): { next?: string } {
+  if (next === "/admin") return { next };
+  if (typeof next !== "string" || next.length > 512) return { next: undefined };
+  const [tab, query = ""] = next.split("?");
+  if (tab !== "/" && tab !== "/routes" && tab !== "/plan" && tab !== "/saved")
+    return { next: undefined };
+  return { next: riderLink(tab, parameters(parseSearch(query))) };
 }
 
 export function useNavigation() {

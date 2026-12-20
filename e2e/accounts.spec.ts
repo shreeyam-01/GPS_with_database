@@ -19,6 +19,50 @@ async function enterPassword(field: Locator, password: string) {
   }, password);
 }
 
+test("signing up and visiting settings preserve the planned trip and selected vehicle", async ({
+  page,
+  baseURL,
+}) => {
+  const path = "/plan?from=ratna-park&to=bhaktapur&option=0";
+  const password = randomUUID();
+  await page.goto(path);
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  const back = page.getByRole("link", { name: "Back to trip" });
+  await expect(back).toHaveAttribute("href", path);
+  await back.click();
+  await expect(page).toHaveURL(path);
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await page.getByLabel("Username", { exact: true }).fill(`trip-${randomUUID().slice(0, 12)}`);
+  await enterPassword(page.getByLabel("Password", { exact: true }), password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(path);
+  try {
+    const board = page.getByRole("complementary");
+    await board.getByRole("button", { name: /B1.*Ratna Park.*Bhaktapur/ }).click();
+    await expect(board.getByText(/Vehicle ID: demo-/)).toBeVisible();
+    const selection = new URL(page.url()).searchParams;
+    await page.getByRole("link", { name: "My account" }).click();
+    await expect(back).toBeVisible();
+    await back.click();
+    await expect(board.getByText(/Vehicle ID: demo-/)).toBeVisible();
+    expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(
+      Object.fromEntries(selection),
+    );
+  } finally {
+    const deleted = await page.request.delete("/api/account", {
+      headers: { Origin: new URL(baseURL as string).origin },
+      data: { password },
+    });
+    expect(deleted.ok()).toBe(true);
+  }
+});
+
+test("unknown post-login destinations keep the local map link", async ({ page }) => {
+  await page.goto("/login?next=%2F%2Fexample.org");
+  await expect(page.getByRole("link", { name: "Map", exact: true })).toHaveAttribute("href", "/");
+});
+
 test("rider preferences persist across browsers and account changes revoke sessions", async ({
   page,
   browser,

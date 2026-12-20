@@ -24,7 +24,7 @@ import { useAccount } from "./account";
 import { Empty, type Filter, ModeFilter, RouteRow, StopRow, useSaved } from "./common";
 import { LineDetails } from "./LineDetails";
 import { useLanguage } from "./language";
-import { type Tab, useNavigation } from "./navigation";
+import { riderLink, type Tab, useNavigation } from "./navigation";
 import { useFeed, useNetwork } from "./network";
 import { Planner } from "./Planner";
 import { Modal, Search, type SearchFor } from "./Search";
@@ -47,6 +47,7 @@ export function Rider() {
   const { network, index } = useNetwork();
   const feed = useFeed(index);
   const { tab, selection, go } = useNavigation();
+  const next = riderLink(tab, selection);
   const { t, ne, toggle, time } = useLanguage();
   const favorites = useSaved();
   const { session, preferences, guestSaved, update, saveError, dismissError } = useAccount();
@@ -328,6 +329,7 @@ export function Rider() {
           )}
           <Link
             to={user ? "/account" : "/login"}
+            search={next === "/" ? {} : { next }}
             className="profile-link"
             aria-label={user ? t("My account", "मेरो खाता") : t("Sign in", "साइन इन")}
             title={user?.username ?? t("Sign in", "साइन इन")}

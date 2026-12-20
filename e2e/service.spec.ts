@@ -72,6 +72,32 @@ test("route and stop controls still work when the street layer fails", async ({ 
   await expect(page.getByRole("heading", { name: "Koteshwor" })).toBeVisible();
 });
 
+test("numeric-looking operator route and vehicle IDs round-trip through a map link", async ({
+  page,
+}) => {
+  const data = await network(page);
+  const route = { ...data.routes[0], id: "12" };
+  const catalogue = {
+    ...data,
+    routes: [route],
+    stops: data.stops.filter((s) => route.stops.includes(s.id)),
+    demo: false,
+    source: "operator" as const,
+  };
+  await page.route("**/api/network", (r) => r.fulfill({ json: catalogue }));
+  await page.route("**/api/live", (r) =>
+    r.fulfill({ json: report(catalogue, { id: "001234567890123456789" }) }),
+  );
+  const path = "/routes?line=12&vehicle=001234567890123456789";
+  await page.goto(path);
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByText("Vehicle ID: 001234567890123456789")).toBeVisible();
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
+  await expect(page).toHaveURL(path);
+  await expect(panel.getByText("Vehicle ID: 001234567890123456789")).toBeVisible();
+});
+
 test("a disconnected handset ages its last fix and clears the expired vehicle", async ({
   page,
   context,

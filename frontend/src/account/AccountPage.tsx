@@ -14,11 +14,12 @@ import { Password, useAction } from "./fields";
 import { Settings } from "./Settings";
 import "./account.css";
 
-type Destination = { next: "/" | "/saved" | "/admin" };
+type Destination = { next: string };
 
 export default function AccountPage({ next }: Destination) {
   const { session, loading, error, refresh } = useAccount();
   const { ne, t, toggle } = useLanguage();
+  const back = next === "/admin" ? "/" : next;
   return (
     <div className="account-page" lang={ne ? "ne" : "en"}>
       <header className="flex items-center gap-3 border-b border-line bg-white px-4 py-3 sm:gap-5 sm:px-6 sm:py-4">
@@ -43,9 +44,13 @@ export default function AccountPage({ next }: Destination) {
           <Languages />
           {ne ? "EN" : "ने"}
         </button>
-        <a href="/" className="account-link border border-line">
+        <a href={back} className="account-link border border-line">
           <MapIcon />
-          {t("Map", "नक्सा")}
+          {back.startsWith("/plan")
+            ? t("Back to trip", "योजनामा फर्कनुहोस्")
+            : back === "/"
+              ? t("Map", "नक्सा")
+              : t("Back", "पछाडि")}
         </a>
       </header>
       <main className="flex flex-1 flex-col items-center justify-center px-3 py-4 sm:p-8">
@@ -203,7 +208,10 @@ function Login({ next, demo }: Destination & { demo: boolean }) {
         </form>
         <p className="mt-5 text-center text-[13px] text-muted">
           {t("No account needed to", "खाता बिना पनि")}{" "}
-          <a className="font-semibold text-accent hover:underline" href="/">
+          <a
+            className="font-semibold text-accent hover:underline"
+            href={next === "/admin" ? "/" : next}
+          >
             {t("explore the map", "नक्सा हेर्नुहोस्")}
           </a>
         </p>

@@ -11,7 +11,7 @@ import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { AccountProvider, useAccount } from "./rider/account";
 import { LanguageProvider } from "./rider/language";
-import { parameters } from "./rider/navigation";
+import { accountSearch, parameters, parseSearch, stringifySearch } from "./rider/navigation";
 import { Loader, NetworkProvider, useNetwork } from "./rider/network";
 import { Rider } from "./rider/Rider";
 import "./index.css";
@@ -56,9 +56,7 @@ const tracker = createRoute({
 const login = createRoute({
   getParentRoute: () => root,
   path: "/login",
-  validateSearch: (params: Record<string, unknown>): { next?: "/admin" | "/saved" | "/" } => ({
-    next: params.next === "/admin" || params.next === "/saved" ? params.next : undefined,
-  }),
+  validateSearch: accountSearch,
   component: function SignIn() {
     const { next } = login.useSearch();
     return (
@@ -71,11 +69,15 @@ const login = createRoute({
 const account = createRoute({
   getParentRoute: () => root,
   path: "/account",
-  component: () => (
-    <Suspense fallback={<Loader />}>
-      <AccountPage next="/" />
-    </Suspense>
-  ),
+  validateSearch: accountSearch,
+  component: function Account() {
+    const { next } = account.useSearch();
+    return (
+      <Suspense fallback={<Loader />}>
+        <AccountPage next={next ?? "/"} />
+      </Suspense>
+    );
+  },
 });
 const admin = createRoute({
   getParentRoute: () => root,
@@ -102,6 +104,8 @@ const admin = createRoute({
   },
 });
 const router = createRouter({
+  parseSearch,
+  stringifySearch,
   routeTree: root.addChildren([
     rider.addChildren([map, routes, plan, saved]),
     admin,
