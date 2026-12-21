@@ -92,10 +92,12 @@ refuses to open a demo database.
 
 The map keeps the street still until the selected vehicle nears an edge.
 Simulator symbols follow road vertices between reports using the known speed
-and dwell. They advance at most 15 seconds from the last fix, stop at a
-terminal and await a new reading before turning around. If the feed fails,
-the map falls back to the last received fix. The reported age always refers
-to that fix. The display calculation never supplies the ETA engine.
+and dwell. They stop at a terminal and await a new reading before turning
+around. The map and progress bar advance at most 15 seconds from the last
+fix. If the next update runs late, they hold that estimate while the fix
+is fresh. If the feed fails or the fix is over 45 seconds old, the map
+falls back to the last received fix. The reported age always refers to
+that fix. The display calculation never supplies the ETA engine.
 
 Try **Plan trip → Where to? → New Baneshwor → Babar Mahal**. Pick a
 vehicle approaching Babar Mahal. After its estimated departure, **Board at

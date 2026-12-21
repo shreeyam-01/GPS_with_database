@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   along,
   type Direction,
+  FRESH_MS,
   indexNetwork,
   type Line,
   metres,
@@ -86,13 +87,30 @@ test("movement waits at a stop, starts at departure and holds at a terminal", ()
   const leaving = demoMotion(line, stopped, time + 12_000, view, size);
   expect(leaving?.frames.map((f) => f.offset)).toEqual([0, 0.4, 0.6, 1]);
   expect(demoAt(line, a, time + 15_000).distance).toBeCloseTo(stop + 10);
-  expect(demoAt(line, a, time + 15_001)).toBe(a);
+  expect(demoAt(line, a, time + 15_001).distance).toBeCloseTo(stop + 10);
   expect(demoMotion(line, a, time + 15_001, view, size)).toBeUndefined();
   const terminal = demoAt(line, fix(line.length - 20), time + 15_000);
   expect(terminal.distance).toBe(line.length);
   expect(terminal.speed).toBe(0);
   expect(terminal.departAt).toBe(time + 47_000);
   expect(terminal.direction).toBe(1);
+});
+
+test("a late simulator report holds the last estimate until the fix goes stale", () => {
+  for (const direction of [1, -1] as const) {
+    const origin = direction === 1 ? 0 : line.length;
+    const parked = { ...fix(origin, direction), speed: 0, departAt: time + 9000 };
+    const limit = demoAt(line, parked, time + 15_000);
+    expect(limit.distance).toBeCloseTo(origin + direction * 60);
+    expect(limit.speed).toBe(route.speed);
+    expect(limit.recordedAt).toBe(time);
+    expect(demoAt(line, parked, time + 15_001)).toEqual(limit);
+    expect(demoAt(line, parked, time + FRESH_MS)).toEqual(limit);
+    expect(demoMotion(line, limit, time + 16_000, view, size)).toBeUndefined();
+    expect(demoAt(line, parked, time + FRESH_MS + 1)).toBe(parked);
+    const detour = { ...parked, offRoute: true };
+    expect(demoAt(line, detour, time + 16_000)).toBe(detour);
+  }
 });
 
 test("a frame starting a fraction of a millisecond before arrival cannot run through the stop", () => {

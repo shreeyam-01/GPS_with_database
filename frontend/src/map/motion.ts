@@ -1,6 +1,7 @@
 import {
   along,
   DWELL_SECONDS,
+  FRESH_MS,
   type Line,
   metres,
   SIM_STOP_EPSILON,
@@ -20,9 +21,11 @@ function ahead(line: Line, distance: number, direction: number, tolerance: numbe
 
 /** Only simulator units have a known speed, dwell and path between reports.
  * Keep the actual fix time; never feed a display position back into the planner. */
-export function demoAt(line: Line, fix: TrackedVehicle, now: number): TrackedVehicle {
-  if (!fix.simulated || fix.offRoute || now <= fix.recordedAt || now - fix.recordedAt > horizon)
+export function demoAt(line: Line, fix: TrackedVehicle, time: number): TrackedVehicle {
+  if (!fix.simulated || fix.offRoute || time <= fix.recordedAt || time - fix.recordedAt > FRESH_MS)
     return fix;
+  // A late poll must not rewind a fresh vehicle to its last reported stop.
+  const now = Math.min(time, fix.recordedAt + horizon);
   const { direction } = fix;
   const speed = line.route.speed;
   let distance = fix.distance;

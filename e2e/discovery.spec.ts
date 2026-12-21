@@ -884,6 +884,45 @@ test("a shared GPS snapshot cannot bring back an expired boarding instruction", 
   await expect(card).toContainText("Get off at Shantinagar");
 });
 
+test("a delayed simulator report holds progress instead of returning to the boarding stop", async ({
+  page,
+}) => {
+  const snapshot = await pauseAtNewBaneshwor(page, 2500);
+  await page.goto(
+    "/plan?from=new-baneshwor&to=shantinagar&line=B1&vehicle=east&boarding=new-baneshwor&alight=shantinagar",
+    { waitUntil: "networkidle" },
+  );
+  const card = panel(page).locator(".vehicle-card");
+  const progress = () =>
+    card.locator(".ride-rail > div").evaluate((el) => parseFloat(el.style.width));
+  await page.clock.runFor(100);
+  await expect(card).toContainText("At New Baneshwor");
+  // The next snapshot still has the stationary fix. Its age is 14.5 s.
+  snapshot.time += 5000;
+  await page.clock.runFor(5000);
+  await expect(card).toContainText("14s ago");
+  await expect(card).toContainText("21 km/h · Next Shantinagar");
+  const moving = await progress();
+  expect(moving).toBeGreaterThan(0);
+  await page.clock.runFor(1000);
+  const held = await progress();
+  expect(held).toBeGreaterThan(moving);
+  await page.clock.runFor(2000);
+  expect(await progress()).toBe(held);
+  await expect(card).toContainText("21 km/h · Next Shantinagar");
+  await expect(card).not.toContainText("Board at");
+  await expect(card).toContainText("Get off at Shantinagar");
+  // A later fix from the same dwell lets the display advance again.
+  snapshot.time += 5000;
+  snapshot.vehicles[0].recordedAt += 10_000;
+  const poll = page.waitForResponse("**/api/live");
+  await page.clock.runFor(2100);
+  await (await poll).finished();
+  await page.clock.runFor(100);
+  await expect(card.getByText("9s ago", { exact: true })).toBeVisible();
+  expect(await progress()).toBeGreaterThan(held);
+});
+
 test("a marker on the stop board offers boarding only on the current run", async ({ page }) => {
   const network: Network = await (await page.request.get("/api/network")).json();
   const line = indexNetwork(network).lines.get("B4");
