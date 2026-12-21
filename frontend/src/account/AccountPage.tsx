@@ -27,13 +27,13 @@ export default function AccountPage({ next }: Destination) {
       ) : session?.user ? (
         <Settings user={session.user} />
       ) : (
-        <Login next={next} demo={!!session?.demoLogin} />
+        <Login next={next} back={back} demo={!!session?.demoLogin} />
       )}
     </Page>
   );
 }
 
-function Login({ next, demo }: Destination & { demo: boolean }) {
+function Login({ next, back, demo }: Destination & { back: string; demo: boolean }) {
   const { ne, t } = useLanguage();
   const [register, setRegister] = useState(false);
   const { run, busy, feedback, reset } = useAction();
@@ -165,10 +165,7 @@ function Login({ next, demo }: Destination & { demo: boolean }) {
         </form>
         <p className="mt-5 text-center text-[13px] text-muted">
           {t("No account needed to", "खाता बिना पनि")}{" "}
-          <a
-            className="font-semibold text-accent hover:underline"
-            href={next === "/admin" ? "/" : next}
-          >
+          <a className="font-semibold text-accent hover:underline" href={back}>
             {t("explore the map", "नक्सा हेर्नुहोस्")}
           </a>
         </p>

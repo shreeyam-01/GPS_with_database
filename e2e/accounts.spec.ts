@@ -29,6 +29,7 @@ test("signing up and visiting settings preserve the planned trip and selected ve
   await page.getByRole("link", { name: "Sign in", exact: true }).click();
   const back = page.getByRole("link", { name: "Back to trip" });
   await expect(back).toHaveAttribute("href", path);
+  await expect(page.getByRole("link", { name: "explore the map" })).toHaveAttribute("href", path);
   await back.click();
   await expect(page).toHaveURL(path);
   await page.getByRole("link", { name: "Sign in", exact: true }).click();
@@ -101,6 +102,14 @@ test("signing up in Nepali keeps the language and leaves guest bookmarks on the 
 test("unknown post-login destinations keep the local map link", async ({ page }) => {
   await page.goto("/login?next=%2F%2Fexample.org");
   await expect(page.getByRole("link", { name: "Map", exact: true })).toHaveAttribute("href", "/");
+});
+
+test("a guest can leave inbox sign-in for the public map", async ({ page }) => {
+  await page.goto("/inbox");
+  await expect(page).toHaveURL("/login?next=%2Finbox");
+  await page.getByRole("link", { name: "explore the map" }).click();
+  await expect(page.getByRole("heading", { name: "Ratna Park", exact: true })).toBeVisible();
+  expect((await session(page)).authenticated).toBe(false);
 });
 
 test("rider preferences persist across browsers and account changes revoke sessions", async ({
