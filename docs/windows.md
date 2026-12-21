@@ -14,8 +14,8 @@
    Aayo chooses an available port each time.
 4. At Ratna Park click **Watch a bus**. The arrow follows the street.
    Look for its next stop and remaining distance. Click **Show full route**
-   to see the route in both directions. Search **Naya Baneshwar** and use
-   **Where to board** for the next landmark in each direction. Click
+   to see both terminals. Search **Naya Baneshwar** and use **Where to
+   board** to check the next stop in each direction. Close that panel. Click
    **Where to? → Koteshwor** to find vehicles without using a line code.
    Check the departure and arrival estimates, then open one to follow it.
 5. Open **Routes → Coverage**. Choose **East → Nagarkot** to check the
@@ -26,8 +26,10 @@
    a test vehicle with **Add vehicle**. Choose **Set up GPS → Get pairing
    code**, then open the `/tracker` link on this computer and enter the
    ten digits. Verify the assignment and **Cancel and disconnect** to finish
-   without sharing any location. Return to the console and press **Ctrl+C**
-   when finished.
+   without sharing any location. A standalone GPS unit must send the HTTPS
+   reports described in `docs/devices.md`. Plugging a USB receiver into the
+   PC alone does not link it to a vehicle.
+7. Return to the console and press **Ctrl+C** when finished.
 
 The executable contains the map, website and simulator. It binds only to
 this PC, ignores deployment settings and keeps its database in memory.
@@ -37,11 +39,20 @@ with access to this local service can open the demo operator. Keep it private.
 ## Use a phone
 
 `127.0.0.1` always means the device you're using. On a phone that address
-points to the phone itself. To view the map on another device use a private
-HTTPS installation of the server, as described in `docs/deployment.md`.
-Never forward the passwordless demo to a network. Riders can use the map
-without an account. The `/tracker` page is for authorized vehicle senders;
-their locations are public to people who can reach that service.
+points to the phone itself. Use the operator's trusted HTTPS address on
+a phone. For setup see `docs/deployment.md` inside `source.zip`. Never
+forward the passwordless demo to a network.
+
+- **Rider:** open the map without signing in. Pick a stop, or use **Nearest
+  stop**. Select **Where to?** to see direct rides. Drag the handle up for
+  more departures and down for the map. Tap **ने** for Nepali.
+- **Authorized sender:** while parked, scan the operator's sender QR or open
+  `/tracker`. Enter the code privately and verify the vehicle and route.
+  **Start sharing** makes the position public. Keep the screen on and the
+  page visible. Use **Stop sharing** when finished. See `docs/tracker.md`.
+- **Passenger suggestion:** if the driver or office has opted in, use the
+  vehicle's **Leave a private suggestion** link or scan the sign inside it.
+  Check the vehicle and recipient before sending. See `docs/suggestions.md`.
 
 ## Verify or rebuild
 

@@ -54,7 +54,10 @@ async function run() {
     const live = async () => (await (await get("/api/live")).json()) as Snapshot;
     const first = await live();
     assert(network.demo && first.networkVersion === network.version);
+    assert.equal(network.routes.length, 40);
+    assert.equal(network.stops.length, 192);
     assert.equal(first.vehicles.length, 530);
+    assert.equal(new Set(first.vehicles.map((v) => v.routeId)).size, network.routes.length);
     assert(first.vehicles.every((v) => v.simulated && !v.offRoute));
     const session = await fetch(`${origin}/api/session`, {
       method: "POST",
@@ -76,7 +79,7 @@ async function run() {
       const bytes = await (await get(url)).bytes();
       assert(Bun.deepEquals(bytes, await Bun.file(path).bytes()), `Embedded file differs: ${url}`);
     }
-    for (const url of ["/", "/admin", "/tracker", "/plan", "/routes"]) {
+    for (const url of ["/", "/admin", "/tracker", "/plan", "/routes", "/inbox", "/suggest"]) {
       const page = await get(url);
       assert(page.headers.get("Content-Type")?.startsWith("text/html"));
       await page.arrayBuffer();

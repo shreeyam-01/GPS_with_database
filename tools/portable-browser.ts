@@ -10,12 +10,17 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ baseURL, reducedMotion: "no-preference" });
   const errors: string[] = [];
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const panel = page.getByRole("complementary");
+  const dialog = page.getByRole("dialog");
+  const submit = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
   page.on("pageerror", (error) => errors.push(error.name));
   page.on("request", (r) => {
     if (new URL(r.url()).origin !== baseURL) errors.push("Unexpected external request");
+    if (r.url().endsWith("/api/telemetry")) errors.push("Unexpected location report");
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Watch a bus" }).click();
+  await button("Watch a bus").click();
   const bus = page.locator(".map-bus.active");
   await bus.waitFor();
   const position = await bus.evaluate((el) => {
@@ -30,13 +35,56 @@ try {
     position,
     { timeout: 10000 },
   );
+  // Follow the rider examples in START-HERE.txt using the embedded catalogue.
+  await page.getByRole("button", { name: /Search stops/ }).click();
+  const search = page.getByRole("searchbox");
+  await search.fill("Naya Baneshwar");
+  await search.press("Enter");
+  await panel.getByRole("heading", { name: "New Baneshwor" }).waitFor();
+  await button("Where to board").click();
+  await dialog.getByRole("button", { name: /^B1 Towards Bhaktapur .*Shantinagar/ }).waitFor();
+  await submit("Close");
+  await button("Where to?").click();
+  await panel.getByRole("button", { name: /^Koteshwor .*Direct/ }).click();
+  const direct = panel.getByRole("region", { name: "B1 · Bhaktapur" });
+  await direct
+    .getByRole("button", { name: /KTM .*Departs .*Arrives/ })
+    .first()
+    .click();
+  await panel.getByText(/Get off at Koteshwor/).waitFor();
+  await button("Routes").click();
+  await button("Coverage").click();
+  await submit("East");
+  await dialog.getByRole("button", { name: /^Nagarkot / }).click();
+  await panel.getByRole("button", { name: /^S6 Suryabinayak/ }).waitFor();
+
+  // Check the operator-to-sender handoff on one PC, with GPS left off.
   await page.goto("/admin");
-  await page.getByRole("button", { name: "Try demo operator" }).click();
-  await page.getByRole("button", { name: "Add vehicle" }).first().waitFor();
+  await button("Try demo operator").click();
+  await button("Routes").click();
+  await page.getByRole("button", { name: /^B1 Ratna Park/ }).click();
+  await submit("Add vehicle");
+  await dialog.getByLabel("Vehicle ID").fill("test-bus");
+  await dialog.getByLabel("Vehicle name").fill("Test Bus");
+  await submit("Add vehicle");
+  await button("Set up GPS").click();
+  await submit("Get pairing code");
+  const code = await dialog.locator(".aa-code-box code").innerText();
+  assert(/^\d{5} \d{5}$/.test(code));
   await page.goto("/tracker");
-  await page.getByRole("heading", { name: "Vehicle GPS sender" }).waitFor();
+  await page.getByLabel("Pairing code", { exact: true }).evaluate((el: HTMLInputElement, value) => {
+    el.value = value;
+  }, code);
+  await button("Pair device").click();
+  await page.getByRole("heading", { name: "Test Bus" }).waitFor();
+  await page.getByText(/Ratna Park.*Bhaktapur/).waitFor();
+  const stopped = page.waitForResponse("**/api/sender/stop");
+  await button("Cancel and disconnect").click();
+  assert((await stopped).ok());
   assert.deepEqual(errors, []);
-  console.log(`Browser ${browser.version()}: movement, operator and sender views verified.`);
+  console.log(
+    `Browser ${browser.version()}: movement, direct trip, Nagarkot and pairing verified.`,
+  );
 } finally {
   await browser.close();
 }
