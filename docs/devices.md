@@ -112,8 +112,10 @@ JSON object with exactly these required fields (server body limit: 8 KiB):
 
 Use JSON numbers for coordinates and motion. Catalogue and public `point`
 arrays use `[longitude, latitude]`. Skip unreliable measurements; never fill
-missing motion with arbitrary zeroes. The [phone sender](tracker.md) also
-checks accuracy (30 m or better) and age (at most 10 s) locally.
+missing motion with arbitrary zeroes. A heading of `0` means travel due
+north. The [phone sender](tracker.md#readings-and-privacy) waits for
+movement before reporting a course and checks accuracy (30 m or better)
+and age (at most 10 s) locally.
 
 **Check the direction as well as the dot.** On a winding road, the closest
 stretch of the assigned route can be several stops away by road. The

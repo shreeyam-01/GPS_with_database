@@ -17,9 +17,13 @@ this page or location permission.
 3. Check the vehicle name, both IDs, type, route code and terminals. GPS is
    still off. If anything is wrong, use **Cancel and disconnect** and contact
    the operator. Otherwise select **Start sharing** and allow precise location.
-4. Keep the phone powered and the screen visible and unlocked. Check
-   **Last accepted** before relying on the feed. Use **Stop sharing** before
-   leaving service. Hiding the tab or locking the screen stops sharing.
+4. Keep the phone powered and the screen visible and unlocked. While parked
+   you may see **Waiting for movement to confirm direction…**. Leave the
+   phone alone while driving. Have the operator check for the first update.
+   **Last accepted** shows the time in Nepal, including seconds, when the
+   phone received confirmation.
+5. Use **Stop sharing** before leaving service. Hiding the tab or locking
+   the screen stops sharing.
    A paired sender needs a new code after disconnecting, after a server
    restart or at the latest after 12 hours.
 
@@ -31,7 +35,19 @@ exposed token. Never put a credential in a URL or save it in the browser.
 
 ## Readings and privacy
 
-The browser supplies location and may use sources besides GPS. Aayo sends the device ID, coordinates, reading time, speed and heading to `/api/telemetry` at most once every five seconds. Only fresh readings within the Kathmandu service area with reported accuracy of 30 m or better qualify. Missing motion data needs two readings showing movement beyond their uncertainty. A stopped vehicle may reuse a known bearing. Updates can pause while stationary, indoors or offline; there is no background queue.
+The browser supplies location and may use sources besides GPS. Aayo sends
+the device ID, coordinates, reading time, speed and heading to
+`/api/telemetry` at most once every five seconds. Only fresh readings within
+the Kathmandu service area with reported accuracy of 30 m or better
+qualify. Missing motion data needs two readings showing movement beyond
+their uncertainty.
+
+At zero speed a phone may report a heading of 0° even when the vehicle
+arrived from the north. The sender waits for movement to establish the
+course. During a stop it keeps that course while usable readings continue
+at most 45 seconds apart. After a longer gap, it waits for movement again.
+Updates can pause while stationary, indoors or offline. There is no
+background queue.
 
 The last delivered position can stay public for five minutes. The server
 keeps the latest fix per device until replaced or removed by its

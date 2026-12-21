@@ -1,4 +1,4 @@
-import { bearing, metres, type Point, type Telemetry } from "@aayo/transit";
+import { bearing, FRESH_MS, metres, type Point, type Telemetry } from "@aayo/transit";
 
 export const messages = {
   ready: ["GPS is off", "GPS बन्द छ"],
@@ -37,6 +37,7 @@ export const messages = {
     "काठमाडौं सेवा क्षेत्र बाहिर छ। केही पठाइएन।",
   ],
   motion: ["Waiting for reliable speed and direction…", "भरपर्दो गति र दिशाको प्रतीक्षा गर्दै…"],
+  parked: ["Waiting for movement to confirm direction…", "गाडी चलेपछि दिशा पक्का हुन्छ।"],
   sending: ["Sending first reading…", "पहिलो स्थान पठाउँदै…"],
   accepted: ["Location accepted", "स्थान स्वीकार गरियो"],
   retry: [
@@ -81,7 +82,7 @@ export function createSender(
   let stale: number | undefined;
   let anchor: Sample | undefined;
   let lastTime = 0;
-  let direction: number | undefined;
+  let course: { heading: number; time: number } | undefined;
   let confirmed = false;
   const started = Date.now();
 
@@ -172,9 +173,14 @@ export function createSender(
       if (speedKmph > 0) headingDegrees ??= bearing(anchor.point, point);
       anchor = sample;
     }
-    if (speedKmph === 0) headingDegrees ??= direction;
+    // A parked phone can report 0° even after arriving from the north.
+    // Carry the course through a stop only while usable readings continue.
+    if (speedKmph === 0) {
+      if (!course || time - course.time > FRESH_MS) return status("parked");
+      headingDegrees = course.heading;
+    }
     if (headingDegrees === undefined || speedKmph === undefined) return status("motion");
-    direction = headingDegrees;
+    course = { heading: headingDegrees, time };
     const fix = {
       deviceId,
       recordedAt: new Date(time).toISOString(),

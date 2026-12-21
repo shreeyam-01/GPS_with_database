@@ -73,29 +73,33 @@ test("only an explicit foreground fleet session publishes phone readings", async
       await expect(page.getByText(/GPS is off · Check/)).toBeVisible();
       await expect(page.getByText("Bhaktapur", { exact: false })).toBeVisible();
     }
-    async function sample(accuracy: number, moving: boolean) {
+    async function sample(accuracy: number, speed: number, heading: number | null) {
       await page.evaluate(
         (coords) => {
           window.dispatchEvent(
             new CustomEvent("sample", { detail: { coords, timestamp: Date.now() } }),
           );
         },
-        { longitude, latitude, accuracy, speed: moving ? 5 : 0, heading: moving ? 90 : null },
+        { longitude, latitude, accuracy, speed, heading },
       );
     }
     await enter();
     expect(await counts()).toEqual([0, 0]);
     await start.click();
     await expect(stop).toBeInViewport();
-    await sample(500, true);
+    await sample(500, 5, 90);
     await expect(page.getByRole("status")).toContainText("accuracy");
-    await sample(4, false);
+    await sample(4, 0, null);
     await expect(page.getByRole("status")).toContainText("direction");
+    // Some phones provide a numeric heading even at rest. Wait for motion.
+    await sample(4, 0, 0);
+    await expect(page.getByRole("status")).toContainText("movement to confirm direction");
     expect(posts).toBe(0);
     const delivery = page.waitForResponse("**/api/telemetry", { timeout: 8000 });
-    await sample(4, true);
+    await sample(4, 5, 0);
     const response = await delivery;
     expect(response.status()).toBe(202);
+    expect(response.request().postDataJSON().headingDegrees).toBe(0);
     expect(Boolean(await response.request().headerValue("cookie"))).toBe(false);
     expect(await response.request().headerValue("if-match")).toMatch(/^"[0-9a-f]{32}"$/);
     await expect(page.getByRole("status")).toHaveText("Location accepted");
@@ -123,7 +127,18 @@ test("only an explicit foreground fleet session publishes phone readings", async
     expect(fix.headingDegrees).toBeCloseTo(90);
     expect(fix.speedKmph).toBeGreaterThan(0);
     await page.clock.setFixedTime(new Date(Date.now() + 1000));
-    await sample(4, true);
+    const parked = page.waitForResponse("**/api/telemetry", { timeout: 8000 });
+    await sample(4, 0, 270);
+    const third = await parked;
+    expect(third.status()).toBe(202);
+    expect(third.request().postDataJSON().speedKmph).toBe(0);
+    expect(third.request().postDataJSON().headingDegrees).toBe(fix.headingDegrees);
+    // A gap in usable readings invalidates the old course.
+    await page.clock.setFixedTime(new Date(Date.now() + 60_000));
+    await sample(4, 0, 90);
+    await expect(page.getByRole("status")).toContainText("movement to confirm direction");
+    await page.clock.setFixedTime(new Date(Date.now() + 61_000));
+    await sample(4, 5, 90);
     await stop.click();
     await expect(key).toHaveValue("");
     expect(await counts()).toEqual([1, 1]);
@@ -137,13 +152,13 @@ test("only an explicit foreground fleet session publishes phone readings", async
     });
     await expect(page.getByRole("status")).toContainText("hidden");
     expect(await counts()).toEqual([2, 2]);
-    await sample(4, true);
+    await sample(4, 5, 90);
     await enter();
     await start.click();
     await page.evaluate(() => window.dispatchEvent(new Event("deny")));
     await expect(page.getByRole("status")).toContainText("Allow location");
     expect(await counts()).toEqual([3, 3]);
-    expect(posts).toBe(2);
+    expect(posts).toBe(3);
   } finally {
     const fleet: Fleet = await (await api.get("/api/admin/fleet")).json();
     const removed = await api.delete(`/api/admin/devices/${deviceId}`, {
