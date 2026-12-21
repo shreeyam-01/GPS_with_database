@@ -85,12 +85,16 @@ test("a phone loads local roads only when the trip is close enough to draw them"
   await expect(map.locator("canvas").first()).toHaveAttribute("style", /width:/);
   await expect(page.locator(".leg")).toHaveCount(2);
   expect(roads).toEqual([]);
+  await expect(map.getByRole("button", { name: /^Stop: / })).toHaveCount(0);
   await map.getByRole("button", { name: "Map layers" }).click();
   const zoom = map.getByRole("button", { name: "Zoom in" });
   const tile = page.waitForResponse(localTile);
   for (let i = 0; i < 3; i++) await zoom.click();
   expect((await tile).status()).toBe(200);
   expect(roads.every((url) => localTile.test(url))).toBe(true);
+  await map.getByRole("button", { name: "Map layers" }).click();
+  await map.getByRole("button", { name: "Stop: Thali", exact: true }).click();
+  await expect(page).toHaveURL("/plan?from=sankhu&to=thali");
 });
 
 test("a short zoom across a tile boundary reuses the map until the gesture settles", async ({

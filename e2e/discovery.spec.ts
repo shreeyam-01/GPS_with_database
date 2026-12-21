@@ -142,6 +142,35 @@ test("the full list and destination search distinguish a transfer on a narrow bi
   await expect(trip.locator(".vehicle-card")).toContainText("सवारी आईडी");
 });
 
+test("the interchange on the map opens the connecting ride and keeps both ends of the trip", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const path = "/plan?from=sankhu&to=aakashdhara";
+  await page.goto(path);
+  const trip = panel(page);
+  await expect(trip.locator(".leg-time")).toHaveCount(2);
+  const map = page.getByRole("region", { name: "Transit map" });
+  const label = button(map, "Change at Chabahil · M6").getByText("Chabahil");
+  await expect(label).toBeInViewport();
+  await label.click();
+  const card = trip.locator(".vehicle-card");
+  await expect(card).toContainText("Board at Chabahil");
+  await expect(card).toContainText("Get off at Aakashdhara");
+  await button(trip, "Back").click();
+  await expect(page).toHaveURL(path);
+  await button(trip, "Swap stops").click();
+  await button(trip, "Show map").click();
+  await button(page, "नेपालीमा हेर्नुहोस्").click();
+  const change = button(page, "चाबहिलमा बदल्नुहोस् · B8");
+  await expect(change.getByText("चाबहिल")).toBeInViewport();
+  await change.press("Enter");
+  await expect(card).toContainText("चढ्ने बिसौनी चाबहिल");
+  await expect(card).toContainText("ओर्लने बिसौनी साँखु");
+  await button(trip, "पछाडि").click();
+  await expect(page).toHaveURL("/plan?from=aakashdhara&to=sankhu");
+});
+
 function vehicle(
   line: Line,
   id: string,
@@ -167,6 +196,83 @@ async function serve(page: Page, network: Network, snapshot: Snapshot) {
   await page.route("**/api/network", (r) => r.fulfill({ json: network }));
   await page.route("**/api/live", (r) => r.fulfill({ json: snapshot }));
 }
+
+test("two close changes on a short phone open the right routes without GPS", async ({ page }) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  await serve(page, network, { time: Date.now(), vehicles: [], networkVersion: network.version });
+  await page.setViewportSize({ width: 320, height: 568 });
+  const path = "/plan?from=shivapuri&to=lele";
+  await page.goto(path);
+  const map = page.getByRole("region", { name: "Transit map" });
+  const trip = panel(page);
+  await expect(trip.getByRole("status")).toContainText("Wait time is excluded");
+  const changes = map.getByRole("button", { name: /^Change at / });
+  await expect(changes).toHaveCount(2);
+  await button(map, "Map layers").click();
+  await button(map, "Stops").click();
+  await expect(changes).toHaveCount(0);
+  await expect(trip.getByText(/Change at /)).toHaveCount(2);
+  await button(map, "Stops").click();
+  await button(map, "Map layers").click();
+  for (const [stop, code, sign] of [
+    ["Maharajgunj", "B2", "Ratna Park"],
+    ["Jamal", "B17", "Lele"],
+  ]) {
+    const label = button(map, `Change at ${stop} · ${code}`).getByText(stop);
+    await expect(label).toBeInViewport();
+    await label.click();
+    await expect(trip.getByRole("heading", { name: sign })).toBeVisible();
+    await expect(trip.getByRole("list", { name: "Route stops" })).toContainText(stop);
+    await expect(trip.locator(".vehicle-card")).toHaveCount(0);
+    await button(trip, "Back").click();
+    await expect(page).toHaveURL(path);
+    await button(trip, "Show map").click();
+  }
+});
+
+test("a detour with neighbouring endpoints keeps both names usable on a short map", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  await serve(page, network, { time: Date.now(), vehicles: [], networkVersion: network.version });
+  await page.setViewportSize({ width: 568, height: 320 });
+  const path = "/plan?from=jawalakhel&to=nakkhu&option=1";
+  await page.goto(path);
+  const map = page.getByRole("region", { name: "Transit map" });
+  await expect(button(map, "Change at Tika Bhairab · S7")).toBeInViewport();
+  for (const name of ["Nakkhu", "Jawalakhel"]) {
+    await map.getByText(name, { exact: true }).click();
+    await expect(page.getByRole("searchbox")).toBeVisible();
+    await button(page.getByRole("dialog"), "Close").click();
+    await expect(page).toHaveURL(path);
+  }
+});
+
+test("a crowded map keeps all four connections available from Pangrebas to Imadol", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  await serve(page, network, { time: Date.now(), vehicles: [], networkVersion: network.version });
+  await page.setViewportSize({ width: 320, height: 568 });
+  const path = "/plan?from=pangrebas&to=imadol";
+  await page.goto(path);
+  const map = page.getByRole("region", { name: "Transit map" });
+  await expect(panel(page).getByText(/Change at /)).toHaveCount(4);
+  await expect(map.getByRole("button", { name: /^Change at / })).toHaveCount(4);
+  // Short labels can show the line code. The full name stays available
+  // to assistive technology and the target still opens the correct leg.
+  const airport = button(map, "Change at Tribhuvan Airport · B4");
+  await airport.click();
+  await expect(panel(page).getByRole("list", { name: "Route stops" })).toContainText(
+    "Tribhuvan Airport",
+  );
+  await expect(page).toHaveURL(/line=B4/);
+  await button(panel(page), "Back").click();
+  await expect(page).toHaveURL(path);
+});
 
 test("the direct map includes another line approaching the same stop and keeps its boarding details", async ({
   page,

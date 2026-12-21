@@ -67,11 +67,12 @@ from the compiled binary.
    route → Reverse direction** shows the return trip. **Watch a bus** picks
    a moving demo vehicle. Search `demo-0001` to follow a particular one.
 4. Open [Sankhu → Aakashdhara](http://127.0.0.1:3000/plan?from=sankhu&to=aakashdhara).
-   The pilot uses B8 to Chabahil and M6 from there. Each change allows four
-   minutes. Tap a leg for details. On a phone, drag the handle up for the
-   list or down for the map. On a crowded route, zoom in or hide vehicles
-   under **Map layers** to select more stops. Small dots show stops without
-   room for a separate button. The route list includes every stop.
+   The pilot uses B8 to Chabahil and M6 from there. Tap **Chabahil** on
+   the map to open the connecting ride. **Back** keeps both ends of the trip.
+   Each change allows four minutes. On a phone, drag the handle up for the
+   list or down for the map. Zoom in to pick another stop along the route.
+   Small dots may have no room for a separate button. You can also hide
+   vehicles under **Map layers** or open a ride from the list.
 5. Open **Routes → Coverage** to see where the lines end. Choose **East →
    Nagarkot** or **West → Pipalmod** to see departures. The pilot groups
    outer terminals by direction from Ratna Park. When a destination search

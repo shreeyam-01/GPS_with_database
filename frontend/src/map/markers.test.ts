@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Stop, TrackedVehicle } from "@aayo/transit";
-import { freeMotions, pinLabels, place, type Viewport } from "./markers";
+import { freeMotions, nearestBox, pinLabels, place, type Viewport } from "./markers";
 import type { Motion } from "./motion";
 import { fit, screen } from "./viewport";
 
@@ -148,6 +148,79 @@ test("the first visible vehicle leaves room for a transfer before a second vehic
   const { markers, stopButtons } = place(fleet, view, size, pins, labels, [change]);
   expect(markers.map(({ vehicle }) => vehicle.id)).toEqual([bus.id]);
   expect(stopButtons.has(change.stop)).toBe(true);
+});
+
+test("a vehicle waiting at a change stays visible without covering the connecting stop", () => {
+  const pins = [symbol("from", -120, 0).xy, symbol("to", 120, 0).xy];
+  const change = { ...symbol("change", 0, 0), transfer: "M6" };
+  const nearby = symbol("nearby", 2, 0);
+  const labels = pinLabels(pins, [80, 80], size);
+  const { markers, stopButtons } = place([bus], view, size, pins, labels, [nearby, change]);
+  expect(stopButtons.get(change.stop)).toMatchObject(center);
+  expect(stopButtons.has(nearby.stop)).toBe(false);
+  expect(markers).toHaveLength(1);
+  expect(markers[0].anchor).toEqual(center);
+  const { x, y } = markers[0].box;
+  expect(Math.max(Math.abs(x - center.x), Math.abs(y - center.y))).toBeGreaterThanOrEqual(32);
+});
+
+test("terminal names can point sideways to leave the connecting stop visible", () => {
+  const phone = {
+    width: 320,
+    height: 251,
+    controls: [
+      { x: 160, y: 35, w: 147, h: 23 },
+      { x: 160, y: 230, w: 160, h: 16 },
+    ],
+  };
+  const pins = [
+    { x: 146, y: 85 },
+    { x: 160, y: 169 },
+  ];
+  const change = { x: 153, y: 118 };
+  const labels = pinLabels(pins, [92, 75], phone, [change]);
+  for (const [i, label] of labels.entries()) {
+    if (!label?.side) throw new Error("The vertical positions cover the change");
+    expect(label.y).toBe(pins[i].y);
+    expect(Math.abs(label.x - pins[i].x) - label.w).toBe(18);
+    expect(label.x - label.w).toBeGreaterThanOrEqual(5);
+    expect(label.x + label.w).toBeLessThanOrEqual(315);
+  }
+  const transfer = { stop: symbol("change", 0, 0).stop, xy: change, transfer: "M6" };
+  const { stopButtons } = place([], view, phone, pins, labels, [transfer]);
+  expect(stopButtons.has(transfer.stop)).toBe(true);
+
+  // A little more room allows a full name beside the ring on the row above.
+  const shifted = pinLabels(pins, [92, 75], phone, [{ x: 132, y: 118 }])[1];
+  if (!shifted) throw new Error("Missing destination name");
+  expect(shifted.y).toBeLessThan(pins[1].y);
+  expect(shifted.x - shifted.w).toBeGreaterThan(132 + 6);
+  expect(shifted.x - shifted.w).toBeLessThanOrEqual(pins[1].x - 12);
+  expect(shifted.w * 2).toBe(75);
+});
+
+test("neighbouring endpoints share no tap area even if their dots overlap", () => {
+  const pins = [center, symbol("end", -12, 16).xy];
+  const labels = pinLabels(pins, [92, 75], size, [symbol("change", 0, 140).xy]);
+  const { pinButtons, occupied } = place([], view, size, pins, labels, []);
+  expect(pinButtons).toEqual([true, "caption"]);
+  if (!labels[1]) throw new Error("Missing destination name");
+  expect(occupied).toContain(labels[1]);
+  expect(place([], view, size, pins, [], []).pinButtons).toEqual([true, false]);
+});
+
+test("a crowded map uses a nearby gap for a tethered target or leaves it off the map", () => {
+  const target = { x: 100, y: 95, w: 20, h: 20 };
+  const controls = [
+    { x: 60, y: 100, w: 60, h: 100 },
+    { x: 184, y: 100, w: 16, h: 100 },
+    { x: 145, y: 70, w: 25, h: 70 },
+  ];
+  const frame = { width: 200, height: 200 };
+  expect(nearestBox(target, frame, controls, 90)).toEqual({ x: 141, y: 161, w: 20, h: 20 });
+  expect(nearestBox(target, frame, controls, 65)).toBeUndefined();
+  expect(nearestBox({ ...target, w: 30 }, frame, controls, 90)).toBeUndefined();
+  expect(nearestBox({ ...target, x: 15 }, frame, [], 12)).toEqual({ ...target, x: 21 });
 });
 
 test("route order breaks ties for crowded stops and preserves the selected vehicle tag", () => {

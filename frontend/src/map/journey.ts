@@ -1,13 +1,35 @@
 import { along, type DirectRoute, type Leg, metres, type Point } from "@aayo/transit";
-import { pinLabels, type Viewport } from "./markers";
+import { type Box, pinLabels, type Viewport, visible } from "./markers";
 import { type Camera, fit, screen } from "./viewport";
 
 export function linePortion({ line, from, to }: Pick<Leg, "line" | "from" | "to">) {
   // The API decodes stops and geometry as separate coordinate arrays.
-  const vertex = (id: string) => line.vertices.indexOf(line.offsets[line.route.stops.indexOf(id)]);
-  const a = vertex(from.id);
-  const b = vertex(to.id);
-  return { line, points: line.route.shape.slice(Math.min(a, b), Math.max(a, b) + 1) };
+  const a = line.route.stops.indexOf(from.id);
+  const b = line.route.stops.indexOf(to.id);
+  const start = Math.min(a, b);
+  const end = Math.max(a, b);
+  const vertex = (i: number) => line.vertices.indexOf(line.offsets[i]);
+  return {
+    line,
+    points: line.route.shape.slice(vertex(start), vertex(end) + 1),
+    stops: line.stops.slice(start, end + 1),
+  };
+}
+
+/** Avoid painting a place name over the road into a change. Group adjacent
+ * vertices on the same few pixels at overview scale. */
+export function pathBoxes(paths: { points: Point[] }[], view: Camera, size: Viewport) {
+  const boxes: Box[] = [];
+  for (const { points } of paths) {
+    for (const point of points) {
+      const xy = screen(point, view, size);
+      if (!visible(xy, size, -8)) continue;
+      const last = boxes.at(-1);
+      if (last && Math.abs(xy.x - last.x) < 6 && Math.abs(xy.y - last.y) < 6) continue;
+      boxes.push({ ...xy, w: 8, h: 8 });
+    }
+  }
+  return boxes;
 }
 
 /** Include the roads approaching the boarding stop without moving the camera

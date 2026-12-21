@@ -20,7 +20,8 @@
    Check the departure and arrival estimates, then open one to follow it.
 5. Open **Routes → Coverage**. Choose **East → Nagarkot** to check the
    minibus to Suryabinayak. Try **West → Pipalmod** for a bus to Kalanki.
-   **Plan trip** shows where to change between those routes.
+   **Plan trip** shows where to change between those routes. Tap a change
+   on the map to open the next ride, then **Back** to return to the trip.
 6. Choose **Sign in → Try demo operator → Routes**. Open B1 to inspect
    the stops, reverse the list and check how many buses are live. Register
    a test vehicle with **Add vehicle**. Choose **Set up GPS → Get pairing

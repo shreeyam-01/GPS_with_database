@@ -352,6 +352,13 @@ delivered notes into its successor.
   overlap, it tries half that distance and then the ride alone. Fitting
   uses the route geometry, so a moving bus does not pull the camera away
   from the stops. The count includes eligible vehicles outside the view.
+- For a trip with changes, the [map](../frontend/src/map/TransitMap.tsx)
+  reserves the interchange rings before placing vehicles. Tapping a change
+  opens the same connecting ride as the planner, or its route if there
+  is no full timed connection. Both stops and the selected option stay in
+  the URL. At Valley scale the overview shows the changes first. Zooming in
+  reveals intermediate stops along the selected legs, then other nearby
+  stops as local roads appear. Tapping an ordinary stop changes the destination.
 - [Vehicle motion](../frontend/src/map/motion.ts) follows the bends in the
   route. Simulator units move for up to 15 s from a fix using the schedule
   and stop waits. A real sender needs two consecutive forward fixes within
@@ -369,8 +376,12 @@ delivered notes into its successor.
   vehicle is covered, a line can connect one displaced symbol to its GPS fix.
   Stop dots stay at their coordinates. A transparent 24 × 24 CSS pixel button
   can move up to 6 px around its dot. If it cannot fit, the map draws a smaller
-  dot without a button. Zoom, layer controls, search and the route list give
-  riders other ways to find a stop.
+  dot. For closely spaced interchanges or endpoints, the name can act as a
+  separate button. A line connects each change label to its location. If
+  the name would overlap another target, the next route code or change
+  icon can stand in for it. The button's accessible name and the trip list
+  retain the full stop name. Zoom, layer controls, search and the route list
+  give riders other ways to find a stop when buttons cannot fit.
 - The [GPS reporting area](devices.md#send-a-gps-fix) extends beyond the
   [street extract](geography.md#drawing-conventions). Selecting a vehicle
   outside that extract shows its last coordinates and the assigned route.

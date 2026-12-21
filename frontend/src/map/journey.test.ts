@@ -13,9 +13,10 @@ test("direct journeys frame both approaches even when the departure order change
   const bus = services.find((r) => r.line.route.id === "B1");
   const airport = services.find((r) => r.line.route.id === "B4");
   if (!bus || !airport) throw new Error("Missing pilot lines");
-  const { points } = linePortion(bus);
+  const { points, stops } = linePortion(bus);
   expect(points[0]).toEqual(bus.to.point);
   expect(points.at(-1)).toEqual(bus.from.point);
+  expect(stops).toEqual([bus.to, bus.from]);
   const widths = [92, 71];
   const view = fitDirect(points, services, size, widths);
   expect(fitDirect(points, services.toReversed(), size, widths)).toEqual(view);

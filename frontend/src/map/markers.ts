@@ -6,7 +6,7 @@ import { type Camera, type Size, screen, type XY } from "./viewport";
 // whole pixels, so reserve 20px for their 19px radius. Other edges can meet.
 export type Box = XY & { w: number; h: number };
 export type Viewport = Size & { controls: Box[] };
-export type SymbolPoint = { stop: Stop; xy: XY };
+export type SymbolPoint = { stop: Stop; xy: XY; transfer?: string };
 
 export function visible({ x, y }: XY, size: Size, margin: number) {
   return x >= margin && x <= size.width - margin && y >= margin && y <= size.height - margin;
@@ -22,22 +22,39 @@ function clear({ x, y, w, h }: Box, boxes: Box[], self?: Box) {
   );
 }
 
-type Caption = Box & { below: boolean };
+type Caption = Box & { below: boolean; side?: "left" | "right" };
 
-// A terminal's name can sit on either side vertically. Move the text within
-// the available row, keeping its pointer attached to the geographic point.
-function caption(pin: XY, width: number, below: boolean, size: Viewport, occupied: Box[]) {
-  const y = pin.y + (below ? 34 : -34);
+// Move the text within the available row, keeping its pointer attached
+// to the geographic point. Short maps can use a horizontal pointer too.
+function caption(
+  pin: XY,
+  width: number,
+  position: "above" | "below" | "left" | "right",
+  size: Viewport,
+  occupied: Box[],
+): Caption | undefined {
+  const below = position === "below";
+  const side = position === "left" || position === "right" ? position : undefined;
+  const y = pin.y + (side ? 0 : below ? 34 : -34);
   const h = 18;
   if (y - h < 0 || y + h > size.height) return;
   let left = 5;
   let right = size.width - 5;
   for (const box of occupied) {
+    if (side && box.x === pin.x && box.y === pin.y) continue;
     if (Math.abs(box.y - y) >= box.h + h + 3) continue;
     if (box.x < pin.x) left = Math.max(left, box.x + box.w + 4);
     else right = Math.min(right, box.x - box.w - 4);
   }
-  if (pin.x < left || pin.x > right || right - left < 44) return;
+  if (side) {
+    const space = (side === "left" ? pin.x - left : right - pin.x) - 18;
+    if (space < 44) return;
+    const w = Math.min(width, space) / 2;
+    const x = pin.x + (side === "left" ? -1 : 1) * (w + 18);
+    return { x, y, w, h, below, side };
+  }
+  // Keep the pointer attached to the flat edge, clear of the rounded corners.
+  if (pin.x < left + 10 || pin.x > right - 10 || right - left < 44) return;
   const w = Math.min(width, right - left) / 2;
   const x = Math.max(left + w, Math.min(pin.x, right - w));
   return { x, y, w, h, below };
@@ -45,19 +62,38 @@ function caption(pin: XY, width: number, below: boolean, size: Viewport, occupie
 
 /** There are at most two selected stops. Try placing either name first so
  * a long name can use the space left by a short one on a narrow screen. */
-export function pinLabels(pins: XY[], widths: number[], size: Viewport) {
+export function pinLabels(
+  pins: XY[],
+  widths: number[],
+  size: Viewport,
+  changes: XY[] = [],
+  road: Box[] = [],
+) {
   const obstacles = [...size.controls, ...pins.map((p) => square(p, 12))];
+  const rings = changes.map((p) => square(p, 6));
   const options = (i: number, other?: Caption) => {
     if (!pins[i]) return [undefined];
     const occupied = other ? [...obstacles, other] : obstacles;
-    return [false, true].map((below) => caption(pins[i], widths[i] ?? 180, below, size, occupied));
+    const positions = ["above", "below", "left", "right"] as const;
+    const width = widths[i] ?? 180;
+    const choices = positions.map((p) => caption(pins[i], width, p, size, occupied));
+    // An otherwise ideal name can cover a ring by just a few pixels.
+    // Try sliding it along the same row before moving it to another side.
+    for (const [j, position] of positions.entries()) {
+      const label = choices[j];
+      if (label && !clear(label, rings))
+        choices.push(caption(pins[i], width, position, size, [...occupied, ...rings]));
+    }
+    return choices;
   };
   const cost = (label: Caption | undefined, i: number) => {
     if (!label) return 10_000;
     // Prefer a complete name outside the corridor, leaving the route visible.
     const clipped = (widths[i] ?? 180) - label.w * 2;
     const lower = pins.length === 2 && pins[i].y > pins[1 - i].y + 34;
-    return clipped * 10 + Math.abs(pins[i].x - label.x) + Number(label.below !== lower);
+    const shift = Math.abs(pins[i].x - label.x) + Number(label.below !== lower);
+    const overlap = (clear(label, rings) ? 0 : 440) + (clear(label, road) ? 0 : 120);
+    return clipped * 10 + shift + overlap + (clipped > 0 ? 350 : 0);
   };
   let best: (Caption | undefined)[] = [];
   let bestCost = Infinity;
@@ -125,6 +161,35 @@ function inside({ x, y, w, h }: Box, size: Size) {
   return x >= w && y >= h && x + w <= size.width && y + h <= size.height;
 }
 
+/** A tethered marker or caption can fit in a gap between two controls.
+ * Look along the edges of nearby obstacles instead of sampling a grid. */
+export function nearestBox(target: Box, size: Size, occupied: Box[], limit: number) {
+  const { x, y, w, h } = target;
+  const xs = [Math.max(w + 1, Math.min(x, size.width - w - 1))];
+  const ys = [Math.max(h + 1, Math.min(y, size.height - h - 1))];
+  for (const box of occupied) {
+    const dx = box.w + w + 1;
+    const dy = box.h + h + 1;
+    if (Math.abs(box.x - x) > limit + dx || Math.abs(box.y - y) > limit + dy) continue;
+    xs.push(box.x - dx, box.x + dx);
+    ys.push(box.y - dy, box.y + dy);
+  }
+  let best: Box | undefined;
+  let distance = limit ** 2;
+  for (const a of xs) {
+    if (a < w + 1 || a > size.width - w - 1) continue;
+    for (const b of ys) {
+      const squared = (a - x) ** 2 + (b - y) ** 2;
+      if (squared >= distance || b < h + 1 || b > size.height - h - 1) continue;
+      const candidate = { x: a, y: b, w, h };
+      if (!clear(candidate, occupied)) continue;
+      best = candidate;
+      distance = squared;
+    }
+  }
+  return best;
+}
+
 function vehicleTag({ x, y, w, h }: Box, size: Size, occupied: Box[]) {
   for (const side of ["below", "above"] as const) {
     const box = { x, y: y + (side === "below" ? 49 : -49), w: 96 + w - 20, h: 17 + h - 20 };
@@ -167,14 +232,19 @@ export function place(
   // the map without leaving a covered button in the keyboard tab order.
   const pinButtons = pins.map((pin, i) => {
     const dot = square(pin, 12);
-    const available = visible(pin, size, 13) && clear(dot, occupied);
+    const visiblePin = visible(pin, size, 13) && clear(dot, size.controls);
+    // A long detour can put both endpoints within one tap. The second
+    // name still has its own reserved space beside the first pin.
+    const target = visiblePin && (clear(dot, occupied) || (labels[i] ? "caption" : false));
     occupied.push(dot);
-    if (available && labels[i]) occupied.push(labels[i]);
-    return available;
+    if (target && labels[i]) occupied.push(labels[i]);
+    return target;
   });
   const stopButtons = new Map<Stop, XY>();
-  function addStop({ stop, xy }: SymbolPoint) {
+  function addStop({ stop, xy, transfer }: SymbolPoint) {
+    if (stopButtons.has(stop)) return true;
     for (const [dx, dy] of offsets) {
+      if (transfer && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) continue;
       const button = square({ x: xy.x + dx, y: xy.y + dy }, 12);
       if (!visible(button, size, 13) || !clear(button, occupied)) continue;
       occupied.push(button);
@@ -183,6 +253,9 @@ export function place(
     }
     return false;
   }
+  // A transfer opens the next ride. Keep its larger ring tappable even
+  // when the connecting bus is waiting at the same stop.
+  for (const symbol of stops) if (symbol.transfer) addStop(symbol);
   const markers: Marker[] = [];
   const gap = size.width < 600 ? 62 : 75;
   const candidates = selected ? [selected, ...vehicles] : vehicles;
@@ -214,27 +287,20 @@ export function place(
   // Offset just one symbol in that case and tether it to its actual fix.
   if (!markers.length && hidden) {
     const { vehicle, xy: anchor } = hidden;
-    let nearest: XY | undefined;
-    let distance = Infinity;
-    for (const dx of [0, 40, -40, 80, -80, 120, -120]) {
-      for (const dy of [0, 40, -40, 80, -80]) {
-        const xy = {
-          x: anchor.x + dx,
-          y: Math.max(21, Math.min(size.height - 21, anchor.y + dy)),
-        };
-        const squared = dx * dx + (xy.y - anchor.y) ** 2;
-        if (squared >= distance || !visible(xy, size, 21) || !clear(square(xy, 20), occupied))
-          continue;
-        nearest = xy;
-        distance = squared;
-      }
-    }
-    if (nearest) {
-      const box = square(nearest, 20);
+    const { x, y } = anchor;
+    const box =
+      [
+        square({ x, y: y + 40 }, 20),
+        square({ x, y: y - 40 }, 20),
+        square({ x: x + 40, y }, 20),
+        square({ x: x - 40, y }, 20),
+      ].find((b) => visible(b, size, 21) && clear(b, occupied)) ??
+      nearestBox(square(anchor, 20), size, occupied, 170);
+    if (box) {
       markers.push({ vehicle, box, anchor });
       occupied.push(box);
     }
   }
-  for (const symbol of stops) if (!stopButtons.has(symbol.stop)) addStop(symbol);
+  for (const symbol of stops) addStop(symbol);
   return { markers, pinButtons, stopButtons, occupied };
 }

@@ -2,6 +2,7 @@ import {
   type Arrival,
   directRoutes,
   type Journey,
+  type Leg,
   MAX_SAVED,
   metres,
   type Point,
@@ -288,9 +289,23 @@ export function Rider() {
       });
     }
   }
+  function openLeg(leg: Leg) {
+    setSheet("normal");
+    go(tab, {
+      ...selection,
+      line: leg.line.route.id,
+      vehicle: leg.vehicleId ?? undefined,
+      boarding: leg.vehicleId ? leg.from.id : undefined,
+      alight: leg.vehicleId ? leg.to.id : undefined,
+      at: leg.departure ?? undefined,
+      reverse: leg.direction === -1,
+    });
+  }
   function tapStop(s: Stop) {
     if (tab !== "/plan" || line) return chooseStop(s);
     if (s === from || s === to) return setSearch(s === from ? "from" : "to");
+    const connection = journey?.legs.find((leg) => leg.from === s);
+    if (connection) return openLeg(connection);
     chooseStop(s, from ? "to" : "from");
   }
   function selectResult(s: Stop, target: SearchFor) {
@@ -716,18 +731,7 @@ export function Rider() {
                   });
                 }}
                 onRide={(entry) => showVehicle(entry.vehicle, entry, to)}
-                onLeg={(leg) => {
-                  setSheet("normal");
-                  go(tab, {
-                    ...selection,
-                    line: leg.line.route.id,
-                    vehicle: leg.vehicleId ?? undefined,
-                    boarding: leg.vehicleId ? leg.from.id : undefined,
-                    alight: leg.vehicleId ? leg.to.id : undefined,
-                    at: leg.departure ?? undefined,
-                    reverse: leg.direction === -1,
-                  });
-                }}
+                onLeg={openLeg}
               />
             )}
           </div>

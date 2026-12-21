@@ -1,14 +1,24 @@
 import type { DirectRoute, Journey, Line, Point, Stop, TrackedVehicle } from "@aayo/transit";
-import { Check, Crosshair, Focus, Layers, LocateFixed, Minus, Plus } from "lucide-react";
+import {
+  ArrowLeftRight,
+  Check,
+  Crosshair,
+  Focus,
+  Layers,
+  LocateFixed,
+  Minus,
+  Plus,
+} from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { icons } from "../rider/common";
 import { useLanguage } from "../rider/language";
 import { useNetwork } from "../rider/network";
 import { paintLabels, path, placeStopNames, setup } from "./geography";
 import { useGestures } from "./gestures";
-import { fitDirect, linePortion } from "./journey";
+import { fitDirect, linePortion, pathBoxes } from "./journey";
 import { type Box, pinLabels, type SymbolPoint, type Viewport, visible } from "./markers";
 import { type Clock, demoAt, follow, serverNow } from "./motion";
+import { LOCAL_SCALE } from "./tiles";
 import { useStreets } from "./useStreets";
 import { useVehicles } from "./useVehicles";
 import { type Camera, constrain, fit, scaleBar, screen, type XY, zoom } from "./viewport";
@@ -98,7 +108,7 @@ export function TransitMap(props: Props) {
     clock,
     animate,
   } = props;
-  const { name, ne, t } = useLanguage();
+  const { changeAt, name, ne, t } = useLanguage();
   const { index } = useNetwork();
   const { size, container } = useViewport();
   const [custom, setCustom] = useState<{ key: string; view: Camera } | null>(null);
@@ -112,7 +122,11 @@ export function TransitMap(props: Props) {
   const [widths, setWidths] = useState<number[]>([]);
   const paths = useMemo(() => {
     if (journey) return journey.legs.map(linePortion);
-    return (line ? [line] : lines).map((item) => ({ line: item, points: item.route.shape }));
+    return (line ? [line] : lines).map((item) => ({
+      line: item,
+      points: item.route.shape,
+      stops: item.stops,
+    }));
   }, [journey, line, lines]);
   const auto = useMemo(() => {
     if (vehicle && line) {
@@ -199,7 +213,7 @@ export function TransitMap(props: Props) {
       const range = document.createRange();
       setWidths(
         captions.map((_, i) => {
-          const el = container.current?.querySelector(`[data-pin="${i}"] span`);
+          const el = container.current?.querySelector(`[data-pin="${i}"] .pin-name`);
           if (!el) return 180;
           range.selectNodeContents(el);
           return Math.min(260, Math.ceil(range.getBoundingClientRect().width) + 25);
@@ -210,31 +224,61 @@ export function TransitMap(props: Props) {
     document.fonts.addEventListener("loadingdone", measure);
     return () => document.fonts.removeEventListener("loadingdone", measure);
   }, [captions, size.width, container]);
-  const labelsForPins = useMemo(() => pinLabels(pins, widths, size), [pins, widths, size]);
+  const transfers = useMemo(
+    () => new Map(journey?.legs.slice(1).map((leg) => [leg.from, leg.line.route.code])),
+    [journey],
+  );
+  const road = useMemo(
+    () => (transfers.size && layers.routes ? pathBoxes(paths, view, size) : []),
+    [transfers, layers.routes, paths, view, size],
+  );
+  const labelsForPins = useMemo(
+    () =>
+      pinLabels(
+        pins,
+        widths,
+        size,
+        [...transfers.keys()].map((s) => screen(s.point, view, size)),
+        road,
+      ),
+    [pins, widths, size, view, transfers, road],
+  );
   const selected = Boolean(line || journey);
   const showStops = picking || layers.stops;
+  const zoomed = view.scale > auto.scale * 1.1;
+  const overview = view.scale < 0.088 && !zoomed;
+  const local = view.scale >= LOCAL_SCALE;
   const stops = useMemo(() => {
     if (line) return line.stops;
-    // Keep alternate destinations selectable while displaying a journey.
-    const transfers = journey?.legs.map((leg) => leg.to) ?? [];
-    return [...new Set([...transfers, ...lines.flatMap((l) => l.stops)])];
-  }, [line, lines, journey]);
+    // Reveal stops along the journey on the first zoom. Waiting until street
+    // scale can zoom right past the route on a landscape phone.
+    if (overview && transfers.size) return [...transfers.keys()];
+    const ordered = new Set(transfers.keys());
+    if (transfers.size) {
+      for (const path of paths) for (const stop of path.stops) ordered.add(stop);
+      if (!local) return [...ordered];
+    }
+    for (const line of lines) for (const stop of line.stops) ordered.add(stop);
+    return [...ordered];
+  }, [line, lines, transfers, overview, local, paths]);
   const symbols = useMemo(() => {
     const results: SymbolPoint[] = [];
     if (!showStops) return results;
     for (const s of stops) {
       const xy = screen(s.point, view, size);
       if (!visible(xy, size, 10) || marked.includes(s)) continue;
+      const transfer = transfers.get(s);
       if (
         !line &&
+        !transfer &&
         view.scale < 0.05 &&
         results.some(({ xy: p }) => Math.hypot(p.x - xy.x, p.y - xy.y) < 30)
       )
         continue;
-      results.push({ stop: s, xy });
+      results.push({ stop: s, xy, transfer });
     }
     return results;
-  }, [showStops, stops, view, size, marked, line]);
+  }, [showStops, stops, view, size, marked, line, transfers]);
   const { markers, pinButtons, stopButtons, occupied } = useVehicles({
     container,
     clock,
@@ -259,13 +303,11 @@ export function TransitMap(props: Props) {
       highlight: selected && i >= alternatives.length,
     }));
   }, [paths, direct, selected]);
-  const stopNames = useMemo(
-    () =>
-      (line || picking) && showStops
-        ? placeStopNames(size, symbols, stopButtons, occupied, ne)
-        : undefined,
-    [line, picking, showStops, size, symbols, stopButtons, occupied, ne],
-  );
+  const stopNames = useMemo(() => {
+    if (!showStops || !(line || picking || transfers.size)) return;
+    const named = transfers.size && !zoomed ? symbols.filter((s) => s.transfer) : symbols;
+    return placeStopNames(size, named, stopButtons, occupied, ne, road);
+  }, [line, picking, transfers, showStops, size, symbols, stopButtons, occupied, ne, road, zoomed]);
   useLayoutEffect(() => {
     if (!overlay.current) return;
     const ctx = setup(overlay.current, size, view);
@@ -283,19 +325,31 @@ export function TransitMap(props: Props) {
     }
     if (showStops) {
       ctx.globalAlpha = 1;
-      for (const { stop, xy } of symbols) {
-        const radius = stopButtons.has(stop) ? (line || picking ? 4.6 : 3.6) : 2.2;
+      for (const { stop, xy, transfer } of symbols) {
+        const name = transfer && stopNames?.captions.get(stop);
+        const x = (xy.x - size.width / 2) / view.scale + view.x;
+        const y = (xy.y - size.height / 2) / view.scale + view.y;
+        if (name) {
+          // Connect each label to its own ring, especially when two
+          // changes are closer than the width of a finger.
+          const dx = Math.max(5 - name.w, Math.min(name.w - 5, xy.x - name.x));
+          const dy = Math.max(5 - name.h, Math.min(name.h - 5, xy.y - name.y));
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + (name.x + dx - xy.x) / view.scale, y + (name.y + dy - xy.y) / view.scale);
+          ctx.strokeStyle = "white";
+          ctx.lineWidth = 3 / view.scale;
+          ctx.stroke();
+          ctx.strokeStyle = "#526171";
+          ctx.lineWidth = 1.25 / view.scale;
+          ctx.stroke();
+        }
+        const radius = stopButtons.has(stop) ? (transfer ? 6 : line || picking ? 4.6 : 3.6) : 2.2;
         ctx.beginPath();
-        ctx.arc(
-          (xy.x - size.width / 2) / view.scale + view.x,
-          (xy.y - size.height / 2) / view.scale + view.y,
-          radius / view.scale,
-          0,
-          Math.PI * 2,
-        );
+        ctx.arc(x, y, radius / view.scale, 0, Math.PI * 2);
         ctx.fillStyle = "white";
         ctx.fill();
-        ctx.strokeStyle = line?.route.color ?? "#536783";
+        ctx.strokeStyle = transfer ? "#152439" : (line?.route.color ?? "#536783");
         ctx.lineWidth = (selected ? 2.5 : 1.6) / view.scale;
         ctx.stroke();
       }
@@ -352,16 +406,19 @@ export function TransitMap(props: Props) {
       <div {...gestures} className={`map-surface ${dragging ? "moving" : ""}`}>
         <canvas ref={streets.ref} style={{ transform: streets.transform }} />
         <canvas ref={overlay} />
-        {Array.from(stopButtons, ([s, xy]) => {
+        {Array.from(stopNames?.buttons ?? stopButtons, ([s, xy]) => {
           const label = stopNames?.captions.get(s);
+          const code = transfers.get(s);
+          const change = code && `${changeAt(s)} · ${code}`;
           return (
             <button
               key={s.id}
               type="button"
               className="map-stop"
+              data-transfer={code}
               style={{ left: xy.x, top: xy.y }}
-              aria-label={`${t("Stop", "बिसौनी")}: ${name(s)}`}
-              title={name(s)}
+              aria-label={change || `${t("Stop", "बिसौनी")}: ${name(s)}`}
+              title={change || name(s)}
               onClick={() => onStop(s)}
             >
               {label && (
@@ -373,7 +430,8 @@ export function TransitMap(props: Props) {
                     width: label.w * 2,
                   }}
                 >
-                  {name(s)}
+                  {change && <ArrowLeftRight />}
+                  {label.compact ?? name(s)}
                 </span>
               )}
             </button>
@@ -426,25 +484,38 @@ export function TransitMap(props: Props) {
           const style = { left: xy.x, top: xy.y };
           if (!pinButtons[i])
             return <span key={s.id} className={className} style={style} aria-hidden="true" />;
+          const nameOnly = pinButtons[i] === "caption";
+          const Pin = nameOnly ? "span" : "button";
+          const Name = nameOnly ? "button" : "span";
+          const action = {
+            type: "button" as const,
+            "aria-label": captions[i],
+            onClick: () => onStop(s),
+          };
           return (
-            <button
+            <Pin
               key={s.id}
-              type="button"
+              {...(!nameOnly && action)}
               data-pin={i}
+              data-side={label?.side}
               data-labeled={label ? "" : undefined}
-              aria-label={captions[i]}
               className={className}
               style={style}
-              onClick={() => onStop(s)}
             >
-              <span
+              <Name
+                {...(nameOnly && action)}
+                className="pin-name"
                 style={
-                  label && { maxWidth: label.w * 2, transform: `translateX(${label.x - xy.x}px)` }
+                  label && {
+                    maxWidth: label.w * 2,
+                    width: label.side ? label.w * 2 : undefined,
+                    transform: `translateX(${label.x - xy.x}px)`,
+                  }
                 }
               >
                 {captions[i]}
-              </span>
-            </button>
+              </Name>
+            </Pin>
           );
         })}
       </div>

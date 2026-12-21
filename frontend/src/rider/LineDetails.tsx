@@ -60,7 +60,7 @@ export function LineDetails({
   trackCurrent,
   showLine,
 }: Props) {
-  const { t, mode, name, money, when, time } = useLanguage();
+  const { t, mode, name, changeAt, money, when, time } = useLanguage();
   const { network } = useNetwork();
   const [list, setList] = useState(false);
   const [earlier, setEarlier] = useState(false);
@@ -98,8 +98,6 @@ export function LineDetails({
       ? stops.find((s, i) => i > start && s.id === selection.alight && times.has(s.id))
       : undefined;
   const alightAt = alight && times.get(alight.id);
-  const action =
-    alight?.id === selection.to ? t("Get off at", "ओर्लने बिसौनी") : t("Change at", "बदल्नुहोस्");
   if (!vehicle) {
     for (const stop of stops) {
       const departure = feed.board
@@ -173,7 +171,9 @@ export function LineDetails({
           {alight && alightAt !== undefined && (
             <p className="alight-selection">
               <strong>
-                {action} {name(alight)}
+                {alight.id === selection.to
+                  ? `${t("Get off at", "ओर्लने बिसौनी")} ${name(alight)}`
+                  : changeAt(alight)}
               </strong>{" "}
               · {time(alightAt)}
             </p>

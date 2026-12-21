@@ -6,7 +6,15 @@ import {
   type Leg,
   type Stop,
 } from "@aayo/transit";
-import { ArrowDownUp, ArrowRight, BusFront, ChevronRight, Route, X } from "lucide-react";
+import {
+  ArrowDownUp,
+  ArrowLeftRight,
+  ArrowRight,
+  BusFront,
+  ChevronRight,
+  Route,
+  X,
+} from "lucide-react";
 import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Empty } from "./common";
 import { DirectRides } from "./DirectRides";
@@ -45,7 +53,7 @@ export function Planner({
   onLeg,
   onRide,
 }: Props) {
-  const { t, name, mode, time, min, money, when } = useLanguage();
+  const { t, name, changeAt, mode, time, min, money, when } = useLanguage();
   const { loading, now, board } = feed;
   const current = options[active];
   const single = current?.legs.length === 1 ? current.legs[0] : undefined;
@@ -196,9 +204,8 @@ export function Planner({
                 <div className="leg" key={`${leg.from.id}-${leg.line.route.id}`}>
                   {i > 0 && (
                     <div className="transfer">
-                      <Route />
-                      {t("Change at", "बदल्नुहोस्")} {name(leg.from)} ·{" "}
-                      {t("allow 4 min", "४ मिनेट राख्नुहोस्")}
+                      <ArrowLeftRight />
+                      {changeAt(leg.from)} · {t("allow 4 min", "४ मिनेट राख्नुहोस्")}
                     </div>
                   )}
                   <button className="leg-button" type="button" onClick={() => onLeg(leg)}>
@@ -236,8 +243,8 @@ export function Planner({
                   "गन्तव्यको बोर्ड हेर्नुहोस्। नक्सामा आउँदै गरेका सवारी देखिन्छन्। स्थान र बिसौनी हेर्न प्रस्थान समय थिच्नुहोस्।",
                 )
               : t(
-                  "The map shows approaching vehicles you can catch on this trip. Allow extra time to cross the road or find the right bay.",
-                  "नक्सामा यो यात्रामा चढ्न मिल्ने र आउँदै गरेका सवारी देखिन्छन्। सडक पार गर्न वा चढ्ने ठाउँ भेट्न थप समय राख्नुहोस्।",
+                  "The map shows approaching vehicles you can catch. Tap a change to see the next ride. Allow extra time to cross the road or find the right bay.",
+                  "नक्सामा चढ्न मिल्ने सवारी देखिन्छन्। अर्को सवारी हेर्न बदल्ने बिसौनी थिच्नुहोस्। सडक पार गर्न वा चढ्ने ठाउँ भेट्न थप समय राख्नुहोस्।",
                 )}
           </p>
         </>

@@ -1,6 +1,6 @@
 import type { Point, Stop } from "@aayo/transit";
 import { decode, type Label, type Valley, valleyPaths } from "./coordinates";
-import type { Box, SymbolPoint } from "./markers";
+import { type Box, nearestBox, type SymbolPoint } from "./markers";
 import { CELL_METRES, type Tile, visibleArea } from "./tiles";
 import { type Camera, type Size, world, type XY } from "./viewport";
 
@@ -163,34 +163,68 @@ export function placeStopNames(
   stops: ReadonlyMap<Stop, XY>,
   occupied: Box[],
   ne: boolean,
+  road: Box[] = [],
 ) {
-  const captions = new Map<Stop, Box>();
+  const captions = new Map<Stop, Box & { compact?: string }>();
+  const buttons = new Map(stops);
   const boxes = [...occupied];
   ruler ??= document.createElement("canvas").getContext("2d");
-  if (!ruler) return { boxes, captions };
+  if (!ruler) return { boxes, captions, buttons };
   ruler.font = `670 ${ne ? 13 : 12}px "Inter Variable", "Noto Sans Devanagari Variable", sans-serif`;
-  for (const { xy, stop } of symbols) {
-    if (!stops.has(stop)) continue;
+  for (const { xy, stop, transfer } of symbols) {
+    if (!transfer && !stops.has(stop)) continue;
     const text = ne ? stop.nameNe : stop.name;
-    const w = ruler.measureText(text).width / 2 + 5;
+    const w = ruler.measureText(text).width / 2 + (transfer ? 14 : 5);
     const h = 12;
-    for (const [dx, dy] of [
+    const positions = [
       [0, -30],
       [0, 30],
       [w + 19, 0],
       [-w - 19, 0],
-    ]) {
-      const x = xy.x + dx;
+    ];
+    if (transfer) {
+      // Slide the name along the row or past a waiting vehicle.
+      for (const dy of [-26, 26, -36, 36]) {
+        positions.push([w - 9, dy], [9 - w, dy], [w + 20, dy], [-w - 20, dy]);
+      }
+    }
+    let candidate: Box | undefined;
+    let compact: string | undefined;
+    for (const [dx, dy] of positions) {
+      const x = transfer ? Math.max(w + 3, Math.min(xy.x + dx, size.width - w - 3)) : xy.x + dx;
       const y = xy.y + dy;
       if (x < w || x > size.width - w || y < h || y > size.height - h) continue;
-      if (boxes.some((b) => Math.abs(b.x - x) < w + b.w && Math.abs(b.y - y) < h + b.h)) continue;
-      const box = { x, y, w, h };
-      boxes.push(box);
-      captions.set(stop, box);
+      if (transfer && Math.abs(x - xy.x) < w + 12 && Math.abs(dy) < h + 12) continue;
+      const crosses = (b: Box) => Math.abs(b.x - x) < w + b.w && Math.abs(b.y - y) < h + b.h;
+      if (boxes.some(crosses)) continue;
+      candidate ??= { x, y, w, h };
+      if (road.some(crosses)) continue;
+      candidate = { x, y, w, h };
       break;
     }
+    if (transfer && !candidate) {
+      const ring = { ...xy, w: 12, h: 12 };
+      const nearby = (w: number) => nearestBox({ ...xy, w, h }, size, [...boxes, ring], 105);
+      candidate = nearby(w);
+      // On a very short phone, the next route code or the change icon can
+      // still fit. The button and trip list always give the full name.
+      if (!candidate) {
+        compact = transfer;
+        candidate = nearby(ruler.measureText(transfer).width / 2 + 14);
+      }
+      if (!candidate && !buttons.has(stop)) {
+        compact = "";
+        candidate = nearby(12);
+      }
+    }
+    if (!candidate) continue;
+    boxes.push(candidate);
+    captions.set(stop, { ...candidate, compact });
+    // Nearby changes can be less than one tap apart. In that case the
+    // caption itself is the target; the dot stays at its geographic point.
+    if (!buttons.has(stop)) buttons.set(stop, candidate);
   }
-  return { boxes, captions };
+  return { boxes: boxes.concat(road), captions, buttons };
 }
 
 export function paintLabels(

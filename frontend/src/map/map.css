@@ -223,7 +223,7 @@
   filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px white);
 }
 .vehicle-tag,
-.map-pin span {
+.pin-name {
   position: absolute;
   white-space: nowrap;
   padding: 6px 10px;
@@ -265,11 +265,12 @@
     0 0 0 8px #15243922,
     0 1px 4px #15243966;
 }
-.map-pin[aria-hidden] {
+span.map-pin {
   pointer-events: none;
   z-index: 0;
 }
-.map-pin span {
+.pin-name {
+  pointer-events: auto;
   bottom: 23px;
   color: white;
   background: var(--color-ink);
@@ -278,7 +279,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.map-pin:not([data-labeled]) span {
+.map-pin:not([data-labeled]) .pin-name {
   visibility: hidden;
 }
 .map-pin[data-labeled]::after {
@@ -289,7 +290,7 @@
   border-left: 6px solid transparent;
   border-right: 6px solid transparent;
 }
-.map-pin.below span {
+.map-pin.below .pin-name {
   bottom: auto;
   top: 23px;
 }
@@ -297,6 +298,19 @@
   bottom: auto;
   top: 17px;
   transform: rotate(180deg);
+}
+.map-pin[data-side] {
+  align-items: center;
+}
+.map-pin[data-side] .pin-name {
+  bottom: auto;
+}
+.map-pin[data-side]::after {
+  bottom: auto;
+  transform: translateX(-15px) rotate(-90deg);
+}
+.map-pin[data-side="right"]::after {
+  transform: translateX(15px) rotate(90deg);
 }
 .map-here {
   position: absolute;
@@ -339,6 +353,23 @@
 }
 .stop-caption:lang(ne) {
   font-size: 13px;
+}
+.map-stop[data-transfer] .stop-caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 8px;
+  color: var(--color-ink);
+  background: white;
+  box-shadow: 0 1px 6px #15243936;
+  -webkit-text-stroke: 0;
+}
+.map-stop[data-transfer] svg.lucide {
+  width: 14px;
+  height: 14px;
+  color: var(--color-accent);
+  stroke-width: 2.4;
 }
 .map-stop:is(:hover, :focus-visible) .stop-caption {
   text-decoration: underline;

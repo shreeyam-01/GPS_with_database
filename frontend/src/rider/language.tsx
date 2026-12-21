@@ -31,6 +31,7 @@ function language(ne: boolean, toggle: () => void) {
     t,
     toggle,
     name: (stop: Stop) => t(stop.name, stop.nameNe),
+    changeAt: (stop: Stop) => t(`Change at ${stop.name}`, `${stop.nameNe}मा बदल्नुहोस्`),
     mode: (mode: Mode) => modes[mode][ne ? 1 : 0],
     time: (at: number) => format.format(at),
     min: (n: number) => t(`${n} min`, `${n} मिनेट`),
