@@ -81,11 +81,14 @@ from the compiled binary.
    to? → All stops → Banepa Tindobato** to plan a trip across the Valley.
    When a destination search has no match, **Browse route ends** keeps
    your starting stop.
-6. Use **Nearest stop** or enter a destination first and tap **Find my
-   nearest stop**. Compare stops within 5 km and see which have a direct
-   ride. If a close stop opens automatically, tap the distance beside its
-   name to see alternatives. Distances are straight-line; check the walking
-   route. Location is optional and rider coordinates stay in the browser.
+6. Know the destination first? In **Plan trip → Where to?**, enter
+   **Naya Baneshwar**. The [list of starting stops](http://127.0.0.1:3000/plan?to=new-baneshwor)
+   shows 39 places with a direct ride. Pick **Babar Mahal** to compare
+   three routes, or tap **Find my nearest stop** to compare direct rides
+   from stops within 5 km. If a close stop opens automatically, tap the
+   distance beside its name to see alternatives. Distances are straight-line;
+   check the walking route. Location is optional and rider coordinates stay
+   in the browser.
    Aayo [loads nearby streets](docs/geography.md#downloads-and-browser-delivery)
    as you move the map. These requests reveal the area in view to the host.
 7. Bookmark a stop or route. **Saved** works on this device as a guest.
