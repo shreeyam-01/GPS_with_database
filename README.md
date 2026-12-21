@@ -57,6 +57,8 @@ from the compiled binary.
    choose **Koteshwor**. Or open **Plan trip** and select a saved, nearby
    or mapped stop. **Direct** shows places you can reach in one vehicle.
    **All stops** includes destinations where you may have to change.
+   If the fastest trip includes a change, tap **Direct** when available
+   to compare rides in one vehicle.
 2. Compare the four lines from [Koteshwor to Tinkune](http://127.0.0.1:3000/plan?from=koteshwor&to=tinkune&direct=true).
    Check the destination sign and **Where to board**. **Departs** is the
    estimated time at your stop; **Arrives** is for where you get off.
@@ -85,10 +87,10 @@ from the compiled binary.
    **Naya Baneshwar**. The [list of starting stops](http://127.0.0.1:3000/plan?to=new-baneshwor)
    shows 39 places with a direct ride. Pick **Babar Mahal** to compare
    three routes, or tap **Find my nearest stop** to compare direct rides
-   from stops within 5 km. If a close stop opens automatically, tap the
-   distance beside its name to see alternatives. Distances are straight-line;
-   check the walking route. Location is optional and rider coordinates stay
-   in the browser.
+   from stops within 5 km. When you use **Nearest stop** on the map and a
+   stop opens automatically, tap the distance beside its name to see
+   alternatives. Distances are straight-line estimates. Check the walking
+   route. Location is optional and rider coordinates stay in the browser.
    Aayo [loads nearby streets](docs/geography.md#downloads-and-browser-delivery)
    as you move the map. These requests reveal the area in view to the host.
 7. Bookmark a stop or route. **Saved** works on this device as a guest.

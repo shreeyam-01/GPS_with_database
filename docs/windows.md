@@ -49,8 +49,10 @@ to the device you're holding. Never expose the passwordless demo on a network.
   stop**. Select **Where to?** to see direct rides. **All stops** includes
   destinations that require a change. To find where to board, choose **Plan
   trip → Where to?** and enter **Naya Baneshwar** first. Tap **Babar Mahal**
-  in the list to compare three direct routes. Drag the handle up for more
-  departures and down for the map. Tap **नेपाली** for Nepali.
+  in the list to compare three direct routes. If the fastest trip includes a
+  change, look for **Direct** to see whether you can stay on one vehicle.
+  Drag the handle up for more departures and down for the map. Tap
+  **नेपाली** for Nepali.
 - **Authorized sender:** while parked, scan the operator's sender QR or open
   `/tracker`. Enter the code privately and verify the vehicle and route.
   **Start sharing** makes the position public. Keep the screen on and the
