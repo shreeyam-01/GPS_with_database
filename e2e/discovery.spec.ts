@@ -14,6 +14,39 @@ const button = (parent: Page | Locator, name: string) =>
   parent.getByRole("button", { name, exact: true });
 const panel = (page: Page) => page.getByRole("complementary");
 
+test("choose a destination first and compare boarding directions from Babar Mahal", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto("/");
+  const trip = panel(page);
+  await button(page, "Plan trip").click();
+  await button(trip, "Where to?").click();
+  const search = page.getByRole("searchbox");
+  await search.fill("Naya Baneshwar");
+  await search.press("Enter");
+  await expect(page).toHaveURL("/plan?to=new-baneshwor");
+  await expect(trip.getByRole("heading", { name: "Direct to New Baneshwor" })).toBeVisible();
+  await expect(button(trip, "Direct (39)")).toHaveAttribute("aria-pressed", "true");
+  await trip.getByRole("button", { name: /^Babar Mahal .*Direct/ }).click();
+  await expect(page).toHaveURL("/plan?from=babar-mahal&to=new-baneshwor&direct=true");
+  await expect(trip.getByRole("heading", { name: "3 direct routes" })).toBeVisible();
+  const guide = page.getByRole("dialog");
+  for (const [code, sign, next] of [
+    ["B1", "Bhaktapur", "New Baneshwor"],
+    ["B12", "Banepa Tindobato", "Buddhanagar"],
+    ["B15", "Tribhuvan Airport", "Buddhanagar"],
+  ]) {
+    const line = trip.getByRole("region", { name: `${code} · ${sign}` });
+    const departures = line.getByRole("button", { name: /KTM .*Departs .*Arrives/ });
+    await expect(departures.first()).toBeVisible();
+    await button(line, `Where to board · ${code} · Babar Mahal`).click();
+    await expect(guide).toContainText(`Towards ${sign}`);
+    await expect(guide).toContainText(`Next: ${next}`);
+    await button(guide, "Close").click();
+  }
+});
+
 test("browse departures from a saved stop, compare four lines and reverse the trip", async ({
   page,
 }) => {
