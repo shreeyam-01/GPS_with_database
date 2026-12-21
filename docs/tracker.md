@@ -1,9 +1,41 @@
 # Mounted phone GPS
 
-Use a dedicated, authorized fleet phone. In the operator portal create a vehicle on its route, then create an enabled device assigned to that vehicle. Give its ID and one-time device token privately to the operator of the mounted phone. Rotate a lost token. Never put it in a URL or save it in the browser.
+Use a dedicated, authorized fleet phone. Set it up and check it **while parked**.
+Riders can see a vehicle's position without an account. Riders do not need
+this page or location permission.
 
-While parked, open `/tracker` on the same HTTPS site (localhost also works for development). Enter the ID and token, select **Start sharing**, and allow precise location. Keep the phone powered, the screen unlocked and the page visible. Check **Last accepted** before relying on the feed. Stop before leaving service. Hiding the page or locking the phone ends the session; enter the token again to restart.
+1. The [operator](devices.md#bring-a-vehicle-online) assigns the vehicle to its
+   route and gives you a private ten-digit code. Open `/tracker` on the
+   operator's HTTPS site, or use the phone camera to scan the sender page
+   address. Verify the site address before entering anything. You need no
+   operator password. `127.0.0.1` on a PC cannot serve a separate phone.
+2. Choose **नेपाली** for Nepali. Enter the digits, including any leading zeroes.
+   Both `0123456789` and `०१२३४५६७८९` work, with or without spaces. Select
+   **Pair device** within five minutes. This replaces the previous sender,
+   revokes its hardware token and removes its last fix.
+3. Check the vehicle name, both IDs, type, route code and terminals. GPS is
+   still off. If anything is wrong, use **Cancel and disconnect** and contact
+   the operator. Otherwise select **Start sharing** and allow precise location.
+4. Keep the phone powered and the screen visible and unlocked. Check
+   **Last accepted** before relying on the feed. Use **Stop sharing** before
+   leaving service. Hiding the tab or locking the screen stops sharing.
+   A paired sender needs a new code after disconnecting, after a server
+   restart or at the latest after 12 hours.
+
+**Use a device token** is for an authorized sender with a long-term token.
+Enter the device ID and token and choose **Check assignment**. The same
+confirmation and foreground requirements apply. Stopping clears this
+browser's copy. The hardware token stays valid until revoked. Rotate any
+exposed token. Never put a credential in a URL or save it in the browser.
+
+## Readings and privacy
 
 The browser supplies location and may use sources besides GPS. Aayo sends the device ID, coordinates, reading time, speed and heading to `/api/telemetry` at most once every five seconds. Only fresh readings within the Kathmandu service area with reported accuracy of 30 m or better qualify. Missing motion data needs two readings showing movement beyond their uncertainty. A stopped vehicle may reuse a known bearing. Updates can pause while stationary, indoors or offline; there is no background queue.
 
-Anyone can see the vehicle location. Stopping cannot recall a delivered reading: the last location can remain public for five minutes. The server keeps the latest fix per device until replaced or removed by its [24-hour cleanup policy](maintenance.md). The sender keeps the token only in memory during sharing. Ordinary riders do not need this page or location permission.
+The last delivered position can stay public for five minutes. The server
+keeps the latest fix per device until replaced or removed by its
+[24-hour cleanup policy](maintenance.md). The sender keeps the key only
+in memory, binds each update to the confirmed assignment and requests
+[revocation](devices.md#pairing-protocol) of a temporary key on disconnect.
+If offline or the browser closes abruptly, that request may never arrive.
+Disable the device in the operator portal to revoke access immediately.

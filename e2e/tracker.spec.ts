@@ -60,6 +60,7 @@ test("only an explicit foreground fleet session publishes phone readings", async
     const counts = () => page.evaluate(() => Reflect.get(window, "sensorCounts"));
     const start = page.getByRole("button", { name: "Start sharing" });
     const stop = page.getByRole("button", { name: "Stop sharing" });
+    await page.getByRole("button", { name: "Use a device token" }).click();
     const key = page.getByLabel("Device token");
     async function enter() {
       await page.getByLabel("Device ID").fill(deviceId);
@@ -67,6 +68,10 @@ test("only an explicit foreground fleet session publishes phone readings", async
       await key.evaluate((element: HTMLInputElement, value: string) => {
         element.value = value;
       }, token);
+      await page.getByRole("button", { name: "Check assignment" }).click();
+      await expect(page.getByRole("heading", { name: `Phone ${id}` })).toBeVisible();
+      await expect(page.getByText(/GPS is off · Check/)).toBeVisible();
+      await expect(page.getByText("Bhaktapur", { exact: false })).toBeVisible();
     }
     async function sample(accuracy: number, moving: boolean) {
       await page.evaluate(
@@ -92,6 +97,7 @@ test("only an explicit foreground fleet session publishes phone readings", async
     const response = await delivery;
     expect(response.status()).toBe(202);
     expect(Boolean(await response.request().headerValue("cookie"))).toBe(false);
+    expect(await response.request().headerValue("if-match")).toMatch(/^"[0-9a-f]{32}"$/);
     await expect(page.getByRole("status")).toHaveText("Location accepted");
     await expect
       .poll(async () => {

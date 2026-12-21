@@ -1,13 +1,14 @@
-import type { Device, Fleet, FleetVehicle, Network } from "@aayo/transit";
-import { Check, Copy, KeyRound, Trash2 } from "lucide-react";
+import type { Device, Fleet, FleetVehicle, Network, PairingCode } from "@aayo/transit";
+import { Check, Copy, Cpu, KeyRound, Smartphone, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RecordChanged, request, SessionExpired } from "./api";
+import { Pairing } from "./Pairing";
 import { VehicleRoute } from "./Routes";
 
 export type Edit =
   | { kind: "vehicle"; vehicle?: FleetVehicle; routeId?: string }
-  | { kind: "device"; device?: Device };
-type Action = "save" | "rotate" | "delete";
+  | { kind: "device"; device?: Device; vehicleId?: string };
+type Action = "save" | "rotate" | "delete" | "pair" | "cancel";
 type Props = {
   edit: Edit;
   fleet: Fleet;
@@ -15,19 +16,32 @@ type Props = {
   close: () => void;
   onExpired: () => void;
   onConflict: () => void;
-  saved: (message: string, created: boolean) => void;
+  saved: (message: string, created?: string) => void;
+  refresh: () => void;
 };
 
-export function Editor({ edit, fleet, network, close, onExpired, onConflict, saved }: Props) {
+export function Editor({
+  edit,
+  fleet,
+  network,
+  close,
+  onExpired,
+  onConflict,
+  saved,
+  refresh,
+}: Props) {
   const vehicle = edit.kind === "vehicle" ? edit.vehicle : undefined;
   const device = edit.kind === "device" ? edit.device : undefined;
   const existing = vehicle ?? device;
-  const [id, setId] = useState(existing?.id ?? "");
+  const prefill = edit.kind === "device" ? edit.vehicleId : "";
+  const [id, setId] = useState(existing?.id ?? (prefill ? `gps-${prefill}`.slice(0, 32) : ""));
   const [name, setName] = useState(vehicle?.name ?? "");
   const [routeId, setRoute] = useState(
     vehicle?.routeId ?? (edit.kind === "vehicle" ? edit.routeId : "") ?? "",
   );
-  const [vehicleId, setVehicle] = useState(device?.vehicleId ?? "");
+  const [vehicleId, setVehicle] = useState(device?.vehicleId ?? prefill ?? "");
+  const [browser, setBrowser] = useState(!!prefill);
+  const [pairing, setPairing] = useState<PairingCode>();
   const [enabled, setEnabled] = useState(device?.enabled ?? true);
   const [confirm, setConfirm] = useState<Action>();
   const [error, setError] = useState("");
@@ -41,18 +55,24 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
   const reassigned = device && (device.vehicleId ?? "") !== vehicleId;
   const disable = device?.enabled && !enabled;
   const reroute = vehicle && routeId !== vehicle.routeId;
+  const canPair = device?.enabled && enabled && !reassigned && !!vehicleId;
+  const linked = fleet.vehicles.find((v) => v.id === vehicleId);
+  const current = fleet.devices.find((d) => d.id === device?.id);
   useLayoutEffect(() => {
     const node = dialog.current;
     node?.showModal();
     return () => node?.close();
   }, []);
   useEffect(() => {
-    if (confirm || token || error) title.current?.focus();
-  }, [confirm, token, error]);
+    if (confirm || token || error || pairing) {
+      title.current?.focus();
+      if (dialog.current) dialog.current.scrollTop = 0;
+    }
+  }, [confirm, token, error, pairing]);
 
   async function submit(action: Action) {
     setError("");
-    if (!confirm && (action !== "save" || reassigned || disable || reroute)) {
+    if (!confirm && !pairing && (action !== "save" || reassigned || disable || reroute)) {
       setConfirm(action);
       return;
     }
@@ -65,8 +85,34 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
       edit.kind === "vehicle" ? { name: name.trim(), routeId } : { vehicleId: vehicleId || null };
     setPending(true);
     try {
-      const match = { revision: existing?.revision };
+      const match = { revision: pairing?.revision ?? existing?.revision };
       let issuedToken: string | undefined;
+      if (action === "cancel" && pairing) {
+        await request(
+          `devices/${encodeURIComponent(id)}/cancel`,
+          "POST",
+          { code: pairing.code },
+          match,
+        );
+        saved(`${id} pairing code cancelled.`);
+        close();
+        return;
+      }
+      if (action === "pair" || (!existing && browser)) {
+        const create = !existing && !pairing;
+        const issued = create
+          ? await request<PairingCode>("senders", "POST", { id, vehicleId })
+          : await request<PairingCode>(
+              `devices/${encodeURIComponent(id)}/pair`,
+              "POST",
+              undefined,
+              match,
+            );
+        setPairing(issued);
+        setConfirm(undefined);
+        saved(create ? `${id} added.` : `${id} pairing code issued.`, create ? id : undefined);
+        return;
+      }
       if (action === "delete") {
         await request(path, "DELETE", undefined, match);
       } else if (action === "rotate") {
@@ -80,7 +126,7 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
       }
       saved(
         `${id} ${action === "delete" ? "deleted" : action === "rotate" ? "token rotated" : existing ? "updated" : "added"}.`,
-        !existing,
+        existing ? undefined : id,
       );
       if (issuedToken) setToken(issuedToken);
       else close();
@@ -106,13 +152,17 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
     ? "Fleet record changed"
     : token
       ? "Device token"
-      : confirm === "delete"
-        ? `Delete ${edit.kind}?`
-        : confirm === "rotate"
-          ? "Rotate token?"
-          : confirm
-            ? "Confirm changes"
-            : `${existing ? "Edit" : "Add"} ${edit.kind}`;
+      : pairing
+        ? "Pair GPS sender"
+        : confirm === "pair"
+          ? "Issue a pairing code?"
+          : confirm === "delete"
+            ? `Delete ${edit.kind}?`
+            : confirm === "rotate"
+              ? "Rotate token?"
+              : confirm
+                ? "Confirm changes"
+                : `${existing ? "Edit" : "Add"} ${edit.kind}`;
   return (
     <dialog
       className="aa-card aa-dialog"
@@ -120,7 +170,7 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
       aria-labelledby="aa-title"
       onCancel={(e) => {
         e.preventDefault();
-        if (!pending && !token) cancel();
+        if (!pending && !token && !pairing) cancel();
       }}
     >
       <h2 id="aa-title" tabIndex={-1} ref={title}>
@@ -137,6 +187,20 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
         </>
       ) : token ? (
         <Token id={id} token={token} close={close} />
+      ) : pairing ? (
+        <Pairing
+          key={pairing.expiresAt}
+          id={id}
+          vehicleId={vehicleId}
+          code={pairing}
+          fleet={fleet}
+          pending={pending}
+          error={error}
+          cancel={() => submit("cancel")}
+          renew={() => submit("pair")}
+          done={close}
+          refresh={refresh}
+        />
       ) : (
         <form
           onSubmit={(e) => {
@@ -148,22 +212,29 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
             {confirm ? (
               <>
                 <strong>{id}</strong>
-                {confirm === "delete" ? (
+                {confirm === "pair" ? (
+                  <p>
+                    This replaces any unused code for {linked?.name ?? vehicleId}. Claiming the new
+                    code disconnects the previous sender, revokes the hardware token and clears the
+                    last fix. Only share it with the authorized operator.
+                  </p>
+                ) : confirm === "delete" ? (
                   <p>
                     This permanently removes the {edit.kind}
                     {device ? " and revokes its token" : ""}. You can’t undo this.
                   </p>
                 ) : confirm === "rotate" ? (
                   <p>
-                    The current token will stop working immediately. Update the device with the new
-                    token to resume reporting.
+                    The current token and any browser pairing will stop working immediately. Update
+                    the device with the new token to resume reporting.
                   </p>
                 ) : (
                   <>
                     {reassigned && (
                       <p>
                         Changing the assignment from {device.vehicleId || "unassigned"} to{" "}
-                        {vehicleId || "unassigned"} clears the last fix.
+                        {vehicleId || "unassigned"} clears the last fix and ends any browser
+                        pairing.
                       </p>
                     )}
                     {disable && <p>This device will stop accepting GPS updates.</p>}
@@ -180,6 +251,29 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
               </>
             ) : (
               <>
+                {edit.kind === "device" && !device && (
+                  <>
+                    <div className="aa-switch">
+                      <button type="button" aria-pressed={browser} onClick={() => setBrowser(true)}>
+                        <Smartphone />
+                        Pair sender
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={!browser}
+                        onClick={() => setBrowser(false)}
+                      >
+                        <Cpu />
+                        GPS hardware
+                      </button>
+                    </div>
+                    <p>
+                      {browser
+                        ? "Use a five-minute code on an authorized phone or computer. No operator login needed on the sender."
+                        : "Get a long-term token for a GPS unit that sends HTTPS updates."}
+                    </p>
+                  </>
+                )}
                 {existing ? (
                   <p>
                     ID: <strong>{id}</strong>
@@ -231,14 +325,16 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
                         aria-label="Assigned vehicle"
                         aria-describedby="aa-vehicle-help"
                         value={vehicleId}
+                        required={browser}
                         onChange={(e) => setVehicle(e.target.value)}
                       >
-                        <option value="">Unassigned</option>
+                        <option value="">{browser ? "Choose a vehicle" : "Unassigned"}</option>
                         {fleet.vehicles
                           .filter((v) => !v.simulated && !taken.has(v.id))
                           .map((v) => (
                             <option key={v.id} value={v.id}>
-                              {v.name} · {v.id}
+                              {v.name} · {v.id} ·{" "}
+                              {network.routes.find((r) => r.id === v.routeId)?.code}
                             </option>
                           ))}
                       </select>
@@ -255,6 +351,29 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
                         />
                         Device enabled
                       </label>
+                    )}
+                    {canPair && (
+                      <div className="aa-guide">
+                        <strong>
+                          {current?.senderExpiresAt
+                            ? "Browser paired"
+                            : current?.pairingExpiresAt
+                              ? "Code pending"
+                              : "Phone or computer"}
+                        </strong>
+                        <p>
+                          {current?.senderExpiresAt
+                            ? `Access expires ${new Date(current.senderExpiresAt).toLocaleString("en-US", { timeZone: "Asia/Kathmandu" })} NPT. Disable this device to revoke access.`
+                            : "Issue a one-time code to pair a GPS sender on this assignment."}
+                        </p>
+                        <button type="button" onClick={() => submit("pair")}>
+                          <Smartphone />
+                          {current?.pairingExpiresAt ? "Replace code" : "Pair sender"}
+                        </button>
+                      </div>
+                    )}
+                    {device && !canPair && (
+                      <small>Save an enabled, assigned device before pairing a sender.</small>
                     )}
                   </>
                 )}
@@ -289,11 +408,13 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
                   ? "Working…"
                   : confirm === "delete"
                     ? "Confirm deletion"
-                    : confirm === "rotate"
-                      ? "Rotate token"
-                      : existing
-                        ? "Save changes"
-                        : `Add ${edit.kind}`}
+                    : confirm === "pair" || browser
+                      ? "Get pairing code"
+                      : confirm === "rotate"
+                        ? "Rotate token"
+                        : existing
+                          ? "Save changes"
+                          : `Add ${edit.kind}`}
               </button>
             </div>
           </fieldset>
@@ -329,8 +450,8 @@ function Token({ id, token, close }: { id: string; token: string; close: () => v
       </p>
       <code>Authorization: Bearer &lt;token&gt;</code>
       <p>
-        Using a mounted phone? Open <strong>/tracker</strong> on the authorized phone and enter the
-        device ID and token there. Start sharing while parked.
+        To use a mounted phone instead, edit this device and select <strong>Pair sender</strong>.
+        Claiming a code revokes this token.
       </p>
       <div className="aa-footer">
         <button type="button" className="aa-primary" onClick={close}>

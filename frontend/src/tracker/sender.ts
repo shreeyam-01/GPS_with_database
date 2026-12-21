@@ -2,6 +2,23 @@ import { bearing, metres, type Point, type Telemetry } from "@aayo/transit";
 
 export const messages = {
   ready: ["GPS is off", "GPS बन्द छ"],
+  checking: ["Checking assignment…", "तोकिएको गाडी जाँच्दै…"],
+  verified: ["GPS is off · Check your vehicle", "GPS बन्द छ · आफ्नो गाडी जाँच्नुहोस्"],
+  invalidCode: ["Enter all 10 digits of the code.", "कोडका सबै १० अङ्क हाल्नुहोस्।"],
+  used: [
+    "Invalid, expired or used code. Ask for a new one.",
+    "यो कोड मिलेन, म्याद सकियो वा प्रयोग भइसक्यो। नयाँ कोड माग्नुहोस्।",
+  ],
+  limited: [
+    "Too many attempts. Try again in a minute.",
+    "धेरै प्रयास भयो। एक मिनेटपछि फेरि प्रयास गर्नुहोस्।",
+  ],
+  failed: [
+    "Couldn’t verify. Check the connection and site address.",
+    "जाँच्न सकिएन। इन्टरनेट र साइटको ठेगाना जाँच्नुहोस्।",
+  ],
+  expired: ["Pairing expired. Ask for a new code.", "म्याद सकियो। नयाँ कोड माग्नुहोस्।"],
+  cancelled: ["Disconnected. GPS is off.", "सम्पर्क टुट्यो। GPS बन्द छ।"],
   unsupported: [
     "Open in an HTTPS browser with location support.",
     "स्थान सुविधा भएको ब्राउजरमा HTTPS प्रयोग गर्नुहोस्।",
@@ -35,8 +52,8 @@ export const messages = {
     "रोकियो। स्थान सेवा जाँचेर फेरि प्रयास गर्नुहोस्।",
   ],
   rejected: [
-    "Stopped. Check the device ID, token and vehicle assignment.",
-    "रोकियो। उपकरणको आईडी, टोकन र तोकिएको गाडी जाँच्नुहोस्।",
+    "Access ended. Check the assignment with your operator.",
+    "पहुँच सकियो। सञ्चालकसँग तोकिएको गाडी जाँच्नुहोस्।",
   ],
   conflict: [
     "Stopped. Check the vehicle assignment and phone clock.",
@@ -52,6 +69,7 @@ type Sample = { point: Point; accuracy: number; time: number };
 export function createSender(
   deviceId: string,
   token: string,
+  revision: string,
   status: (value: Status) => void,
   accepted: (time: number) => void,
   ended: () => void,
@@ -97,7 +115,11 @@ export function createSender(
         referrerPolicy: "no-referrer",
         cache: "no-store",
         signal: AbortSignal.any([pending.signal, AbortSignal.timeout(8000)]),
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          "If-Match": `"${revision}"`,
+        },
         body: JSON.stringify(fix),
       });
       if (!visible()) return;

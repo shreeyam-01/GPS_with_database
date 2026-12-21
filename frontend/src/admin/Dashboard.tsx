@@ -126,6 +126,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
   }
   const [edit, setEdit] = useState<Edit>();
   const [notice, setNotice] = useState("");
+  const [registered, setRegistered] = useState("");
   const vehicles = useMemo(
     () => fleet.vehicles.filter((v) => v.simulated === virtual),
     [fleet.vehicles, virtual],
@@ -208,9 +209,11 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
     setSearch("");
     setPage(0);
     setNotice("");
+    setRegistered("");
   }
   function open(item: Edit) {
     setNotice("");
+    setRegistered("");
     setEdit(item);
   }
   return (
@@ -377,14 +380,28 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
                 </button>
               </p>
             )}
-            {notice && <p role="status">{notice}</p>}
+            {notice && (
+              <p className="aa-sender">
+                <span role="status">{notice}</span>
+                {registered && !fleet.devices.some((d) => d.vehicleId === registered) && (
+                  <button
+                    type="button"
+                    className="aa-tracker"
+                    onClick={() => open({ kind: "device", vehicleId: registered })}
+                  >
+                    <Satellite />
+                    Set up GPS
+                  </button>
+                )}
+              </p>
+            )}
             {view === "Devices" && (
               <p className="aa-sender">
                 <a className="aa-tracker" href="/tracker" target="_blank" rel="noreferrer">
                   <Satellite />
                   Open phone GPS sender
                 </a>
-                Use an authorized fleet phone with an assigned device token.
+                Pair an authorized phone with a code or provision GPS hardware with a token.
               </p>
             )}
             {events ? (
@@ -448,7 +465,26 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
                       ) : (
                         "Unassigned"
                       );
-                      const tracker = device?.id ?? "No device";
+                      const tracker = device ? (
+                        <>
+                          {device.id}
+                          {device.pairingExpiresAt && <small>Code pending</small>}
+                          {device.senderExpiresAt && (
+                            <small>Paired until {clock.format(device.senderExpiresAt)} NPT</small>
+                          )}
+                        </>
+                      ) : vehicle && !virtual ? (
+                        <button
+                          type="button"
+                          className="aa-tracker"
+                          aria-label={`Set up GPS for ${vehicle.id}`}
+                          onClick={() => open({ kind: "device", vehicleId: vehicle.id })}
+                        >
+                          Set up GPS
+                        </button>
+                      ) : (
+                        "No device"
+                      );
                       return (
                         <li className="aa-row" key={id}>
                           <div>{isVehicle ? vehicleLabel : <strong>{tracker}</strong>}</div>
@@ -540,10 +576,12 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
             if (created) {
               setVirtual(false);
               show(edit.kind === "vehicle" ? "Vehicles" : "Devices");
+              if (edit.kind === "vehicle") setRegistered(created);
             }
             setNotice(message);
             refresh();
           }}
+          refresh={refresh}
         />
       )}
     </>

@@ -33,6 +33,9 @@ export default defineConfig({
             const dir = dirname(resolve(`${name}/package.json`));
             file.source += `\n## ${name}\n\n${readFileSync(join(dir, "LICENSE"), "utf8")}\n`;
           }
+          // qrcode.react's package notice refers to its bundled generator's
+          // separate MIT license, which isn't in the published npm tarball.
+          file.source += `\n## qrcodegen\n\n${readFileSync(new URL("./qrcodegen.LICENSE", import.meta.url), "utf8")}`;
         },
       },
     },

@@ -76,11 +76,16 @@ from the compiled binary.
 ### Try the fleet
 
 Open [the operator portal](http://127.0.0.1:3000/admin) and select **Try
-demo operator**. Use **Simulated** for read-only vehicles or **Actual** to
-register a test vehicle on B1. Add a device, assign it to that vehicle and
-transfer the one-time token privately. The [device guide](docs/devices.md)
-covers hardware messages, status, reassignment and rotation. An authorized
-[mounted phone](docs/tracker.md) can send positions at `/tracker`.
+demo operator**. Choose **Routes**, search `Baneshwor` and open B1. Check
+both directions and the vehicles assigned to that route. **Add vehicle**
+registers a test vehicle under **Actual**. A vehicle keeps its type and
+follows its assigned route both ways.
+
+Choose **Set up GPS → Get pairing code**. Open `/tracker` on the same
+computer, enter the ten digits and check the vehicle and route. **Cancel
+and disconnect** ends the exercise without requesting location. See
+[mounted phones](docs/tracker.md) for sharing and [devices](docs/devices.md)
+for hardware, reassignment and token rotation.
 
 **Fleet locations are public.** Only use authorized equipment. A phone sends
 readings after explicit activation while the page is visible. Use a private

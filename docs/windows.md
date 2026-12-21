@@ -16,8 +16,13 @@
    Look for its next stop and remaining distance. Click **Show full route**
    to see the route in both directions. Search **Naya Baneshwar** and use
    **Where to board** for the next landmark in each direction.
-5. To inspect the fleet use **Sign in → Try demo operator**. Return to the
-   console and press **Ctrl+C** when finished.
+5. Choose **Sign in → Try demo operator → Routes**. Open B1 to inspect
+   the stops, reverse the list and check how many buses are live. Register
+   a test vehicle with **Add vehicle**. Choose **Set up GPS → Get pairing
+   code**, then open the `/tracker` link on this computer and enter the
+   ten digits. Verify the assignment and **Cancel and disconnect** to finish
+   without sharing any location. Return to the console and press **Ctrl+C**
+   when finished.
 
 The executable contains the map, website and simulator. It binds only to
 this PC, ignores deployment settings and keeps its database in memory.

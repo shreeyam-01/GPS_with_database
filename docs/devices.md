@@ -3,7 +3,8 @@
 **Vehicle locations are public.** Use an authorized fleet unit, start while
 parked and stop sharing before leaving service. Anyone can read `/api/live`.
 Only the `admin` operator manages the fleet. A rider account cannot provision
-devices; a sender needs only its own device ID and token.
+devices. A browser sender can pair with a code; a hardware unit needs
+its own device ID and token.
 
 ## Bring a vehicle online
 
@@ -21,19 +22,26 @@ devices; a sender needs only its own device ID and token.
    Avoid personal details. The initial route fixes the vehicle type. A bus
    can move from B1 to B2 after confirmation. It cannot move onto a tempo
    route. The GPS sender cannot choose a route.
-4. **Devices → Add device**: give the physical unit its own ID (e.g. `gps-21`)
-   and select the vehicle. New devices are enabled. For a spare, choose
-   **Unassigned**; later use the pencil beside the device to assign it.
-   Each device can serve one vehicle and each vehicle can have one device.
-5. **Before selecting Done**, transfer the token privately to the authorized
-   sender. Aayo shows it once and stores only its hash. Use protected device
-   storage or an approved secret manager. Keep tokens out of URLs, screenshots,
-   shared clipboards, logs, shell commands and source control. Sign out of admin.
-6. Start the [mounted phone sender](tracker.md) at `/tracker` or configure
-   [hardware telemetry](#send-a-gps-fix). For a phone, allow precise location,
-   keep the page visible and unlocked, and check **Last accepted**. On the
-   dashboard, confirm **Last fix** advances and open the vehicle name to
-   verify the correct vehicle, position and route on the rider map.
+4. Choose **Set up GPS** on the confirmation or vehicle row. Review the
+   suggested device ID and assignment. Each device can serve one vehicle and
+   each vehicle can have one device. New devices start enabled.
+   - **Pair sender → Get pairing code**: give the ten digits privately
+     to the [mounted phone](tracker.md). The QR on a remote HTTPS deployment
+     opens the sender page. It contains only the page address. The code lasts
+     five minutes. **Cancel code** withdraws it. **Done** leaves it valid.
+   - **GPS hardware → Add device**: transfer the one-time token privately
+     before selecting **Done**. Store it in protected device storage or an
+     approved secret manager. Configure [hardware telemetry](#send-a-gps-fix).
+     For a spare, use **Devices → Add device → GPS hardware → Unassigned**.
+5. Keep codes and tokens out of URLs, screenshots, shared clipboards, logs,
+   shell commands and source control. Check that **Last fix** advances.
+   Open the vehicle name on the rider map to verify its position and route.
+   Sign out of admin.
+
+For an existing phone, edit the device in **Devices**. Assign and enable
+it first, save, then use **Pair sender** or **Replace code**. Claiming the
+new code ends earlier access, including a hardware token. **Paired** means
+access has been granted; it can appear before any GPS reading arrives.
 
 Vehicle and device IDs are case-sensitive, immutable and unique within their
 type: 2–32 ASCII letters, digits, `_` or `-`, starting with a letter or digit.
