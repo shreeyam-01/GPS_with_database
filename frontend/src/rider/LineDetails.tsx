@@ -152,8 +152,12 @@ export function LineDetails({
   const { network } = useNetwork();
   const [list, setList] = useState(false);
   const [earlier, setEarlier] = useState(false);
-  const scheduled = laterRide(selection, vehicle, feed.board, feed.now);
-  const direction = scheduled?.direction ?? vehicle?.direction ?? (selection.reverse ? -1 : 1);
+  // A detour can cross the line in either direction. Keep the selected
+  // terminal and both stops until a usable fix confirms the current run.
+  const matched = vehicle?.offRoute ? undefined : vehicle;
+  const unknownDirection = vehicle?.offRoute && selection.reverse === undefined;
+  const scheduled = laterRide(selection, matched, feed.board, feed.now);
+  const direction = scheduled?.direction ?? matched?.direction ?? (selection.reverse ? -1 : 1);
   const route = line.route;
   const { heading, card } = useRideFocus(route.id, selection.vehicle, feed.loading);
   const listButton = useRef<HTMLButtonElement>(null);
@@ -162,8 +166,8 @@ export function LineDetails({
   const units = feed.fresh.filter((v) => v.routeId === route.id);
   const age = vehicle ? Math.max(0, feed.now - vehicle.recordedAt) : 0;
   const stale = age > FRESH_MS;
-  const ended = vehicle && !scheduled && tripEnded(selection, vehicle, feed.board);
-  const current = vehicle && !scheduled ? upcoming(line, vehicle, feed.now) : [];
+  const ended = matched && !scheduled && tripEnded(selection, matched, feed.board);
+  const current = matched && !scheduled ? upcoming(line, matched, feed.now) : [];
   const predictions = scheduled?.timeline ?? current;
   const next = scheduled ? undefined : predictions[0]?.stop.id;
   const passedCount = next ? stops.findIndex((s) => s.id === next) : 0;
@@ -259,7 +263,7 @@ export function LineDetails({
   return (
     <>
       <div className="line-header">
-        <div className={`detail-bar${vehicle ? " tracking-bar" : ""}`}>
+        <div className={`detail-bar${selection.vehicle ? " tracking-bar" : ""}`}>
           <button type="button" onClick={back} className="quiet" aria-label={t("Back", "पछाडि")}>
             <ArrowLeft />
             <span>{t("Back", "पछाडि")}</span>
@@ -270,10 +274,14 @@ export function LineDetails({
           <Badge route={route} />
           <div className="min-w-0 flex-1">
             <h1 ref={heading} tabIndex={-1}>
-              {name(destination(line, direction))}
+              {unknownDirection
+                ? t("Direction unknown", "दिशा खुलेको छैन")
+                : name(destination(line, direction))}
             </h1>
             <p>
-              {t("From", "सुरु")} {name(stops[0])}
+              {unknownDirection
+                ? `${name(stops[0])} ↔ ${name(destination(line, direction))}`
+                : `${t("From", "सुरु")} ${name(stops[0])}`}
             </p>
           </div>
           <button
@@ -353,7 +361,7 @@ export function LineDetails({
           ) : (
             <p>{t("No upcoming stops", "आगामी बिसौनी छैन")}</p>
           )}
-          {ended && !stale && !vehicle.offRoute && (
+          {ended && !stale && (
             <p className="warning" role="status">
               {t(
                 "Selected trip no longer active. Showing the current direction.",
@@ -402,16 +410,34 @@ export function LineDetails({
         </section>
       )}
       {guide.dialog}
+      {missing && (
+        <div className="vehicle-status">
+          <p className={feed.loading ? "" : "warning"} role="status">
+            {feed.loading ? <Radio /> : <MapPinOff />}
+            {feed.loading
+              ? t("Checking GPS…", "जीपीएस जाँच्दैछौँ…")
+              : t("Vehicle signal unavailable", "सवारीको स्थान उपलब्ध छैन")}
+          </p>
+          {!!alternatives?.size && (
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => {
+                setList(true);
+                listButton.current?.focus({ preventScroll: true });
+                listButton.current?.scrollIntoView({ block: "start" });
+              }}
+            >
+              {t("Other departures", "अरू सवारी हेर्नुहोस्")} <ChevronRight />
+            </button>
+          )}
+        </div>
+      )}
       {!vehicle && onward}
       <p className="line-meta">
         {mode(route.mode)} <span>·</span> {t(`${stops.length} stops`, `${stops.length} बिसौनी`)}{" "}
         <span>·</span> {(line.length / 1000).toFixed(1)} km <span>·</span> {money(route.fare)}
       </p>
-      {missing && !feed.loading && (
-        <Empty icon={MapPinOff} title={t("Vehicle signal unavailable", "सवारीको स्थान उपलब्ध छैन")}>
-          {t("Choose another vehicle on this route.", "अर्को सवारी छान्नुहोस्।")}
-        </Empty>
-      )}
       <div className="segmented">
         <button type="button" aria-pressed={!list} onClick={() => setList(false)}>
           {t("Stops", "बिसौनीहरू")}

@@ -7,6 +7,7 @@ import {
   Layers,
   LocateFixed,
   Minus,
+  Pause,
   Plus,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -457,14 +458,16 @@ export function TransitMap(props: Props) {
           if (!route) return null;
           const Icon = icons[route.mode];
           const active = unit.id === vehicle?.id;
+          const label = `${route.code} · ${unit.name}`;
+          const title = unit.offRoute ? `${label} · ${t("Off route", "मार्ग बाहिर")}` : label;
           return (
             <button
               key={unit.id}
               type="button"
               data-vehicle={unit.id}
               className={`map-bus ${active ? "active" : ""}`}
-              title={`${route.code} · ${unit.name}`}
-              aria-label={`${route.code} · ${unit.name}`}
+              title={title}
+              aria-label={title}
               onClick={() => onVehicle(unit)}
               style={{
                 transform: translate(box),
@@ -480,10 +483,16 @@ export function TransitMap(props: Props) {
                   }}
                 />
               )}
-              <span className="vehicle-arrow" style={{ transform: `rotate(${unit.heading}deg)` }} />
+              {!unit.offRoute && (
+                <span
+                  className="vehicle-arrow"
+                  style={{ transform: `rotate(${unit.heading}deg)` }}
+                />
+              )}
               <span className="vehicle-icon" style={{ background: route.color }}>
                 <Icon />
               </span>
+              {unit.offRoute && <Pause className="vehicle-paused" aria-hidden="true" />}
               {tag && <span className={`vehicle-tag ${tag}`}>{unit.name}</span>}
             </button>
           );

@@ -540,16 +540,24 @@ test("a fresh off-route sample stays inspectable without offering a departure", 
 }) => {
   const data = await network(page);
   await page.route("**/api/live", (route) =>
-    route.fulfill({ json: report(data, { offRoute: true, point: [85.32, 27.72] }) }),
+    route.fulfill({ json: report(data, { offRoute: true, direction: -1, point: [85.32, 27.72] }) }),
   );
   await page.goto("/");
   await expect(page.getByText("No estimates", { exact: true })).toBeVisible();
   await expect(page.getByRole("complementary").locator(".eta")).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 480 });
   await page.goto("/routes?line=B1&vehicle=probe-1");
   const details = page.getByRole("complementary");
-  await expect(details.getByText("Off route. Predictions paused.")).toBeVisible();
+  await expect(details.getByText("Off route. Predictions paused.")).toBeInViewport({ ratio: 1 });
+  await expect(details.getByRole("heading", { level: 1 })).toHaveText("Direction unknown");
+  await expect(details.locator(".line-title p")).toHaveText("Ratna Park ↔ Bhaktapur");
+  await expect(details.locator(".line-title p")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".map-bus.active")).toBeInViewport({ ratio: 1 });
   await expect(details.getByText("Next stop", { exact: true })).toHaveCount(0);
   await expect(details.getByText("Due", { exact: true })).toHaveCount(0);
+  await details.getByRole("button", { name: "Show full route" }).click();
+  await expect(details.getByRole("heading", { level: 1 })).toHaveText("Bhaktapur");
+  await expect(details.locator(".eta")).toHaveCount(0);
 });
 
 test("a GPS fix outside street coverage shows coordinates and returns to the map on entry", async ({

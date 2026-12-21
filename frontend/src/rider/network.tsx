@@ -76,6 +76,13 @@ export function useFeed(index: TransitIndex) {
     refetchInterval: POLL_MS,
     refetchIntervalInBackground: false,
   });
+  // A bus can divert or be withdrawn while a rider writes a suggestion.
+  // If we missed a poll, wait for the first refresh before offering boarding
+  // again. Keep the last reading during ordinary polls and offline use.
+  const [missedPoll] = useState(
+    () => query.isRefetching && Date.now() - query.dataUpdatedAt >= POLL_MS,
+  );
+  const catchingUp = missedPoll && online && query.isRefetching && !query.isFetchedAfterMount;
   // An open tab can survive a service restart and a change of route geometry.
   // Never combine projected distances from one catalogue with another.
   const mismatch = !!query.data && query.data.networkVersion !== index.version;
@@ -83,7 +90,7 @@ export function useFeed(index: TransitIndex) {
     if (online && query.data && query.data.networkVersion !== index.version)
       void client.invalidateQueries({ queryKey: ["network"] }, { cancelRefetch: false });
   }, [client, index.version, online, query.data]);
-  const snapshot = mismatch ? undefined : query.data;
+  const snapshot = mismatch || catchingUp ? undefined : query.data;
   const unavailable = !online || query.isError || mismatch;
   // A lost connection freezes simulated motion, but the clock for expiring
   // boarding and alighting instructions still runs from the last snapshot.
@@ -116,7 +123,7 @@ export function useFeed(index: TransitIndex) {
     updateTime,
     mismatch,
     unavailable,
-    loading: query.isPending && online,
+    loading: (query.isPending && online) || catchingUp,
     retry: query.refetch,
   };
 }

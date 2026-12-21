@@ -441,7 +441,7 @@ export function Rider() {
       className="rider"
       data-sheet={sheet}
       data-trip={covered && Boolean(journey)}
-      data-ride={Boolean(vehicle && selection.alight && tab === "/plan")}
+      data-ride={Boolean(selection.vehicle && selection.alight && tab === "/plan")}
     >
       <header className="rider-header">
         <button

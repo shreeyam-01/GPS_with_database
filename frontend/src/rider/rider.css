@@ -761,6 +761,31 @@
   color: #7b8899;
   padding: 0 2px;
 }
+.vehicle-status {
+  margin: 6px var(--pad);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.vehicle-status p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vehicle-status .quiet {
+  min-height: 44px;
+  font-size: 12px;
+  gap: 2px;
+}
+.vehicle-status .lucide {
+  width: 16px;
+  height: 16px;
+}
 .vehicle-card {
   margin: 14px var(--pad) 0;
   padding: 15px 16px 7px;
@@ -1891,7 +1916,10 @@
 @container usable (height <= 540px) and (width < 480px) {
   /* Keep search in the corner so both zoom controls and all three layers
      fit even when a notice takes up the bottom of the screen. */
-  .rider[data-sheet="normal"]:is([data-ride="true"], :has(.service-notice)) {
+  .rider[data-sheet="normal"]:is(
+    [data-ride="true"],
+    :has(.service-notice, .vehicle-status, .vehicle-card .warning)
+  ) {
     --sheet: clamp(120px, 100% - 172px, 190px);
     .search-frame {
       right: auto;
@@ -1916,6 +1944,10 @@
     .layer-options {
       max-height: calc(100cqh - var(--sheet-overlap) - 36px);
     }
+  }
+  /* An unknown direction can put the two terminal names on separate lines. */
+  .rider[data-sheet="normal"]:has(.vehicle-status, .vehicle-card .warning) {
+    --sheet: clamp(120px, 100% - 172px, 200px);
   }
 }
 @media (max-width: 760px) and (min-width: 480px) and (max-height: 520px) {

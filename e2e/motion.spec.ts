@@ -128,6 +128,16 @@ test("a GPS marker waits for a second reading, moves between fixes and stops on 
   await expect(page.getByText("Off route. Predictions paused.")).toBeVisible();
   expect(await movements()).toBe(0);
   await expect(page.locator(".ride-progress")).toHaveCount(0);
+  await expect(marker).toHaveAccessibleName("B1 · Bus One · Off route");
+  await expect(marker.locator(".vehicle-arrow")).toHaveCount(0);
+  await expect(marker.locator(".vehicle-paused")).toBeVisible();
+  await advance(200, true);
+  await expect(marker.locator(".vehicle-arrow")).toHaveCount(0);
+  await advance(225);
+  await expect(marker).toHaveAccessibleName("B1 · Bus One");
+  await expect(marker.locator(".vehicle-arrow")).toBeVisible();
+  await expect(marker.locator(".vehicle-paused")).toHaveCount(0);
+  await expect(page.locator(".ride-progress")).toBeVisible();
 });
 
 test("another moving bus stays clear of the tappable stop name while following B1", async ({
