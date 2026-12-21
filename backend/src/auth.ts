@@ -95,6 +95,8 @@ export function protectAdmin(
   for (const path of [
     "admin/*",
     "sender/*",
+    "suggestions/*",
+    "inbox/*",
     "session",
     "register",
     "preferences",
@@ -105,6 +107,8 @@ export function protectAdmin(
       c.header("Cache-Control", "no-store");
       if (path === "admin/*" && required(c).user.role !== "admin")
         throw new Problem(403, "Operator access required.");
+      if (path === "inbox/*" && required(c).user.role !== "user")
+        throw new Problem(403, "Use a separate recipient account.");
       if ((path === "password" || path === "account") && required(c).user.role !== "user")
         throw new Problem(403, "Operator credentials are managed externally.");
       if (path === "preferences") required(c);
@@ -202,4 +206,5 @@ export function protectAdmin(
     const input = await jsonBody(c, deletion);
     return updateRider(c, input.password, null);
   });
+  return required;
 }

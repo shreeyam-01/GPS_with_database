@@ -15,6 +15,7 @@ import {
 } from "@aayo/transit";
 import { Problem } from "./errors";
 import { digest, issueToken, Pairing } from "./pairing";
+import { INVITATION_MS, pruneSuggestions } from "./suggestions";
 
 export { issueToken };
 export const RETENTION_MS = 86_400_000;
@@ -58,7 +59,11 @@ const saveSql = `
     heading=excluded.heading, distance=excluded.distance, direction=excluded.direction,
     off_route=excluded.off_route, shape_version=excluded.shape_version`;
 
-type Row = Omit<TrackedVehicle, "point" | "offRoute" | "simulated" | "departAt"> & {
+type Row = Omit<
+  TrackedVehicle,
+  "point" | "offRoute" | "simulated" | "departAt" | "suggestionBox"
+> & {
+  suggestionBox: string | null;
   lon: number;
   lat: number;
   offRoute: number;
@@ -66,8 +71,9 @@ type Row = Omit<TrackedVehicle, "point" | "offRoute" | "simulated" | "departAt">
 };
 const snapshotSql = `
   SELECT v.id, v.name, v.route_id AS routeId, v.simulated, f.recorded_at AS recordedAt,
-         f.lon, f.lat, f.speed, f.heading, f.distance, f.direction, f.off_route AS offRoute
+          f.lon, f.lat, f.speed, f.heading, f.distance, f.direction, f.off_route AS offRoute, b.id AS suggestionBox
   FROM fixes f JOIN devices d ON d.id=f.device_id JOIN vehicles v ON v.id=d.vehicle_id
+  LEFT JOIN suggestion_boxes b ON b.vehicle_id=v.id AND b.public_key IS NOT NULL
   WHERE d.enabled=1 AND f.recorded_at >= ? ORDER BY v.id`;
 
 const deviceSql = `
@@ -350,7 +356,7 @@ export class FleetStore {
         this.db.run("DELETE FROM devices WHERE simulated=1");
         this.db.run("DELETE FROM vehicles WHERE simulated=1");
         const vehicle = this.db.query(
-          "INSERT INTO vehicles(id,name,route_id,mode,simulated) VALUES (?,?,?,?,1)",
+          "INSERT INTO vehicles(id,name,route_id,mode,simulated,revision) VALUES (?,?,?,?,1,lower(hex(randomblob(16))))",
         );
         const device = this.db.query(
           "INSERT INTO devices(id,token_hash,vehicle_id,assigned_at,simulated) VALUES (?,?,?,0,1)",
@@ -437,8 +443,9 @@ export class FleetStore {
     return {
       time: now,
       networkVersion: this.network.version,
-      vehicles: rows.map(({ lon, lat, offRoute, simulated, ...vehicle }) => ({
+      vehicles: rows.map(({ lon, lat, offRoute, simulated, suggestionBox, ...vehicle }) => ({
         ...vehicle,
+        suggestionBox: suggestionBox ?? undefined,
         distance: Math.round(vehicle.distance * 1000) / 1000,
         point: [lon, lat],
         offRoute: Boolean(offRoute),
@@ -453,10 +460,12 @@ export class FleetStore {
 
   fleet(now: number): Fleet {
     const vehicles = this.db
-      .query<FleetVehicle, []>(
-        "SELECT id,name,route_id AS routeId,simulated,revision FROM vehicles ORDER BY id",
+      .query<FleetVehicle, [number]>(
+        `SELECT v.id,v.name,v.route_id AS routeId,v.simulated,v.revision,
+         CASE WHEN b.public_key IS NOT NULL THEN 'open' WHEN b.invited_at>? THEN 'pending' END AS suggestions
+         FROM vehicles v LEFT JOIN suggestion_boxes b ON b.vehicle_id=v.id ORDER BY v.id`,
       )
-      .all();
+      .all(now - INVITATION_MS);
     const devices = this.db.query<DeviceRow, [number, number]>(deviceSql).all(now, now);
     const events = this.db
       .query<Fleet["events"][number], []>(
@@ -465,7 +474,11 @@ export class FleetStore {
       .all();
     return {
       time: now,
-      vehicles: vehicles.map((v) => ({ ...v, simulated: Boolean(v.simulated) })),
+      vehicles: vehicles.map((v) => ({
+        ...v,
+        simulated: Boolean(v.simulated),
+        suggestions: v.suggestions ?? undefined,
+      })),
       devices: devices.map((d) => ({
         ...d,
         enabled: Boolean(d.enabled),
@@ -480,6 +493,7 @@ export class FleetStore {
 
   prune(now: number) {
     this.pairing.prune(now);
+    pruneSuggestions(this.db, now);
     this.db.run("DELETE FROM fixes WHERE recorded_at < ?", [now - RETENTION_MS]);
   }
 }

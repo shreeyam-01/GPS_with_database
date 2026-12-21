@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 const schema = `
   CREATE TABLE settings (
     singleton INTEGER PRIMARY KEY CHECK (singleton=1),
@@ -95,6 +95,33 @@ export function openDatabase(filename: string, demo: boolean) {
         // Only the fleet store has the operator catalogue to classify older vehicles.
         db.exec(`
           ALTER TABLE vehicles ADD COLUMN mode TEXT CHECK(mode IN ('bus','micro','minibus','tempo'));
+        `);
+      }
+      if ((current?.user_version ?? 0) < 6) {
+        // One recipient at a time. Delivered notes belong to the original
+        // account independently of subsequent vehicle or inbox changes.
+        db.exec(`
+          CREATE TABLE suggestion_boxes (
+            id TEXT PRIMARY KEY,
+            vehicle_id TEXT NOT NULL UNIQUE REFERENCES vehicles(id) ON DELETE CASCADE,
+            owner_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            office TEXT,
+            public_key TEXT,
+            invited_at INTEGER NOT NULL
+          ) STRICT;
+          CREATE INDEX boxes_by_owner ON suggestion_boxes(owner_id);
+          CREATE TABLE suggestions (
+            id TEXT PRIMARY KEY,
+            owner_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            box_id TEXT NOT NULL,
+            vehicle_id TEXT NOT NULL,
+            route_id TEXT NOT NULL,
+            sent_at INTEGER NOT NULL,
+            envelope TEXT
+          ) STRICT;
+          CREATE INDEX notes_by_owner ON suggestions(owner_id, sent_at, id);
+          CREATE INDEX notes_by_box ON suggestions(box_id, sent_at);
+          CREATE INDEX notes_by_time ON suggestions(sent_at);
           PRAGMA user_version=${SCHEMA_VERSION};
         `);
       }

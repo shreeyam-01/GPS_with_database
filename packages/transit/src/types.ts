@@ -60,6 +60,8 @@ export type Fix = {
 export type TrackedVehicle = Vehicle &
   Fix & {
     simulated?: boolean;
+    /** A public opt-in link, never an account or a message count. */
+    suggestionBox?: string;
     /** Known departure from a simulated dwell, in Unix milliseconds. */
     departAt?: number;
   };
@@ -80,7 +82,31 @@ export type Device = {
   pairingExpiresAt?: number;
   senderExpiresAt?: number;
 };
-export type FleetVehicle = Vehicle & { simulated: boolean; revision: string };
+export type FleetVehicle = Vehicle & {
+  simulated: boolean;
+  revision: string;
+  suggestions?: "pending" | "open";
+};
+export type SuggestionLink = {
+  id: string;
+  vehicle: Vehicle;
+  /** A driver is identified only by the vehicle. */
+  office: string | null;
+};
+export type SuggestionInvitation = SuggestionLink & { expiresAt: number | null };
+export type SuggestionManager = SuggestionInvitation & { username: string };
+export type SuggestionKey = { kty: "RSA"; n: string; e: "AQAB" };
+export type SuggestionBox = SuggestionLink & { publicKey: SuggestionKey };
+export type SuggestionNote = {
+  id: string;
+  boxId: string;
+  vehicleId: string;
+  routeId: string;
+  day: string;
+  envelope: string;
+};
+export type SuggestionPage = { notes: SuggestionNote[]; next: string | null };
+export const NOTE_LIMIT = 500;
 /** Private device setup responses. Never include these in public snapshots. */
 export type PairingCode = { code: string; expiresAt: number; revision: string };
 export type SenderAssignment = {

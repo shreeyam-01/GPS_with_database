@@ -5,6 +5,7 @@ import type { Settings } from "./config";
 import { Problem } from "./errors";
 import type { FleetStore } from "./fleet";
 import { jsonResource } from "./responses";
+import { suggestionRoutes } from "./suggestions";
 import {
   deviceFields,
   deviceInput,
@@ -95,7 +96,8 @@ export function createApi(
     return c.json({ status }, 202);
   });
 
-  protectAdmin(app, config, clock, store.db, store.network);
+  const required = protectAdmin(app, config, clock, store.db, store.network);
+  suggestionRoutes(app, store, clock, required);
   app.post("/api/sender/pair", async (c) => {
     const { code } = await jsonBody(c, pairingInput);
     return c.json(store.redeem(code, clock()));
