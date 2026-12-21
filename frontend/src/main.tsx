@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createRootRoute,
   createRoute,
@@ -9,11 +9,13 @@ import {
 } from "@tanstack/react-router";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
+import { client } from "./queries";
 import { AccountProvider, useAccount } from "./rider/account";
 import { LanguageProvider } from "./rider/language";
 import { accountSearch, parameters, parseSearch, stringifySearch } from "./rider/navigation";
-import { Loader, liveQuery, NetworkProvider, useNetwork } from "./rider/network";
+import { Loader, NetworkProvider, useNetwork } from "./rider/network";
 import { Rider } from "./rider/Rider";
+import { riderTabs } from "./rider/tabs";
 import { suggestionSearch } from "./suggestions/links";
 import "./index.css";
 
@@ -22,7 +24,6 @@ const AccountPage = lazy(() => import("./account/AccountPage"));
 const Tracker = lazy(() => import("./tracker/Tracker"));
 const Inbox = lazy(() => import("./suggestions/Inbox"));
 const Suggest = lazy(() => import("./suggestions/Suggest"));
-const client = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 2000 } } });
 
 const root = createRootRoute({
   component: () => (
@@ -42,14 +43,11 @@ const rider = createRoute({
   id: "rider",
   component: Rider,
   validateSearch: parameters,
-  // Start the first GPS read alongside the catalogue. The rider panel
-  // shares that request and can open even if the feed is unavailable.
-  onEnter: () => void client.prefetchQuery(liveQuery),
 });
-const map = createRoute({ getParentRoute: () => rider, path: "/" });
-const routes = createRoute({ getParentRoute: () => rider, path: "/routes" });
-const plan = createRoute({ getParentRoute: () => rider, path: "/plan" });
-const saved = createRoute({ getParentRoute: () => rider, path: "/saved" });
+const map = createRoute({ getParentRoute: () => rider, path: riderTabs.map });
+const routes = createRoute({ getParentRoute: () => rider, path: riderTabs.routes });
+const plan = createRoute({ getParentRoute: () => rider, path: riderTabs.plan });
+const saved = createRoute({ getParentRoute: () => rider, path: riderTabs.saved });
 const suggest = createRoute({
   getParentRoute: () => root,
   path: "/suggest",

@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import type { Network, Snapshot, TrackedVehicle } from "../packages/transit/src";
+import type { Network, Session, Snapshot, TrackedVehicle } from "../packages/transit/src";
 
 async function network(page: Page) {
   return (await (await page.request.get("/api/network")).json()) as Network;
@@ -112,27 +113,138 @@ test("a departing bus leaves the whole stop button usable from its first frame",
   await expect(page.getByRole("heading", { name: "Singha Durbar" })).toBeVisible();
 });
 
-async function hold(page: Page, endpoint: "live" | "network") {
+const appScript = /\/assets\/app-[\w-]+\.js$/;
+
+async function hold(page: Page, path: string | RegExp) {
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(`**/api/${endpoint}`, async (route) => {
+  await page.route(path, async (route) => {
     await pending;
     await route.continue();
   });
   return release;
 }
 
+test("home stop, catalogue and GPS load once while the interface downloads", async ({
+  page,
+  baseURL,
+}) => {
+  const Origin = new URL("/", baseURL).origin;
+  const signup = await page.request.post("/api/register", {
+    headers: { Origin },
+    data: { username: `rider-${randomUUID().slice(0, 12)}`, password: randomUUID() },
+  });
+  expect(signup.status()).toBe(200);
+  const { user } = (await signup.json()) as Session;
+  if (!user) throw new Error("Missing rider");
+  const saved = await page.request.put("/api/preferences", {
+    headers: {
+      Origin,
+      "X-Aayo-User": user.username,
+      "X-Aayo-Preference-Revision": user.preferenceRevision,
+    },
+    data: { ...user.preferences, language: "ne", homeStop: "nagarkot" },
+  });
+  expect(saved.status()).toBe(200);
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/")) reads.push(path);
+  });
+  const release = await hold(page, appScript);
+  try {
+    const [account, catalogue, live] = await Promise.all([
+      page.waitForResponse("**/api/session", { timeout: 5000 }),
+      page.waitForResponse("**/api/network", { timeout: 5000 }),
+      page.waitForResponse("**/api/live", { timeout: 5000 }),
+      page.goto("/", { waitUntil: "commit" }),
+    ]);
+    expect((await account.json()).user?.username).toBe(user.username);
+    for (const response of [catalogue, live]) {
+      const headers = await response.request().allHeaders();
+      expect("cookie" in headers).toBe(false);
+      expect(headers.referer).toBeUndefined();
+    }
+    await expect(page.locator("aside")).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.locator("aside h1")).toHaveText("नगरकोट");
+  await expect(page.locator(".departure").first()).toBeVisible();
+  expect(reads.sort()).toEqual(["/api/live", "/api/network", "/api/session"]);
+});
+
+test("a slow start rechecks old GPS without offering an expired departure", async ({ page }) => {
+  const data = await network(page);
+  const reportTime = Date.now();
+  await page.clock.setFixedTime(reportTime);
+  let reads = 0;
+  await page.route("**/api/live", (route) => {
+    reads++;
+    return reads === 1 ? route.fulfill({ json: report(data) }) : route.fulfill({ status: 503 });
+  });
+  const release = await hold(page, appScript);
+  try {
+    const [first] = await Promise.all([
+      page.waitForResponse("**/api/live", { timeout: 5000 }),
+      page.goto("/routes?line=B1&vehicle=probe-1", { waitUntil: "commit" }),
+    ]);
+    await first.finished();
+    await page.clock.setFixedTime(reportTime + 50_000);
+  } finally {
+    release();
+  }
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByText(/Signal delayed/)).toBeVisible();
+  await expect(panel.getByText("Next stop", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/Updates paused/)).toBeVisible();
+  expect(reads).toBe(2);
+});
+
+test("a failed session check leaves public departures usable and can be retried", async ({
+  page,
+}) => {
+  let checks = 0;
+  await page.route("**/api/session", (route) => {
+    checks++;
+    return checks === 1 ? route.fulfill({ status: 503 }) : route.continue();
+  });
+  const release = await hold(page, appScript);
+  try {
+    const [first] = await Promise.all([
+      page.waitForResponse("**/api/session", { timeout: 5000 }),
+      page.goto("/", { waitUntil: "commit" }),
+    ]);
+    await first.finished();
+  } finally {
+    release();
+  }
+  await expect(page.locator(".departure").first()).toBeVisible();
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("Check your connection and try again.");
+  expect(checks).toBe(1);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Aayo" })).toBeVisible();
+  expect(checks).toBe(2);
+});
+
 test("rider pages start one live read while the catalogue is in flight", async ({ page }) => {
   let reads = 0;
   page.on("request", (request) => {
     if (request.url().endsWith("/api/live")) reads++;
   });
-  await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "Sign in to Aayo" })).toBeVisible();
+  for (const [path, name] of [
+    ["/login", "Sign in to Aayo"],
+    ["/tracker", "Vehicle GPS sender"],
+    ["/suggest", "Suggestion box unavailable"],
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+  }
   expect(reads).toBe(0);
-  const release = await hold(page, "network");
+  const release = await hold(page, "**/api/network");
   try {
     await Promise.all([
       page.waitForResponse("**/api/live", { timeout: 5000 }),
@@ -149,7 +261,7 @@ test("rider pages start one live read while the catalogue is in flight", async (
 test("a slow first report keeps directions usable without claiming the feed is empty", async ({
   page,
 }) => {
-  const release = await hold(page, "live");
+  const release = await hold(page, "**/api/live");
   const panel = page.getByRole("complementary");
   const search = page.getByRole("dialog");
   await page.goto("/plan?from=sankhu&to=aakashdhara");
@@ -185,16 +297,19 @@ test("catalogue and live requests recover independently, including the first emp
   await page.route("**/api/network", (route) =>
     failed ? route.fulfill({ status: 503 }) : route.continue(),
   );
-  await page.route("**/api/live", (route) =>
-    noFeed
+  let liveReads = 0;
+  await page.route("**/api/live", (route) => {
+    liveReads++;
+    return noFeed
       ? route.fulfill({ status: 503 })
-      : route.fulfill({ json: { ...report(data), vehicles: [] } }),
-  );
+      : route.fulfill({ json: { ...report(data), vehicles: [] } });
+  });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "We couldn’t load the network" })).toBeVisible();
   failed = false;
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText(/Vehicle updates unavailable/)).toBeVisible();
+  expect(liveReads).toBe(1);
   await expect(page.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
   const panel = page.getByRole("complementary");
   const untimed = panel.getByRole("button", { name: /^B1 Bhaktapur Bus · View stops/ });

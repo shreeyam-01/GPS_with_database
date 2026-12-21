@@ -18,7 +18,7 @@ test("the map defers street detail and reuses both layers without external reque
     page.waitForResponse(baseLayer),
     page.waitForResponse(localTile),
     page.waitForResponse("**/api/live"),
-    page.waitForResponse(/\/assets\/index-[\w-]+\.js$/),
+    page.waitForResponse(/\/assets\/app-[\w-]+\.js$/),
     page.goto("/"),
   ]);
   expect(live.headers()["cache-control"]).toBe("no-store");

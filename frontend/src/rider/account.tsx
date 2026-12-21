@@ -1,6 +1,7 @@
 import type { Preferences, Session } from "@aayo/transit";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { sessionQuery } from "../queries";
 import {
   applyEdit,
   capacityMessage,
@@ -9,7 +10,7 @@ import {
   savePreferences,
 } from "./preferences";
 
-const sessionKey = ["session"];
+const sessionKey = sessionQuery.queryKey;
 const saveKey = ["preferences"];
 const fallback = "Check your connection and try again.";
 type Change = Edit & { username: string };
@@ -70,12 +71,9 @@ function useSession() {
   const [guest, setGuest] = useState(guestSettings);
   const [saveError, setSaveError] = useState<string | null>(null);
   const query = useQuery({
-    queryKey: sessionKey,
-    queryFn: ({ signal }) => read<Session>("session", { signal }),
-    retry: false,
+    ...sessionQuery,
     refetchOnWindowFocus: "always",
     refetchInterval: (q) => (q.state.data?.authenticated ? 60_000 : false),
-    networkMode: "always",
   });
   const session = query.data;
   const user = session?.user;

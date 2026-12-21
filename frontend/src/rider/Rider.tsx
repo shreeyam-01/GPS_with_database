@@ -46,11 +46,12 @@ import { Empty, type Filter, ModeFilter, RouteRow, StopRow, useSaved } from "./c
 import { LineDetails } from "./LineDetails";
 import { useLanguage } from "./language";
 import { Nearby, nearbyStops, type RiderLocation } from "./Nearby";
-import { riderLink, type Tab, useNavigation } from "./navigation";
+import { riderLink, useNavigation } from "./navigation";
 import { useFeed, useNetwork } from "./network";
 import { Planner } from "./Planner";
 import { Modal, Search, type SearchFor } from "./Search";
 import { StopBoard } from "./StopBoard";
+import type { Tab } from "./tabs";
 import "./rider.css";
 
 const tabs = [

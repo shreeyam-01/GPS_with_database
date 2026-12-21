@@ -310,12 +310,19 @@ delivered notes into its successor.
 - The server shares a serialized live snapshot for up to one second. Fleet
   edits invalidate it immediately. Live, session, admin and health responses
   use `no-store`.
-- On a cold [rider page](../frontend/src/main.tsx), TanStack Query starts
-  the first GPS read alongside the catalogue. A slow first report leaves
-  route directions available while the planner checks departures. Opening
-  the sign-in page alone skips this GPS read. The [rider query](../frontend/src/rider/network.tsx)
-  refreshes visible pages every five seconds and keeps the catalogue fresh
-  for five minutes. The dashboard refreshes every ten seconds.
+- A [small script](../frontend/src/queries.ts) starts the session and catalogue
+  reads while the rest of the interface downloads. Only rider pages also
+  request positions. The public catalogue and GPS reads omit cookies and
+  referrers. Starting the session check early lets a returning rider's
+  language and home stop arrive in time for the first view. Public browsing
+  still works if the session check fails.
+- The interface uses the same TanStack Query client to reuse pending reads
+  and fresh results. It rechecks positions older than two seconds on mount,
+  then [polls](../frontend/src/rider/network.tsx) every five seconds while
+  visible. A slow first report leaves route directions available while the
+  planner checks departures. The catalogue stays fresh for five minutes.
+  A new network version in the feed forces a refresh. The dashboard checks
+  the fleet every ten seconds.
 - [Canvas rendering](../frontend/src/map/TransitMap.tsx) separates the streets
   from the transit overlay. The [street queries](../frontend/src/map/useStreets.ts)
   fetch road tiles for a canvas slightly larger than the map. A short pan

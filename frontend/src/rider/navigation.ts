@@ -1,6 +1,6 @@
 import { stringifySearchWith, useLocation, useNavigate, useSearch } from "@tanstack/react-router";
+import { isRiderTab, type Tab } from "./tabs";
 
-export type Tab = "/" | "/routes" | "/plan" | "/saved";
 export type Selection = {
   stop?: string;
   line?: string;
@@ -58,8 +58,7 @@ export function accountSearch({ next }: Record<string, unknown>): { next?: strin
   if (next === "/admin" || next === "/inbox") return { next };
   if (typeof next !== "string" || next.length > 512) return { next: undefined };
   const [tab, query = ""] = next.split("?");
-  if (tab !== "/" && tab !== "/routes" && tab !== "/plan" && tab !== "/saved")
-    return { next: undefined };
+  if (!isRiderTab(tab)) return { next: undefined };
   return { next: riderLink(tab, parameters(parseSearch(query))) };
 }
 

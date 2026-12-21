@@ -4,10 +4,9 @@ import {
   FRESH_MS,
   indexNetwork,
   type Network,
-  type Snapshot,
   type TransitIndex,
 } from "@aayo/transit";
-import { onlineManager, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import {
   createContext,
@@ -19,14 +18,10 @@ import {
   useSyncExternalStore,
 } from "react";
 import { POLL_MS } from "../map/motion";
+import { liveQuery, networkQuery } from "../queries";
 import { useLanguage } from "./language";
 
 const Catalogue = createContext<{ network: Network; index: TransitIndex } | null>(null);
-async function read<T>(path: string, signal: AbortSignal): Promise<T> {
-  const res = await fetch(path, { signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]) });
-  if (!res.ok) throw new Error("Unable to get transit data");
-  return res.json();
-}
 
 export function Loader() {
   const { t } = useLanguage();
@@ -40,12 +35,7 @@ export function Loader() {
 
 export function NetworkProvider({ children }: { children: ReactNode }) {
   const { t } = useLanguage();
-  const query = useQuery({
-    queryKey: ["network"],
-    queryFn: ({ signal }) => read<Network>("/api/network", signal),
-    staleTime: 300_000,
-    networkMode: "always",
-  });
+  const query = useQuery(networkQuery);
   const value = useMemo(
     () => (query.data ? { network: query.data, index: indexNetwork(query.data) } : null),
     [query.data],
@@ -70,13 +60,6 @@ export function useNetwork() {
   if (!network) throw new Error("Missing network provider");
   return network;
 }
-
-export const liveQuery = queryOptions({
-  queryKey: ["live"],
-  queryFn: ({ signal }) => read<Snapshot>("/api/live", signal),
-  retry: false,
-  structuralSharing: false,
-});
 
 export function useFeed(index: TransitIndex) {
   const client = useQueryClient();

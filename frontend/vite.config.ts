@@ -10,7 +10,19 @@ const licenses = "licenses.txt";
 const resolve = createRequire(import.meta.url).resolve;
 
 export default defineConfig({
-  build: { license: { fileName: licenses } },
+  build: {
+    license: { fileName: licenses },
+    // Preserve both HTML module entries. A single wrapper that imports
+    // both would wait for React before starting the public data requests.
+    modulePreload: { polyfill: false },
+    rolldownOptions: {
+      input: {
+        index: resolve("./index.html"),
+        queries: resolve("./src/queries.ts"),
+        app: resolve("./src/main.tsx"),
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
