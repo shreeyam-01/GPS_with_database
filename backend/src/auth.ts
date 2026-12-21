@@ -1,12 +1,11 @@
-import type { Database } from "bun:sqlite";
-import type { Session, TransitIndex } from "@aayo/transit";
+import type { Session } from "@aayo/transit";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { accounts } from "./accounts";
 import type { Settings } from "./config";
 import { Problem } from "./errors";
-import { issueToken } from "./fleet";
+import { type FleetStore, issueToken } from "./fleet";
 import { jsonBody } from "./validation";
 
 const SESSION_SECONDS = 8 * 3600;
@@ -23,10 +22,9 @@ export function protectAdmin(
   app: Hono,
   settings: Settings,
   clock: () => number,
-  db: Database,
-  network: TransitIndex,
+  store: FleetStore,
 ) {
-  const users = accounts(db, network);
+  const users = accounts(store.db, store.network);
   const secure = settings.origin.startsWith("https:");
   const cookie = secure ? "__Host-aayo" : "aayo";
   const options = { httpOnly: true, sameSite: "Strict", secure, path: "/" } as const;
@@ -107,8 +105,14 @@ export function protectAdmin(
       c.header("Cache-Control", "no-store");
       if (path === "admin/*" && required(c).user.role !== "admin")
         throw new Problem(403, "Operator access required.");
-      if (path === "inbox/*" && required(c).user.role !== "user")
-        throw new Problem(403, "Use a separate recipient account.");
+      if (path === "inbox/*") {
+        const { user } = required(c);
+        if (user.role !== "user") throw new Problem(403, "Use a separate recipient account.");
+        // A different tab may have changed the account behind an open inbox.
+        const expected = c.req.header("X-Aayo-User");
+        if (expected !== undefined && expected !== user.username)
+          throw new Problem(403, "Refresh the inbox for the current account.");
+      }
       if ((path === "password" || path === "account") && required(c).user.role !== "user")
         throw new Problem(403, "Operator credentials are managed externally.");
       if (path === "preferences") required(c);
@@ -194,6 +198,8 @@ export function protectAdmin(
       if (!changed) throw unauthorized();
       for (const [key, session] of sessions) if (session.id === id) sessions.delete(key);
       if (replacement) return issue(c, id);
+      // Cascading deletion also removes active suggestion links from the public fleet.
+      store.revision++;
       deleteCookie(c, cookie, options);
       return c.json(anonymous);
     });

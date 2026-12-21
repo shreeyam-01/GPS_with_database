@@ -96,7 +96,7 @@ export function createApi(
     return c.json({ status }, 202);
   });
 
-  const required = protectAdmin(app, config, clock, store.db, store.network);
+  const required = protectAdmin(app, config, clock, store);
   suggestionRoutes(app, store, clock, required);
   app.post("/api/sender/pair", async (c) => {
     const { code } = await jsonBody(c, pairingInput);

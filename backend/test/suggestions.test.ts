@@ -183,6 +183,12 @@ test("only the original recipient gets the encrypted note, even across disconnec
     expect((await guest(publicBox, "POST", data)).status).toBe(422);
   expect((await guest(publicBox, "POST", body)).status).toBe(202);
   expect((await guest(publicBox, "POST", body)).status).toBe(202);
+  expect((await reader(notes, "GET", undefined, { "X-Aayo-User": company.username })).status).toBe(
+    403,
+  );
+  expect((await reader(links, "GET", undefined, { "X-Aayo-User": driver.username })).status).toBe(
+    200,
+  );
   const page: SuggestionPage = await (await reader(notes)).json();
   expect(page.notes).toHaveLength(1);
   const [note] = page.notes;
@@ -263,6 +269,39 @@ test("fixed-size notes, per-vehicle limits, idempotent retries and private pagin
   expect(new Set([...first.notes, ...second.notes].map((n) => n.id)).size).toBe(22);
 });
 
+test("a deleted note still counts against daily and service-wide limits until they roll over", async () => {
+  const { db, open, guest, reader, at, store } = await fixture();
+  const box = await open();
+  const original = await seal(box, "Thank you for the clearer signs.");
+  expect((await guest(publicBox, "POST", original)).status).toBe(202);
+  const [note] = (await (await reader(notes)).json()).notes;
+  expect((await reader(`${notes}/${note.id}`, "DELETE")).ok).toBe(true);
+  expect((await guest(publicBox, "POST", original)).status).toBe(202);
+  expect(await (await reader(notes)).json()).toEqual({ notes: [], next: null });
+
+  // Seed receipts for the other 149 submissions in this minute. Leave room
+  // on the tested vehicle, then fill its daily quota in earlier minutes.
+  const insert = db.query(`INSERT INTO suggestions
+    SELECT ?,owner_id,?,vehicle_id,route_id,?,NULL FROM suggestions WHERE id=?`);
+  for (let i = 0; i < 149; i++)
+    insert.run(`service-${i}`, `other-box-${Math.floor(i / 5)}`, start, note.id);
+  const next = await seal(box, "Please announce the next stop.");
+  expect((await guest(publicBox, "POST", next)).status).toBe(429);
+  at(start + 60_000);
+  expect((await guest(publicBox, "POST", next)).status).toBe(202);
+  for (let i = 0; i < 98; i++)
+    insert.run(`daily-${i}`, box.id, start - (1 + Math.floor(i / 5)) * 60_000, note.id);
+  const last = await seal(box, "Please mark the exit.");
+  expect((await guest(publicBox, "POST", last)).status).toBe(429);
+  const roll = start - 20 * 60_000 + 86_400_000;
+  at(roll - 1);
+  expect((await guest(publicBox, "POST", last)).status).toBe(429);
+  at(roll);
+  expect((await guest(publicBox, "POST", last)).status).toBe(202);
+  store.prune(start + 86_400_000);
+  expect(db.query("SELECT 1 FROM suggestions WHERE envelope IS NULL").get()).toBeNull();
+});
+
 test("survives restart, refuses a changed route and purges on account deletion", async () => {
   const root = `.artifacts/transit/${new Date().toISOString().slice(0, 10)}`;
   mkdirSync(root, { recursive: true });
@@ -280,8 +319,25 @@ test("survives restart, refuses a changed route and purges on account deletion",
   expect((await guest(publicBox, "POST", await seal(box, "Before the reassignment"))).status).toBe(
     409,
   );
+  const deviceId = "valley-gps";
+  const { token } = store.addDevice(deviceId, vehicle.id, start);
+  store.ingest(
+    {
+      deviceId,
+      longitude: 85.31622,
+      latitude: 27.70615,
+      speedKmph: 0,
+      headingDegrees: 0,
+      recordedAt: new Date(start).toISOString(),
+    },
+    token,
+    start,
+  );
+  const liveVehicle = async () => (await (await guest("/api/live")).json()).vehicles[0];
+  expect((await liveVehicle()).suggestionBox).toBe(box.id);
   expect((await reader("/api/account", "DELETE", { password: driver.password })).status).toBe(200);
   expect((await guest(publicBox)).status).toBe(404);
+  expect((await liveVehicle()).suggestionBox).toBeUndefined();
   expect(db.query("SELECT 1 FROM suggestions").get()).toBeNull();
   expect((await reader("/api/register", "POST", driver)).ok).toBe(true);
   expect(await (await reader(notes)).json()).toEqual({ notes: [], next: null });
