@@ -1,4 +1,4 @@
-import type { Line, Stop, TrackedVehicle } from "@aayo/transit";
+import { directStops, type Line, type Stop, type TrackedVehicle } from "@aayo/transit";
 import { LocateFixed, Search as Magnifier, SearchX, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { normalizeQuery } from "../search";
@@ -11,6 +11,7 @@ export type SearchFor = "any" | "from" | "to";
 
 type Props = {
   target: SearchFor;
+  otherStop?: Stop;
   vehicles: TrackedVehicle[];
   loading: boolean;
   now: number;
@@ -56,7 +57,7 @@ export function Modal({
 // A full operator catalogue can have 2,000 stops. Render the first screen
 // promptly and extend the unfiltered list as the reader approaches its end.
 const batch = 32;
-function Results<T>({
+export function Results<T>({
   items,
   render,
   more,
@@ -78,7 +79,7 @@ function Results<T>({
       ([entry]) => {
         if (entry.isIntersecting && document.activeElement !== target) setLimit((n) => n + batch);
       },
-      { root: target.closest(".modal-scroll"), rootMargin: "240px" },
+      { root: target.closest(".modal-scroll, .panel-body"), rootMargin: "240px" },
     );
     observer.observe(target);
     return () => observer.disconnect();
@@ -121,6 +122,7 @@ function ranked<T>(items: Iterable<T>, score: (item: T) => number) {
 
 export function Search({
   target,
+  otherStop,
   vehicles,
   loading,
   now,
@@ -136,23 +138,28 @@ export function Search({
   const [query, setQuery] = useState("");
   const q = normalizeQuery(query);
   const any = target === "any";
+  const direct = useMemo(
+    () => (otherStop ? directStops(index, otherStop.id) : undefined),
+    [index, otherStop],
+  );
   const title = any
     ? t("Search stops, routes or vehicles", "बिसौनी, मार्ग वा सवारी खोज्नुहोस्")
     : target === "from"
       ? t("Choose your starting stop", "सुरु बिसौनी छान्नुहोस्")
       : t("Where are you going?", "कहाँ जाँदै हुनुहुन्छ?");
   const { recent, stops, lines } = useMemo(() => {
+    const choices = otherStop ? network.stops.filter((s) => s !== otherStop) : network.stops;
     if (!q) {
       const recent = preferences.recent
         .map((id) => index.stops.get(id))
-        .filter((s): s is Stop => Boolean(s));
+        .filter((s): s is Stop => Boolean(s) && s !== otherStop);
       return {
         recent,
-        stops: recent.length ? network.stops.filter((s) => !recent.includes(s)) : network.stops,
+        stops: recent.length ? choices.filter((s) => !recent.includes(s)) : choices,
         lines: [],
       };
     }
-    const stops = ranked(network.stops, (stop) =>
+    const stops = ranked(choices, (stop) =>
       Math.min(
         rank(stop.id, q),
         rank(stop.name, q),
@@ -171,7 +178,7 @@ export function Search({
         )
       : [];
     return { recent: [], stops, lines };
-  }, [q, any, index, network, preferences.recent]);
+  }, [q, any, index, network, preferences.recent, otherStop]);
   const units = useMemo(() => {
     if (!any || !q) return [];
     return ranked(vehicles, (v) => Math.min(rank(v.name, q), rank(v.id, q)));
@@ -182,6 +189,14 @@ export function Search({
     else if (lines[0]) onLine(lines[0]);
     else if (units[0]) onVehicle(units[0]);
   }
+  const row = (s: Stop) => (
+    <StopRow
+      key={s.id}
+      stop={s}
+      direct={direct && (direct.get(s.id) ?? [])}
+      onSelect={() => onStop(s)}
+    />
+  );
   return (
     <Modal label={title} close={onClose}>
       <div className="modal-head">
@@ -212,7 +227,7 @@ export function Search({
         </button>
       </div>
       <div key={q} className="modal-scroll">
-        {!q && (
+        {!q && target !== "to" && (
           <button type="button" className="near-button" onClick={onLocate}>
             <LocateFixed />
             {t("Find my nearest stop", "मेरो नजिकको बिसौनी")}
@@ -230,9 +245,7 @@ export function Search({
                 {t("Clear", "हटाउनुहोस्")}
               </button>
             </div>
-            {recent.map((s) => (
-              <StopRow key={s.id} stop={s} onSelect={() => onStop(s)} />
-            ))}
+            {recent.map(row)}
           </>
         )}
         {stops.length > 0 && (
@@ -244,7 +257,7 @@ export function Search({
               items={stops}
               more={t("Show more stops", "थप बिसौनी हेर्नुहोस्")}
               continuous={!lines.length && !units.length}
-              render={(s) => <StopRow key={s.id} stop={s} onSelect={() => onStop(s)} />}
+              render={row}
             />
           </>
         )}
@@ -286,7 +299,15 @@ export function Search({
             <LoadingVehicles />
           ) : (
             <Empty icon={SearchX} title={t("No results", "नतिजा छैन")}>
-              {t("Try a stop name, a route like B1 or a vehicle ID.", "अर्को नाम वा नम्बर खोज्नुहोस्।")}
+              {any
+                ? t(
+                    "Try a stop name, a route like B1 or a vehicle ID.",
+                    "अर्को नाम वा नम्बर खोज्नुहोस्।",
+                  )
+                : t(
+                    "Try a different stop or a nearby landmark. Only stops in this network are listed.",
+                    "अर्को बिसौनी वा नजिकको ठाउँ खोज्नुहोस्। यहाँ यही सञ्जालका बिसौनी मात्र छन्।",
+                  )}
             </Empty>
           ))}
       </div>

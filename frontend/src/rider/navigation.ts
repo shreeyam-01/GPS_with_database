@@ -7,10 +7,12 @@ export type Selection = {
   vehicle?: string;
   reverse?: boolean;
   boarding?: string;
+  alight?: string;
   at?: number;
   from?: string;
   to?: string;
   option?: number;
+  direct?: true;
 };
 // Catalogue IDs are opaque strings, including values like 0012, true or 1e5.
 // Only the fields with explicit number and boolean types should be converted.
@@ -38,10 +40,12 @@ export function parameters(query: Record<string, unknown>): Selection {
           ? false
           : undefined,
     boarding: identifier(query.boarding),
+    alight: identifier(query.alight),
     at: integer(query.at),
     from: identifier(query.from),
     to: identifier(query.to),
     option: integer(query.option),
+    direct: query.direct === true || query.direct === "true" ? true : undefined,
   };
 }
 

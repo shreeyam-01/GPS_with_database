@@ -156,7 +156,8 @@ test("plan via Chabahil, inspect the first leg, swap ends and choose a direct tr
   await page.goto("/");
   await search(page, "Sankhu");
   const trip = panel(page);
-  await button(trip, "Directions from here").click();
+  await button(trip, "Where to?").click();
+  await expect(button(trip, "Sankhu")).toBeVisible();
   await button(trip, "Where to?").click();
   await choose(page, "Aakashdhara");
   const transfer = trip.getByText("Change at Chabahil · allow 4 min");
@@ -165,6 +166,7 @@ test("plan via Chabahil, inspect the first leg, swap ends and choose a direct tr
   await expect(trip.getByRole("button", { name: /M6.*Chabahil.*Aakashdhara/ })).toBeVisible();
   await trip.getByRole("button", { name: /B8.*Sankhu.*Chabahil/ }).click();
   await expect(trip.getByRole("heading", { name: "Chabahil" })).toBeVisible();
+  await expect(trip.locator(".vehicle-card")).toContainText("Change at Chabahil");
   await button(trip, "Back").click();
   await expect(transfer).toBeVisible();
   await button(trip, "Swap stops").click();
@@ -338,7 +340,7 @@ test("Nepali search and guest language persist across navigation and reload", as
   await page.getByRole("button", { name: /बिसौनी, मार्ग वा सवारी खोज्नुहोस्/ }).click();
   await choose(page, "Koteshwor");
   await expect(board.getByRole("heading", { name: "कोटेश्वर" })).toBeVisible();
-  await button(board, "यहाँबाट यात्रा").click();
+  await button(board, "कहाँसम्म?").click();
   await expect(board.getByRole("heading", { name: "यात्रा योजना" })).toBeVisible();
   await button(page, "Switch to English").click();
   await expect(button(board, "Koteshwor")).toBeVisible();

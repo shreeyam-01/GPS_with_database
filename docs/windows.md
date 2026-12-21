@@ -15,7 +15,9 @@
 4. At Ratna Park click **Watch a bus**. The arrow follows the street.
    Look for its next stop and remaining distance. Click **Show full route**
    to see the route in both directions. Search **Naya Baneshwar** and use
-   **Where to board** for the next landmark in each direction.
+   **Where to board** for the next landmark in each direction. Click
+   **Where to? → Koteshwor** to find vehicles without using a line code.
+   Check the departure and arrival estimates, then open one to follow it.
 5. Choose **Sign in → Try demo operator → Routes**. Open B1 to inspect
    the stops, reverse the list and check how many buses are live. Register
    a test vehicle with **Add vehicle**. Choose **Set up GPS → Get pairing

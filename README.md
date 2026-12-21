@@ -49,24 +49,30 @@ from the compiled binary.
 
 ### Try a trip
 
-1. Select **Watch a bus** to see movement, or search **Naya Baneshwar**
-   and select **Where to board** to check the next landmark in each direction.
-   Search **Koteshwor** or **कोटेश्वर**. Choose **Bus** and open a B1
-   departure towards Bhaktapur. Check its vehicle ID, report age, next stop
-   and estimates. Choose **Show full route**, then **Reverse direction** to
-   see the return service. Search `demo-0001` to follow one specific vehicle.
-   If a direction has no GPS estimate, **View stops** still opens the route.
-2. Open [Sankhu → Aakashdhara](http://127.0.0.1:3000/plan?from=sankhu&to=aakashdhara).
+1. Start with a stop. Search **Naya Baneshwar**, select **Where to?** and
+   choose **Koteshwor**. Or open **Plan trip** and select a saved, nearby
+   or mapped stop. **Direct** shows places you can reach in one vehicle.
+   **All stops** includes destinations where you may have to change.
+2. Compare the three lines from [Koteshwor to Tinkune](http://127.0.0.1:3000/plan?from=koteshwor&to=tinkune).
+   Check the destination sign and **Where to board**. **Departs** is the
+   estimated time at your stop; **Arrives** is for where you get off.
+   **After turnaround** means a later simulated run. A line stays listed
+   even if there is no fresh GPS estimate in that direction.
+3. Tap a vehicle to see it moving, with the next stop, report age and
+   where to get off. **Show full route → Reverse direction** shows the
+   return trip. On the map, **Watch a bus** picks a moving demo vehicle.
+   Search `demo-0001` to follow a particular one.
+4. Open [Sankhu → Aakashdhara](http://127.0.0.1:3000/plan?from=sankhu&to=aakashdhara).
    The pilot uses B8 to Chabahil and M6 from there. Each change allows four
    minutes. Tap a leg for details. On a phone, drag the handle up for the
    list or down for the map. On a crowded route, zoom in or hide vehicles
    under **Map layers** to select more stops. Small dots show stops without
    room for a separate button. The route list includes every stop.
-3. Use **Nearest stop** to select a stop within 5 km. Rider coordinates stay
+5. Use **Nearest stop** to select a stop within 5 km. Rider coordinates stay
    in the browser. Distance is straight-line. Location permission is optional.
    Aayo [loads nearby streets](docs/geography.md#downloads-and-browser-delivery)
    as you move the map. These requests reveal the area in view to the host.
-4. Bookmark a stop or route. **Saved** works on this device as a guest.
+6. Bookmark a stop or route. **Saved** works on this device as a guest.
    **Sign in → Sign up** creates a rider. Copy guest bookmarks explicitly
    and set a home stop, preferred vehicle type and language in **My account**.
    The last eight stops selected from search sync across signed-in devices.

@@ -1,24 +1,82 @@
-import { destination, type Journey, type Leg, type Stop } from "@aayo/transit";
-import { ArrowDownUp, ArrowRight, BusFront, ChevronRight, MapPinned, Route, X } from "lucide-react";
+import {
+  type Arrival,
+  type DirectRoute,
+  destination,
+  type Journey,
+  type Leg,
+  type Stop,
+} from "@aayo/transit";
+import { ArrowDownUp, ArrowRight, BusFront, ChevronRight, Route, X } from "lucide-react";
 import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Empty } from "./common";
+import { DirectRides } from "./DirectRides";
 import { useLanguage } from "./language";
+import type { Feed } from "./network";
+import { PlanStops } from "./PlanStops";
 
 type Props = {
   from?: Stop;
   to?: Stop;
-  loading: boolean;
-  now: number;
+  feed: Feed;
   choose: (field: "from" | "to") => void;
+  pick: (stop: Stop, direct: boolean) => void;
+  pickMap?: () => void;
+  locate: () => void;
   update: (from?: Stop, to?: Stop, option?: number) => void;
   options: Journey[];
+  direct: DirectRoute[];
   active: number;
   onLeg: (leg: Leg) => void;
+  onRide: (entry: Arrival) => void;
 };
 
-export function Planner({ from, to, loading, now, choose, update, options, active, onLeg }: Props) {
+export function Planner({
+  from,
+  to,
+  feed,
+  choose,
+  pick,
+  pickMap,
+  locate,
+  update,
+  options,
+  direct,
+  active,
+  onLeg,
+  onRide,
+}: Props) {
   const { t, name, mode, time, min, money, when } = useLanguage();
+  const { loading, now, board } = feed;
   const current = options[active];
+  const single = current?.legs.length === 1 ? current.legs[0] : undefined;
+  const bestRide =
+    single &&
+    direct
+      .find((route) => route.line === single.line)
+      ?.rides.find((ride) => ride.entry.vehicle.id === single.vehicleId);
+  const changes = (n: number) => t(n === 1 ? "1 change" : `${n} changes`, `${n} पटक बदल्ने`);
+  const services = single
+    ? [
+        ...direct.filter((r) => r.line === single.line),
+        ...direct.filter((r) => r.line !== single.line),
+      ]
+    : [];
+  function departure(leg: Leg) {
+    if (leg.departure === null) return null;
+    const entry = board
+      .get(leg.from.id)
+      ?.find((a) => a.vehicle.id === leg.vehicleId && a.direction === leg.direction);
+    return (
+      <span className="leg-time">
+        <BusFront />
+        {entry && `${entry.vehicle.name} · `}
+        {leg === current.legs[0] ? when((leg.departure - now) / 1000) : time(leg.departure)}
+        {entry &&
+          (entry.afterTurn || leg.departure > entry.at) &&
+          ` · ${t("After turnaround", "फर्केपछि")}`}
+      </span>
+    );
+  }
   return (
     <>
       <div className="plan-heading">
@@ -49,12 +107,14 @@ export function Planner({ from, to, loading, now, choose, update, options, activ
         </button>
       </div>
       {!from || !to ? (
-        <Empty icon={MapPinned} title={t("Choose two stops", "दुई बिसौनी छान्नुहोस्")}>
-          {t(
-            "See routes, transfers and estimated travel time. You can also tap a stop on the map.",
-            "मार्ग, सवारी बदल्ने स्थान र अनुमानित समय हेर्नुहोस्। नक्सामा पनि बिसौनी छान्न सकिन्छ।",
-          )}
-        </Empty>
+        <PlanStops
+          key={`${from?.id}:${to?.id}`}
+          from={from}
+          to={to}
+          locate={locate}
+          pick={pick}
+          pickMap={pickMap}
+        />
       ) : from.id === to.id ? (
         <Empty icon={Route} title={t("You’re already there", "तपाईं पुग्नुभएको छ")}>
           {t("Choose a different destination.", "अर्को गन्तव्य छान्नुहोस्।")}
@@ -70,22 +130,17 @@ export function Planner({ from, to, loading, now, choose, update, options, activ
                   aria-pressed={i === active}
                   onClick={() => update(from, to, i)}
                 >
-                  {i === 0
-                    ? t("Fastest", "छिटो")
-                    : option.legs.length === 1
-                      ? t("Direct", "सिधा")
-                      : t(
-                          option.legs.length === 2
-                            ? "1 change"
-                            : `${option.legs.length - 1} changes`,
-                          `${option.legs.length - 1} पटक बदल्ने`,
-                        )}
+                  {option.legs.length === 1
+                    ? t(`Direct (${direct.length})`, `सिधा (${direct.length})`)
+                    : changes(option.legs.length - 1)}
+                  {i === 0 && ` · ${t("Fastest", "छिटो")}`}
                 </button>
               ))}
             </div>
           )}
           <div className="trip-meta">
             <h2>
+              {current.arrival !== null && `${t("Total", "जम्मा")} `}
               {min(
                 Math.ceil(
                   (current.arrival === null
@@ -96,6 +151,8 @@ export function Planner({ from, to, loading, now, choose, update, options, activ
               <span>· {money(current.fare)}</span>
             </h2>
             <p role="status">
+              {single && `${single.line.route.code} · `}
+              {bestRide && `${bestRide.entry.vehicle.name} · `}
               {current.arrival !== null
                 ? `${t("Reach by", "पुग्ने समय")} ${time(current.arrival)} · ${t("Estimated", "अनुमानित")}`
                 : loading
@@ -109,48 +166,79 @@ export function Planner({ from, to, loading, now, choose, update, options, activ
                     )}
             </p>
           </div>
-          {current.legs.map((leg, i) => (
-            <div className="leg" key={`${leg.from.id}-${leg.line.route.id}`}>
-              {i > 0 && (
-                <div className="transfer">
-                  <Route />
-                  {t("Change at", "बदल्नुहोस्")} {name(leg.from)} ·{" "}
-                  {t("allow 4 min", "४ मिनेट राख्नुहोस्")}
-                </div>
-              )}
-              <button className="leg-button" type="button" onClick={() => onLeg(leg)}>
-                <Badge route={leg.line.route} />
-                <span className="row-text">
-                  <strong>
-                    {name(leg.from)} <ArrowRight /> {name(leg.to)}
-                  </strong>
-                  <small className="leg-direction">
-                    {t("Towards", "गन्तव्य")} {name(destination(leg.line, leg.direction))}
-                  </small>
-                  <small>
-                    {mode(leg.line.route.mode)} ·{" "}
-                    {t(leg.stops === 1 ? "1 stop" : `${leg.stops} stops`, `${leg.stops} बिसौनी`)} ·{" "}
-                    {min(Math.ceil(leg.rideSeconds / 60))}
-                  </small>
-                  {leg.departure !== null && (
-                    <span className="leg-time">
-                      <BusFront />
-                      {i === 0 ? when((leg.departure - now) / 1000) : time(leg.departure)}
-                    </span>
+          {single ? (
+            <>
+              <h2 className="section-label">
+                {t(
+                  direct.length === 1 ? "1 direct route" : `${direct.length} direct routes`,
+                  `${direct.length} सिधा मार्ग`,
+                )}
+              </h2>
+              {services.map((service) => (
+                <DirectRides
+                  key={`${service.from.id}:${service.to.id}:${service.line.route.id}`}
+                  service={service}
+                  recommended={service.line === single.line ? single : undefined}
+                  onRide={onRide}
+                  onLine={onLeg}
+                  now={now}
+                  loading={loading}
+                />
+              ))}
+            </>
+          ) : (
+            <>
+              <h2 className="section-label">
+                {!direct.length && `${t("No direct ride", "सिधा सवारी छैन")} · `}
+                {changes(current.legs.length - 1)}
+              </h2>
+              {current.legs.map((leg, i) => (
+                <div className="leg" key={`${leg.from.id}-${leg.line.route.id}`}>
+                  {i > 0 && (
+                    <div className="transfer">
+                      <Route />
+                      {t("Change at", "बदल्नुहोस्")} {name(leg.from)} ·{" "}
+                      {t("allow 4 min", "४ मिनेट राख्नुहोस्")}
+                    </div>
                   )}
-                </span>
-                <ChevronRight className="chevron" />
-              </button>
-              <div className="leg-boarding">
-                <BoardingHelp stop={leg.from} line={leg.line} direction={leg.direction} />
-              </div>
-            </div>
-          ))}
+                  <button className="leg-button" type="button" onClick={() => onLeg(leg)}>
+                    <Badge route={leg.line.route} />
+                    <span className="row-text">
+                      <strong>
+                        {name(leg.from)} <ArrowRight /> {name(leg.to)}
+                      </strong>
+                      <small className="leg-direction">
+                        {t("Towards", "गन्तव्य")} {name(destination(leg.line, leg.direction))}
+                      </small>
+                      <small>
+                        {mode(leg.line.route.mode)} ·{" "}
+                        {t(
+                          leg.stops === 1 ? "1 stop" : `${leg.stops} stops`,
+                          `${leg.stops} बिसौनी`,
+                        )}{" "}
+                        · {min(Math.ceil(leg.rideSeconds / 60))}
+                      </small>
+                      {departure(leg)}
+                    </span>
+                    <ChevronRight className="chevron" />
+                  </button>
+                  <div className="leg-boarding">
+                    <BoardingHelp stop={leg.from} line={leg.line} direction={leg.direction} />
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
           <p className="panel-note">
-            {t(
-              "Times refer to stop areas. Changing sides or finding the right bay may take longer.",
-              "समय बिसौनी क्षेत्रको हो। सडक पार गर्न वा चढ्ने ठाउँ भेट्न थप समय लाग्न सक्छ।",
-            )}
+            {single
+              ? t(
+                  "Check the destination sign. Each route shows time on board. Tap a vehicle for its position and stops.",
+                  "गन्तव्यको बोर्ड हेर्नुहोस्। हरेक मार्गमा सवारीभित्र लाग्ने समय देखाइएको छ। स्थान र बिसौनी हेर्न सवारी थिच्नुहोस्।",
+                )
+              : t(
+                  "Times refer to stop areas. Changing sides or finding the right bay may take longer.",
+                  "समय बिसौनी क्षेत्रको हो। सडक पार गर्न वा चढ्ने ठाउँ भेट्न थप समय लाग्न सक्छ।",
+                )}
           </p>
         </>
       ) : (

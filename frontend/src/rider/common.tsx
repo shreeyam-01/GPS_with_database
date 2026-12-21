@@ -152,7 +152,15 @@ export function RouteRow({
   );
 }
 
-export function StopRow({ stop, onSelect }: { stop: Stop; onSelect: () => void }) {
+export function StopRow({
+  stop,
+  onSelect,
+  direct,
+}: {
+  stop: Stop;
+  onSelect: () => void;
+  direct?: Line[];
+}) {
   const { name, t } = useLanguage();
   return (
     <button type="button" className="list-row" onClick={onSelect}>
@@ -163,6 +171,24 @@ export function StopRow({ stop, onSelect }: { stop: Stop; onSelect: () => void }
         <strong>{name(stop)}</strong>
         <small>{t(stop.nameNe, stop.name)}</small>
       </span>
+      {direct && (
+        <span className="stop-service" data-direct={direct.length > 0}>
+          {direct.length ? (
+            <>
+              {t("Direct", "सिधा")}
+              <span className="block">
+                {direct
+                  .slice(0, 2)
+                  .map((l) => l.route.code)
+                  .join(" · ")}
+                {direct.length > 2 && ` +${direct.length - 2}`}
+              </span>
+            </>
+          ) : (
+            t("No direct ride", "सिधा सवारी छैन")
+          )}
+        </span>
+      )}
       <ChevronRight className="chevron" />
     </button>
   );

@@ -321,6 +321,29 @@
 .map-stop:is(:hover, :focus-visible) {
   background: #155bea24;
 }
+.stop-caption {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  height: 24px;
+  line-height: 24px;
+  color: #243d61;
+  font-size: 12px;
+  font-weight: 670;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: normal;
+  text-align: center;
+  -webkit-text-stroke: 4px white;
+  paint-order: stroke fill;
+}
+.stop-caption:lang(ne) {
+  font-size: 13px;
+}
+.map-stop:is(:hover, :focus-visible) .stop-caption {
+  text-decoration: underline;
+  color: #1049bf;
+}
 .scale-space {
   position: absolute;
   left: 22px;

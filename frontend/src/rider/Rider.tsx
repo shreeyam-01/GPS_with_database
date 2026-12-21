@@ -1,5 +1,7 @@
 import {
   type Arrival,
+  directRoutes,
+  type Journey,
   MAX_SAVED,
   metres,
   type Point,
@@ -74,7 +76,7 @@ export function Rider() {
   const feed = useFeed(index);
   const { tab, selection, go } = useNavigation();
   const next = riderLink(tab, selection);
-  const { t, ne, toggle, time } = useLanguage();
+  const { t, ne, toggle, time, name } = useLanguage();
   const favorites = useSaved();
   const { session, preferences, guestSaved, update, saveError, dismissError } = useAccount();
   const [typeOverride, setFilter] = useState<Filter>();
@@ -122,11 +124,30 @@ export function Rider() {
     network.stops[0];
   const from = index.stops.get(selection.from ?? "");
   const to = index.stops.get(selection.to ?? "");
-  const options = useMemo(
-    () => (tab === "/plan" && from && to ? plan(index, feed.board, from.id, to.id, feed.now) : []),
-    [tab, from, to, index, feed.board, feed.now],
-  );
-  const active = options[selection.option ?? 0] ? (selection.option ?? 0) : 0;
+  const picking = tab === "/plan" && !line && (!from || !to);
+  const searchTarget = picking ? (from ? "to" : "from") : "any";
+  const { options, direct } = useMemo(() => {
+    if (tab !== "/plan" || line || !from || !to) return { options: [], direct: [] };
+    const options = plan(index, feed.board, from.id, to.id, feed.now);
+    const direct = directRoutes(index, feed.board, from.id, to.id);
+    // A timed transfer can be the only result from the live search. Keep the
+    // direct catalogue available on its own tab while waiting for GPS.
+    if (direct.length && !options.some((trip) => trip.legs.length === 1)) {
+      const { line, direction, stops, rideSeconds } = direct[0];
+      const untimed: Journey = {
+        legs: [{ line, from, to, direction, stops, rideSeconds, departure: null, vehicleId: null }],
+        fare: line.route.fare,
+        rideSeconds,
+        arrival: null,
+      };
+      options.push(untimed);
+    }
+    return { options, direct };
+  }, [tab, line, from, to, index, feed.board, feed.now]);
+  const preferredOption = selection.direct
+    ? options.findIndex((trip) => trip.legs.length === 1)
+    : (selection.option ?? 0);
+  const active = options[preferredOption] ? preferredOption : 0;
   const journey = line ? undefined : options[active];
   const lines = useMemo(
     () =>
@@ -143,15 +164,20 @@ export function Rider() {
   const counts = new Map<string, number>();
   for (const v of feed.fresh) counts.set(v.routeId, (counts.get(v.routeId) ?? 0) + 1);
   const visible = useMemo(() => {
-    const included = new Set(
-      line
-        ? [line.route.id]
-        : journey
-          ? journey.legs.map((l) => l.line.route.id)
-          : lines.map((l) => l.route.id),
-    );
+    if (picking) return [];
+    if (journey) {
+      const approaching = new Set<string>();
+      for (const leg of journey.legs) {
+        for (const entry of feed.board.get(leg.from.id) ?? []) {
+          if (entry.line === leg.line && entry.direction === leg.direction && !entry.afterTurn)
+            approaching.add(entry.vehicle.id);
+        }
+      }
+      return feed.fresh.filter((v) => approaching.has(v.id) && inMap(v.point));
+    }
+    const included = new Set(line ? [line.route.id] : lines.map((l) => l.route.id));
     return feed.fresh.filter((v) => included.has(v.routeId) && inMap(v.point));
-  }, [line, lines, journey, feed.fresh]);
+  }, [line, lines, picking, journey, feed.fresh, feed.board]);
   const savedStops = network.stops.filter((s) => favorites.saved.has(`stop:${s.id}`));
   const savedLines = lines.filter((l) => favorites.saved.has(`line:${l.route.id}`));
   const importable =
@@ -173,6 +199,7 @@ export function Rider() {
     selection.from,
     selection.to,
     selection.option,
+    selection.direct,
   ].join(":");
   const previousKey = useRef(focusKey);
   const locationRequest = useRef(0);
@@ -191,13 +218,13 @@ export function Rider() {
         return;
       if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault();
-        setSearch("any");
+        setSearch(searchTarget);
       }
       if (event.key === "Escape") setSheet("normal");
     };
     window.addEventListener("keydown", target);
     return () => window.removeEventListener("keydown", target);
-  }, [search, info]);
+  }, [search, info, searchTarget]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 6000);
@@ -208,7 +235,7 @@ export function Rider() {
     setFilter(undefined);
     go(to, to === "/" ? { stop: stop.id } : {});
   }
-  function chooseStop(s: Stop, target: SearchFor = "any") {
+  function chooseStop(s: Stop, target: SearchFor = "any", preferDirect = false) {
     setSearch(null);
     setFilter(undefined);
     if (target === "any") {
@@ -219,6 +246,7 @@ export function Rider() {
       go("/plan", {
         from: target === "from" ? s.id : from?.id,
         to: target === "to" ? s.id : to?.id,
+        direct: preferDirect || undefined,
       });
     }
   }
@@ -234,7 +262,7 @@ export function Rider() {
     }
     chooseStop(s, target);
   }
-  function showVehicle(v: TrackedVehicle, departure?: Arrival) {
+  function showVehicle(v: TrackedVehicle, departure?: Arrival, alight?: Stop) {
     setSheet("normal");
     setSearch(null);
     go(tab, {
@@ -243,6 +271,7 @@ export function Rider() {
       vehicle: v.id,
       reverse: departure ? departure.direction === -1 : undefined,
       boarding: departure?.stop.id,
+      alight: alight?.id,
       at: departure?.at,
     });
   }
@@ -300,7 +329,7 @@ export function Rider() {
   }
 
   return (
-    <div className="rider" data-sheet={sheet}>
+    <div className="rider" data-sheet={sheet} data-trip={covered && Boolean(journey)}>
       <header className="rider-header">
         <button
           type="button"
@@ -385,9 +414,15 @@ export function Rider() {
       </header>
       <main className="stage">
         <div className="search-frame" data-map-overlay>
-          <button type="button" className="search-trigger" onClick={() => setSearch("any")}>
+          <button type="button" className="search-trigger" onClick={() => setSearch(searchTarget)}>
             <Magnifier />
-            <span>{t("Search stops, routes or vehicles", "बिसौनी, मार्ग वा सवारी खोज्नुहोस्")}</span>
+            <span className="truncate">
+              {picking
+                ? from
+                  ? t(`Search destinations from ${name(from)}`, `${name(from)} बाट गन्तव्य खोज्नुहोस्`)
+                  : t("Search starting stops", "सुरु बिसौनी खोज्नुहोस्")
+                : t("Search stops, routes or vehicles", "बिसौनी, मार्ग वा सवारी खोज्नुहोस्")}
+            </span>
             <kbd>/</kbd>
           </button>
         </div>
@@ -407,20 +442,35 @@ export function Rider() {
             focusKey={focusKey}
             location={location}
             journey={journey}
+            picking={picking}
             origin={line ? undefined : from}
             destination={line ? undefined : to}
             onStop={tapStop}
-            onVehicle={(v) => showVehicle(v)}
+            onVehicle={(v) => {
+              const leg = journey?.legs.find(
+                (l) => l.line.route.id === v.routeId && l.direction === v.direction,
+              );
+              const entry =
+                leg &&
+                feed.board
+                  .get(leg.from.id)
+                  ?.find(
+                    (a) => a.vehicle.id === v.id && a.direction === leg.direction && !a.afterTurn,
+                  );
+              showVehicle(v, entry, entry ? leg?.to : undefined);
+            }}
             onLocate={() => locate(tab === "/plan" && !line ? "from" : "any")}
           />
           <div className="map-count" data-map-overlay>
-            <BusFront />
-            {feed.loading
-              ? t("Connecting…", "जोडिँदै…")
-              : t(
-                  visible.length === 1 ? "1 vehicle" : `${visible.length} vehicles`,
-                  `${visible.length} सवारी`,
-                )}
+            {picking ? <MapPin /> : <BusFront />}
+            {picking
+              ? t("Pick a stop", "बिसौनी छान्नुहोस्")
+              : feed.loading
+                ? t("Connecting…", "जोडिँदै…")
+                : t(
+                    visible.length === 1 ? "1 vehicle" : `${visible.length} vehicles`,
+                    `${visible.length} सवारी`,
+                  )}
             <span />
             <Clock3 />
             {time(feed.now)} NPT
@@ -450,6 +500,7 @@ export function Rider() {
             }}
           >
             <span />
+            {sheet === "full" && journey && <small>{t("Show map", "नक्सा हेर्नुहोस्")}</small>}
             {sheet === "full" ? <ChevronDown /> : <ChevronUp />}
           </button>
           <div className="panel-body" ref={panel} tabIndex={-1}>
@@ -471,6 +522,7 @@ export function Rider() {
                     ...selection,
                     vehicle: undefined,
                     boarding: undefined,
+                    alight: undefined,
                     at: undefined,
                     reverse,
                   })
@@ -481,6 +533,7 @@ export function Rider() {
                     line: undefined,
                     vehicle: undefined,
                     boarding: undefined,
+                    alight: undefined,
                     at: undefined,
                     reverse: undefined,
                   });
@@ -598,12 +651,26 @@ export function Rider() {
               <Planner
                 from={from}
                 to={to}
-                loading={feed.loading}
+                feed={feed}
                 choose={setSearch}
-                now={feed.now}
+                locate={() => locate("from")}
+                pick={(s, direct) => chooseStop(s, from ? "to" : "from", direct)}
+                pickMap={covered ? () => setSheet("compact") : undefined}
                 options={options}
+                direct={direct}
                 active={active}
-                update={(a, b, option) => go("/plan", { from: a?.id, to: b?.id, option })}
+                update={(a, b, option) => {
+                  const direct =
+                    option === undefined
+                      ? selection.direct && !!a && !!b
+                      : options[option]?.legs.length === 1;
+                  go("/plan", {
+                    from: a?.id,
+                    to: b?.id,
+                    ...(direct ? { direct: true } : { option }),
+                  });
+                }}
+                onRide={(entry) => showVehicle(entry.vehicle, entry, to)}
                 onLeg={(leg) => {
                   setSheet("normal");
                   go(tab, {
@@ -611,6 +678,7 @@ export function Rider() {
                     line: leg.line.route.id,
                     vehicle: leg.vehicleId ?? undefined,
                     boarding: leg.vehicleId ? leg.from.id : undefined,
+                    alight: leg.vehicleId ? leg.to.id : undefined,
                     at: leg.departure ?? undefined,
                     reverse: leg.direction === -1,
                   });
@@ -659,6 +727,7 @@ export function Rider() {
       {search && (
         <Search
           target={search}
+          otherStop={search === "from" ? to : search === "to" ? from : undefined}
           vehicles={feed.vehicles}
           loading={feed.loading}
           now={feed.now}

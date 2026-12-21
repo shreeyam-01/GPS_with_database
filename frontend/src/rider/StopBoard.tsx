@@ -113,13 +113,13 @@ export function StopBoard({
           </div>
           <Save id={`stop:${stop.id}`} favorites={favorites} />
           <button
-            className="icon-button directions"
+            className="directions"
             type="button"
             title={t("Directions from here", "यहाँबाट यात्रा")}
-            aria-label={t("Directions from here", "यहाँबाट यात्रा")}
             onClick={plan}
           >
             <CornerUpRight />
+            {t("Where to?", "कहाँसम्म?")}
           </button>
         </div>
       </div>
@@ -164,6 +164,9 @@ export function StopBoard({
                 <small>
                   {mode(route.mode)} · {a.vehicle.name}
                 </small>
+                {a.afterTurn && (
+                  <span className="later-trip">{t("After turnaround", "फर्केपछि")}</span>
+                )}
               </span>
               <span className="eta">
                 <strong className={wait < 180 ? "soon" : ""}>{when(wait)}</strong>

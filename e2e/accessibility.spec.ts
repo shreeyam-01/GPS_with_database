@@ -54,6 +54,8 @@ test("rider screens and stop search pass the automated accessibility checks", as
   for (const [url, title] of [
     ["/routes", "Routes"],
     ["/routes?line=B1", "Bhaktapur"],
+    ["/plan?from=ratna-park", "Plan a trip"],
+    ["/plan?from=ratna-park&to=maitighar", "Plan a trip"],
     ["/plan?from=kirtipur&to=bhaktapur", "Plan a trip"],
     ["/saved", "Saved"],
   ]) {

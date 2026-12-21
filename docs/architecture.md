@@ -127,6 +127,9 @@ flowchart TD
   Age -->|Over 45 s or off route| Last["Show signal status, suppress predictions"]
   Age -->|Fresh and on route| Times["Forecast arrival and departure at each stop"]
   Times --> Board["Index departures by stop and direction"]
+  Start --> Both["Find every line serving both stops"]
+  Both --> Direct["Show each direct route, including untimed options"]
+  Board -->|Boarding direction only| Direct
   Board --> Pick["Select feasible rides and advance one boarding"]
   Pick -->|Better arrival at another stop| Next["Allow 4 min to transfer at that stop"]
   Next --> Pick
@@ -151,23 +154,34 @@ flowchart TD
    The board represents one cycle per unit and computes later departures
    on demand. A rider viewing a future boarding can switch to the vehicle's
    current trip. Delayed and off-route units offer neither kind of prediction.
-4. **Plan.** Start at the chosen stop and relax downstream arrivals one
+4. **Find direct rides.** The [direct route index](../packages/transit/src/direct.ts)
+   uses the ordered stops on every line serving the origin. Both directions
+   are available in the catalogue. For each destination, stop order selects
+   a single direction per line. Keep each vehicle in departure order and
+   calculate its arrival using the same segment and dwell times as the
+   planner. The first vehicle to arrive can depart later. The UI identifies
+   it even when it falls outside the first two departures. A simulated run
+   after a turn carries its own label. The map shows vehicles approaching
+   the selected boarding point on their current run.
+5. **Plan.** Start at the chosen stop and relax downstream arrivals one
    boarding at a time. Keep an improvement only when it reaches a stop earlier.
    Changing vehicles requires a shared stop ID and 240 s. Equal-speed simulated
    services need only the earliest feasible unit per line and direction.
    Evaluate GPS units individually because a faster vehicle can overtake
    another. Offer the fastest arrival first and retain alternatives that
    require fewer changes. Sum flat NPR fares once per leg.
-5. **Degrade gracefully.** Without a complete timed path, run the search on
+6. **Degrade gracefully.** Without a complete timed path, run the search on
    route geometry and nominal speeds, include transfer allowances and label
    the result as excluding waits. A disconnected pair has no itinerary.
    Stop boards list the directions that lack estimates separately, using the
-   catalogue to exclude departures past a terminal.
+   catalogue to exclude departures past a terminal. Even with a timed
+   transfer, the direct list stays available if its vehicles lose signal.
+   Choosing **Direct** preserves that preference across updates and sign-in.
    A service interruption still ages the last snapshot against elapsed client
    time. A new catalogue version forces a refresh before projections are reused.
 
-There are no walking paths between different stops, direction-specific
-platforms, service calendars or traffic predictions. Each is a separate
+The planner does not model walking paths between different stops or bays,
+service calendars or traffic predictions. Each is a separate
 data requirement. The [reference check](simulation.md#check-the-journeys)
 measures agreement with the simulator. Field accuracy requires observed trips.
 

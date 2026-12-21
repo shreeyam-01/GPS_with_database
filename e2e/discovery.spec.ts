@@ -1,0 +1,297 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import {
+  along,
+  type Direction,
+  FRESH_MS,
+  indexNetwork,
+  type Line,
+  type Network,
+  type Snapshot,
+  type TrackedVehicle,
+} from "../packages/transit/src";
+
+const button = (parent: Page | Locator, name: string) =>
+  parent.getByRole("button", { name, exact: true });
+const panel = (page: Page) => page.getByRole("complementary");
+
+test("browse departures from a saved stop, compare three lines and reverse the trip", async ({
+  page,
+}) => {
+  await page.goto("/?stop=koteshwor");
+  const trip = panel(page);
+  await button(trip, "Save").click();
+  await button(page, "Plan trip").click();
+  await expect(trip.getByRole("heading", { name: "Saved and recent" })).toBeVisible();
+  await trip.getByRole("button", { name: /^Koteshwor / }).click();
+  await expect(button(trip, "Koteshwor")).toBeVisible();
+  // Scroll past the first batch, as the rider would when browsing by name.
+  await trip.getByRole("button", { name: /^Show more stops/ }).scrollIntoViewIfNeeded();
+  await expect(trip.getByRole("button", { name: /^Tinkune .*Direct/ })).toBeVisible();
+  await trip.getByRole("button", { name: /^Tinkune / }).click();
+  await expect(page).toHaveURL("/plan?from=koteshwor&to=tinkune&direct=true");
+  await expect(trip.getByRole("heading", { name: "3 direct routes" })).toBeVisible();
+  for (const name of ["B1 · Ratna Park", "B4 · Tribhuvan Airport", "B5 · Gongabu"]) {
+    const line = trip.getByRole("region", { name });
+    await expect(line.getByRole("button", { name: /KTM .*Departs .*Arrives/ })).toHaveCount(2);
+  }
+  const route = trip.getByRole("region", { name: "B1 · Ratna Park" });
+  await button(route, "Where to board").click();
+  const guide = page.getByRole("dialog");
+  await expect(guide).toContainText("Towards Ratna Park");
+  await expect(guide).toContainText("Next: Tinkune");
+  await expect(guide).not.toContainText("Bhaktapur");
+  await button(guide, "Close").click();
+  await route.getByRole("button", { name: /more vehicles/ }).click();
+  await button(route, "Fewer vehicles").press("Enter");
+  await expect(route.getByRole("button", { name: /KTM .*Departs/ })).toHaveCount(2);
+  await route.getByRole("button", { name: /more vehicles/ }).press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(route.getByRole("button", { name: /KTM .*Departs/ }).nth(2)).toBeFocused();
+  const later = route.getByRole("button", { name: /After turnaround/ }).first();
+  await later.click();
+  await expect(page).toHaveURL(/boarding=koteshwor/);
+  await expect(trip.getByText(/Board at Koteshwor/)).toBeVisible();
+  await expect(trip.locator(".vehicle-card")).toContainText("Get off at Tinkune");
+  await expect(trip.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
+  await button(trip, "Back").click();
+  await button(trip, "Swap stops").click();
+  await expect(page).toHaveURL("/plan?from=tinkune&to=koteshwor&direct=true");
+  for (const name of ["B1 · Bhaktapur", "B4 · Kalanki", "B5 · Koteshwor"]) {
+    await expect(trip.getByRole("region", { name })).toBeVisible();
+  }
+  await expect(route).toHaveCount(0);
+});
+
+test("a nearby origin keeps stop names tappable on the phone map with the stop layer off", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ longitude: 85.33553, latitude: 27.68822 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const map = page.getByRole("region", { name: "Transit map" });
+  await button(map, "Map layers").click();
+  await button(map, "Stops").click();
+  await button(map, "Map layers").click();
+  await button(page, "Plan trip").click();
+  const trip = panel(page);
+  await button(trip, "Find my nearest stop").click();
+  await expect(button(trip, "New Baneshwor")).toBeVisible();
+  await button(trip, "Pick on map").click();
+  await expect(map.locator(".map-bus")).toHaveCount(0);
+  const label = button(map, "Stop: Shantinagar").getByText("Shantinagar");
+  await expect(label).toBeInViewport();
+  await label.click();
+  await expect(page).toHaveURL("/plan?from=new-baneshwor&to=shantinagar");
+  await expect(trip.getByRole("region", { name: "B1 · Bhaktapur" })).toBeVisible();
+  await button(trip, "Show map").click();
+  await button(map, "Map layers").click();
+  await expect(button(map, "Stops")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("the full list and destination search distinguish a transfer on a narrow bilingual phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?stop=sankhu");
+  const trip = panel(page);
+  await button(trip, "Where to?").click();
+  await expect(button(trip, "Sankhu")).toBeVisible();
+  await expect(trip.getByText("Aakashdhara")).toHaveCount(0);
+  await button(trip, "All stops").click();
+  const connection = trip.getByRole("button", { name: /^Aakashdhara .*No direct ride/ });
+  await expect(connection).toBeVisible();
+  await page.getByRole("button", { name: /Search destinations from Sankhu/ }).click();
+  const search = page.getByRole("searchbox");
+  await search.fill("Sankhu");
+  await expect(page.getByRole("dialog").getByText("No results")).toBeVisible();
+  await search.fill("Akashdhara");
+  await expect(page.getByRole("dialog")).toContainText("No direct ride");
+  await button(page.getByRole("dialog"), "Close").click();
+  await connection.click();
+  await expect(trip.getByText("No direct ride · 1 change")).toBeVisible();
+  await expect(trip.getByText("Change at Chabahil · allow 4 min")).toBeVisible();
+  await expect(trip.getByRole("button", { name: /KTM \d+/ })).toHaveCount(2);
+  await button(page, "नेपालीमा हेर्नुहोस्").click();
+  await expect(trip).toContainText("सिधा सवारी छैन");
+  await button(trip, "हटाउनुहोस्").click();
+  await button(trip, "सुरु बिसौनी").click();
+  await search.fill("नयाँ बानेश्वर");
+  await search.press("Enter");
+  await trip.getByRole("button", { name: /^कोटेश्वर .*सिधा/ }).click();
+  const first = trip.getByRole("button", { name: /KTM .*छुट्ने समय/ }).first();
+  await expect(first).toBeInViewport();
+  await expect(first).toContainText("पुग्ने समय");
+  expect(await trip.locator(".panel-body").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+    0,
+  );
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect(page.getByRole("region", { name: "यातायात नक्सा" })).toBeVisible();
+  await first.click();
+  await expect(trip.locator(".vehicle-card")).toContainText("सवारी आईडी");
+});
+
+function vehicle(
+  line: Line,
+  id: string,
+  recordedAt: number,
+  distance = 0,
+  direction: Direction = 1,
+): TrackedVehicle {
+  return {
+    id,
+    name: `Valley ${id}`,
+    direction,
+    recordedAt,
+    distance,
+    routeId: line.route.id,
+    speed: line.route.speed,
+    offRoute: false,
+    ...along(line, distance),
+  };
+}
+
+async function serve(page: Page, network: Network, snapshot: Snapshot) {
+  await page.clock.install();
+  await page.route("**/api/network", (r) => r.fulfill({ json: network }));
+  await page.route("**/api/live", (r) => r.fulfill({ json: snapshot }));
+}
+
+test("show only approaching GPS vehicles; retain both a bus and an untimed tempo after expiry", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  network.routes = network.routes.filter((r) => r.id === "B1" || r.id === "T1");
+  const line = indexNetwork(network).lines.get("B1");
+  if (!line) throw new Error("Missing pilot bus");
+  const time = Date.now();
+  const here = line.offsets[1];
+  const snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [
+      vehicle(line, "passed", time, here + 30),
+      vehicle(line, "opposite", time, here + 300, -1),
+      vehicle(line, "delayed", time - FRESH_MS - 1),
+      { ...vehicle(line, "detour", time), offRoute: true },
+      vehicle(line, "approaching", time, here - 200),
+    ],
+  };
+  await serve(page, network, snapshot);
+  await page.goto("/plan?from=bhrikutimandap&to=maitighar");
+  const trip = panel(page);
+  const next = trip.getByRole("button", { name: /Valley approaching/ });
+  await expect(next).toContainText("Departs");
+  await expect(next).toContainText("Arrives");
+  await expect(trip.getByRole("heading", { name: "2 direct routes" })).toBeVisible();
+  await expect(trip.getByRole("button", { name: /Valley / })).toHaveCount(1);
+  await expect(trip.getByText(/After turnaround/)).toHaveCount(0);
+  await expect(trip.getByRole("region", { name: "T1 · Lagankhel" })).toContainText(
+    "No departure estimate",
+  );
+  snapshot.time += FRESH_MS + 1;
+  await page.clock.fastForward(5100);
+  await expect(next).toHaveCount(0);
+  await expect(trip.getByText(/No departure estimate/)).toHaveCount(2);
+  await expect(trip.getByRole("status")).toContainText("Wait time is excluded");
+  await trip.getByRole("button", { name: /T1 Towards Lagankhel/ }).click();
+  await expect(trip.getByRole("listitem").last()).toContainText("Lagankhel");
+});
+
+test("a timed transfer leaves a direct route selectable without a signal and across refresh", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  network.routes = network.routes.filter((r) => ["B1", "B4"].includes(r.id));
+  const index = indexNetwork(network);
+  const bus = index.lines.get("B1");
+  const airport = index.lines.get("B4");
+  if (!bus || !airport) throw new Error("Missing pilot connection");
+  const join = (l: Line) =>
+    l.route.shape.findIndex((p) => p.join() === index.stops.get("tinkune")?.point.join());
+  const direct = {
+    ...bus.route,
+    id: "D1",
+    code: "D1",
+    stops: [...bus.route.stops.slice(0, 8), ...airport.route.stops.slice(10)],
+    shape: [...bus.route.shape.slice(0, join(bus)), ...airport.route.shape.slice(join(airport))],
+  };
+  network.routes.push(direct);
+  const time = Date.now();
+  const snapshot: Snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [vehicle(bus, "first", time), vehicle(airport, "connection", time)],
+  };
+  await serve(page, network, snapshot);
+  await page.goto("/plan?from=new-baneshwor&to=tribhuvan-airport");
+  const trip = panel(page);
+  await expect(trip.getByText(/Change at Tinkune/)).toBeVisible();
+  await expect(trip.getByRole("status")).toContainText("Reach by");
+  await button(trip, "Direct (1)").click();
+  await expect(trip).toContainText("No departure estimate");
+  await expect(trip.getByRole("status")).not.toContainText("Reach by");
+  await expect(page).toHaveURL(/direct=true/);
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: "Back to trip" }).click();
+  await expect(page).toHaveURL(/direct=true/);
+  await expect(trip).toContainText("No departure estimate");
+  const reported = indexNetwork(network).lines.get("D1");
+  if (!reported) throw new Error("Missing through route");
+  snapshot.vehicles.push(vehicle(reported, "through", time));
+  await page.clock.fastForward(5100);
+  await expect(trip.getByRole("button", { name: /Valley through/ })).toBeVisible();
+  await expect(trip.getByText(/Change at/)).toHaveCount(0);
+  await page.reload();
+  await expect(trip.getByRole("button", { name: /Valley through/ })).toBeVisible();
+});
+
+test("the earliest arrival can be a later bus; opening it follows the right vehicle", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  network.routes = network.routes.filter((r) => r.id === "B1");
+  const line = indexNetwork(network).lines.get("B1");
+  if (!line) throw new Error("Missing pilot bus");
+  const time = Date.now();
+  const here = line.offsets[1];
+  await serve(page, network, {
+    networkVersion: network.version,
+    time,
+    vehicles: [
+      { ...vehicle(line, "quick", time, here - 80), speed: 36 },
+      { ...vehicle(line, "second", time, here - 20), speed: 7 },
+      { ...vehicle(line, "first", time, here), speed: 3 },
+      vehicle(line, "later", time, 0),
+    ],
+  });
+  await page.goto("/plan?from=bhrikutimandap&to=bhaktapur");
+  const trip = panel(page);
+  const rides = trip.getByRole("button", { name: /Valley .*Departs/ });
+  await expect(trip.getByRole("status")).toContainText("B1 · Valley quick · Reach by");
+  await expect(rides).toHaveCount(3);
+  await expect(rides.nth(0)).toContainText("Valley first");
+  await expect(rides.nth(1)).toContainText("Valley second");
+  await expect(rides.nth(2)).toContainText("Earliest arrival");
+  await button(trip, "1 more vehicle").click();
+  await expect(rides).toHaveCount(4);
+  await expect(rides.nth(3)).toContainText("Valley later");
+  await rides.nth(2).click();
+  await expect(trip).toContainText("Vehicle ID: quick");
+  await expect(trip.locator(".vehicle-card")).toContainText("Board at Bhrikutimandap");
+  await expect(trip.locator(".vehicle-card")).toContainText("Get off at Bhaktapur");
+});
+
+test("disconnected stops do not invent a change", async ({ page }) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.routes = network.routes.filter((r) => ["B1", "B8"].includes(r.id));
+  network.stops = network.stops.filter((s) => network.routes.some((r) => r.stops.includes(s.id)));
+  await serve(page, network, { time: Date.now(), vehicles: [], networkVersion: network.version });
+  await page.goto("/plan?from=koteshwor&to=sankhu");
+  await expect(panel(page).getByRole("heading", { name: "No connecting route" })).toBeVisible();
+  await expect(panel(page).getByText(/Change at|Reach by/)).toHaveCount(0);
+});

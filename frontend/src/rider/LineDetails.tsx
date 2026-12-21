@@ -89,6 +89,16 @@ export function LineDetails({
         )
       : undefined;
   const times = new Map(predictions.map((p) => [p.stop.id, p.at]));
+  // The destination sign can differ from the rider's stop. Keep the chosen
+  // stop visible even once aboard, while this vehicle is still going there.
+  const start = stops.findIndex((s) => s.id === selection.boarding);
+  const alight =
+    !ended && start >= 0
+      ? stops.find((s, i) => i > start && s.id === selection.alight && times.has(s.id))
+      : undefined;
+  const alightAt = alight && times.get(alight.id);
+  const action =
+    alight?.id === selection.to ? t("Get off at", "ओर्लने बिसौनी") : t("Change at", "बदल्नुहोस्");
   if (!vehicle) {
     for (const stop of stops) {
       const departure = feed.board
@@ -166,11 +176,6 @@ export function LineDetails({
               <p>
                 {t("Currently towards", "अहिले जाँदै")} {name(destination(line, vehicle.direction))}
               </p>
-              <p>
-                <strong>
-                  {t("Board at", "चढ्ने बिसौनी")} {name(scheduled.stop)} · {time(scheduled.departure)}
-                </strong>
-              </p>
               <button type="button" className="quiet" onClick={() => onVehicle(vehicle)}>
                 {t("Track current trip", "हालको यात्रा हेर्नुहोस्")} <ChevronRight />
               </button>
@@ -200,9 +205,20 @@ export function LineDetails({
           </p>
           {boardAt && (
             <div className="boarding-selection">
-              <span>{name(boardAt)}</span>
+              <strong>
+                {t("Board at", "चढ्ने बिसौनी")} {name(boardAt)}
+                {scheduled && ` · ${time(scheduled.departure)}`}
+              </strong>
               <BoardingHelp line={line} direction={direction} stop={boardAt} />
             </div>
+          )}
+          {alight && alightAt !== undefined && (
+            <p className="alight-selection">
+              <strong>
+                {action} {name(alight)}
+              </strong>{" "}
+              · {time(alightAt)}
+            </p>
           )}
           <div className="vehicle-links">
             <button type="button" className="quiet" onClick={() => showLine(direction === -1)}>
@@ -292,6 +308,13 @@ export function LineDetails({
                   </span>
                   <span className="min-w-0 flex-1">
                     <strong>{name(s)}</strong>
+                    {s === alight && (
+                      <small>
+                        {s.id === selection.to
+                          ? t("Get off here", "यहाँ ओर्लनुहोस्")
+                          : t("Change here", "यहाँ बदल्नुहोस्")}
+                      </small>
+                    )}
                     {(i === 0 || i === stops.length - 1 || next === s.id) && (
                       <small>
                         {next === s.id

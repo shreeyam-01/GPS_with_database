@@ -154,30 +154,25 @@ export function paintBase(
   roads(g.major, 6.7);
 }
 
-/** Place names directly beside the stops on a selected line. Leave room
- * for other stops, controls and the swept footprint of the followed bus. */
-export function paintStopNames(
-  ctx: CanvasRenderingContext2D,
+let ruler: CanvasRenderingContext2D | null | undefined;
+/** Keep each label inside its stop button so tapping the name works too.
+ * Reserve it before painting street labels, clear of controls and vehicles. */
+export function placeStopNames(
   size: Size,
   symbols: SymbolPoint[],
   stops: ReadonlyMap<Stop, XY>,
   occupied: Box[],
   ne: boolean,
 ) {
+  const captions = new Map<Stop, Box>();
   const boxes = [...occupied];
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  ctx.globalAlpha = 1;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = `670 ${ne ? 13 : 12}px "Inter Variable", "Noto Sans Devanagari Variable", sans-serif`;
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = "white";
-  ctx.fillStyle = "#243d61";
+  ruler ??= document.createElement("canvas").getContext("2d");
+  if (!ruler) return { boxes, captions };
+  ruler.font = `670 ${ne ? 13 : 12}px "Inter Variable", "Noto Sans Devanagari Variable", sans-serif`;
   for (const { xy, stop } of symbols) {
     if (!stops.has(stop)) continue;
     const text = ne ? stop.nameNe : stop.name;
-    const w = ctx.measureText(text).width / 2 + 5;
+    const w = ruler.measureText(text).width / 2 + 5;
     const h = 12;
     for (const [dx, dy] of [
       [0, -30],
@@ -189,13 +184,13 @@ export function paintStopNames(
       const y = xy.y + dy;
       if (x < w || x > size.width - w || y < h || y > size.height - h) continue;
       if (boxes.some((b) => Math.abs(b.x - x) < w + b.w && Math.abs(b.y - y) < h + b.h)) continue;
-      boxes.push({ x, y, w, h });
-      ctx.strokeText(text, x, y);
-      ctx.fillText(text, x, y);
+      const box = { x, y, w, h };
+      boxes.push(box);
+      captions.set(stop, box);
       break;
     }
   }
-  return boxes;
+  return { boxes, captions };
 }
 
 export function paintLabels(

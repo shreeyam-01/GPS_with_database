@@ -39,7 +39,11 @@ test("signing up and visiting settings preserve the planned trip and selected ve
   await expect(page).toHaveURL(path);
   try {
     const board = page.getByRole("complementary");
-    await board.getByRole("button", { name: /B1.*Ratna Park.*Bhaktapur/ }).click();
+    const direct = board.getByRole("region", { name: "B1 · Bhaktapur" });
+    await direct
+      .getByRole("button", { name: /KTM .*Departs/ })
+      .first()
+      .click();
     await expect(board.getByText(/Vehicle ID: demo-/)).toBeVisible();
     const selection = new URL(page.url()).searchParams;
     await page.getByRole("link", { name: "My account" }).click();

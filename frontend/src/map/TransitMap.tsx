@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { icons } from "../rider/common";
 import { useLanguage } from "../rider/language";
 import { useNetwork } from "../rider/network";
-import { paintLabels, paintStopNames, path, setup } from "./geography";
+import { paintLabels, path, placeStopNames, setup } from "./geography";
 import { useGestures } from "./gestures";
 import { type Box, pinLabels, type SymbolPoint, type Viewport, visible } from "./markers";
 import { type Clock, demoAt, follow, serverNow } from "./motion";
@@ -23,6 +23,7 @@ type Props = {
   reverse?: boolean;
   vehicle?: TrackedVehicle;
   journey?: Journey;
+  picking?: boolean;
   origin?: Stop;
   destination?: Stop;
   location?: Point;
@@ -95,6 +96,7 @@ export function TransitMap(props: Props) {
     vehicle,
     location,
     journey,
+    picking,
     origin,
     destination,
     onStop,
@@ -205,6 +207,7 @@ export function TransitMap(props: Props) {
   }, [captions, size.width, container]);
   const labelsForPins = useMemo(() => pinLabels(pins, widths, size), [pins, widths, size]);
   const selected = Boolean(line || journey);
+  const showStops = picking || layers.stops;
   const stops = useMemo(() => {
     if (line) return line.stops;
     // Keep alternate destinations selectable while displaying a journey.
@@ -213,7 +216,7 @@ export function TransitMap(props: Props) {
   }, [line, lines, journey]);
   const symbols = useMemo(() => {
     const results: SymbolPoint[] = [];
-    if (!layers.stops) return results;
+    if (!showStops) return results;
     for (const s of stops) {
       const xy = screen(s.point, view, size);
       if (!visible(xy, size, 10) || marked.includes(s)) continue;
@@ -226,7 +229,7 @@ export function TransitMap(props: Props) {
       results.push({ stop: s, xy });
     }
     return results;
-  }, [layers.stops, stops, view, size, marked, line]);
+  }, [showStops, stops, view, size, marked, line]);
   const { markers, pinButtons, stopButtons, occupied } = useVehicles({
     container,
     clock,
@@ -246,6 +249,13 @@ export function TransitMap(props: Props) {
     () => paths.map(({ line, points }) => ({ shape: path([points]), color: line.route.color })),
     [paths],
   );
+  const stopNames = useMemo(
+    () =>
+      (line || picking) && showStops
+        ? placeStopNames(size, symbols, stopButtons, occupied, ne)
+        : undefined,
+    [line, picking, showStops, size, symbols, stopButtons, occupied, ne],
+  );
   useLayoutEffect(() => {
     if (!overlay.current) return;
     const ctx = setup(overlay.current, size, view);
@@ -261,10 +271,10 @@ export function TransitMap(props: Props) {
         ctx.stroke(shape);
       }
     }
-    if (layers.stops) {
+    if (showStops) {
       ctx.globalAlpha = 1;
       for (const { stop, xy } of symbols) {
-        const radius = stopButtons.has(stop) ? (line ? 4.6 : 3.6) : 2.2;
+        const radius = stopButtons.has(stop) ? (line || picking ? 4.6 : 3.6) : 2.2;
         ctx.beginPath();
         ctx.arc(
           (xy.x - size.width / 2) / view.scale + view.x,
@@ -280,24 +290,21 @@ export function TransitMap(props: Props) {
         ctx.stroke();
       }
     }
-    const reserved =
-      line && layers.stops
-        ? paintStopNames(ctx, size, symbols, stopButtons, occupied, ne)
-        : occupied;
-    paintLabels(ctx, size, view, labels, reserved);
+    paintLabels(ctx, size, view, labels, stopNames?.boxes ?? occupied);
   }, [
     shapes,
     selected,
     line,
+    picking,
     view,
     size,
     symbols,
     stopButtons,
+    stopNames,
     layers.routes,
-    layers.stops,
+    showStops,
     labels,
     occupied,
-    ne,
   ]);
 
   useEffect(() => {
@@ -335,17 +342,33 @@ export function TransitMap(props: Props) {
       <div {...gestures} className={`map-surface ${dragging ? "moving" : ""}`}>
         <canvas ref={streets.ref} style={{ transform: streets.transform }} />
         <canvas ref={overlay} />
-        {Array.from(stopButtons, ([s, xy]) => (
-          <button
-            key={s.id}
-            type="button"
-            className="map-stop"
-            style={{ left: xy.x, top: xy.y }}
-            aria-label={`${t("Stop", "बिसौनी")}: ${name(s)}`}
-            title={name(s)}
-            onClick={() => onStop(s)}
-          />
-        ))}
+        {Array.from(stopButtons, ([s, xy]) => {
+          const label = stopNames?.captions.get(s);
+          return (
+            <button
+              key={s.id}
+              type="button"
+              className="map-stop"
+              style={{ left: xy.x, top: xy.y }}
+              aria-label={`${t("Stop", "बिसौनी")}: ${name(s)}`}
+              title={name(s)}
+              onClick={() => onStop(s)}
+            >
+              {label && (
+                <span
+                  className="stop-caption"
+                  style={{
+                    left: label.x - xy.x + 12,
+                    top: label.y - xy.y + 12,
+                    width: label.w * 2,
+                  }}
+                >
+                  {name(s)}
+                </span>
+              )}
+            </button>
+          );
+        })}
         {here && visible(here, size, 0) && (
           <span className="map-here" style={{ left: here.x, top: here.y }} />
         )}
@@ -443,17 +466,19 @@ export function TransitMap(props: Props) {
                 ))}
               </div>
             )}
-            {(["vehicles", "stops", "routes"] as const).map((key, i) => (
-              <button
-                type="button"
-                key={key}
-                aria-pressed={layers[key]}
-                onClick={() => setLayers((l) => ({ ...l, [key]: !l[key] }))}
-              >
-                {t(["Vehicles", "Stops", "Routes"][i], ["सवारी", "बिसौनी", "मार्ग"][i])}
-                {layers[key] && <Check />}
-              </button>
-            ))}
+            {(["vehicles", "stops", "routes"] as const).map((key, i) =>
+              picking && key !== "routes" ? null : (
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={layers[key]}
+                  onClick={() => setLayers((l) => ({ ...l, [key]: !l[key] }))}
+                >
+                  {t(["Vehicles", "Stops", "Routes"][i], ["सवारी", "बिसौनी", "मार्ग"][i])}
+                  {layers[key] && <Check />}
+                </button>
+              ),
+            )}
           </div>
         )}
       </div>
