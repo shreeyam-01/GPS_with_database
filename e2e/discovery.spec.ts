@@ -941,6 +941,17 @@ async function pauseAtNewBaneshwor(page: Page, remainingMs = 1500) {
   return snapshot;
 }
 
+// A completed response can still be waiting for JSON parsing and a query
+// notification. Keep the paused clock moving until the new fix renders.
+async function renderReport(page: Page, age: Locator) {
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(16);
+      return age.isVisible();
+    })
+    .toBe(true);
+}
+
 test("a simulated departure clears the alighting stop before the next GPS poll", async ({
   page,
   context,
@@ -1013,8 +1024,7 @@ test("a shared GPS snapshot cannot bring back an expired boarding instruction", 
   const poll = page.waitForResponse("**/api/live");
   await page.clock.runFor(250);
   await (await poll).finished();
-  await page.clock.runFor(100);
-  await expect(card.getByText(/^[12]s ago$/)).toBeVisible();
+  await renderReport(page, card.getByText(/^[12]s ago$/));
   await expect(card).not.toContainText("Board at");
   await expect(card).toContainText("Next Shantinagar");
   await expect(card).toContainText("Get off at Shantinagar");
@@ -1054,8 +1064,7 @@ test("a delayed simulator report holds progress instead of returning to the boar
   const poll = page.waitForResponse("**/api/live");
   await page.clock.runFor(2100);
   await (await poll).finished();
-  await page.clock.runFor(100);
-  await expect(card.getByText("9s ago", { exact: true })).toBeVisible();
+  await renderReport(page, card.getByText("9s ago", { exact: true }));
   expect(await progress()).toBeGreaterThan(held);
 });
 
