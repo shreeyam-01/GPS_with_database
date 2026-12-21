@@ -276,6 +276,142 @@ test.describe("Kathmandu time on a phone set to another region", () => {
   });
 });
 
+test("compare first rides to Jagati without promising a connection to Nagarkot", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const bus = indexNetwork(network).lines.get("B12");
+  if (!bus) throw new Error("Missing Banepa bus");
+  const stop = bus.offsets[bus.route.stops.indexOf("koteshwor")];
+  const time = Date.now();
+  const snapshot: Snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [
+      vehicle(bus, "near", time, stop - 320),
+      vehicle(bus, "later", time, stop - 1300),
+      vehicle(bus, "opposite", time, stop + 300, -1),
+      vehicle(bus, "passed", time, stop + 100),
+    ],
+  };
+  await serve(page, network, snapshot);
+  await page.setViewportSize({ width: 320, height: 568 });
+  const path = "/plan?from=koteshwor&to=nagarkot";
+  await page.goto(path);
+  const trip = panel(page);
+  // The nominal journey uses B9. Only B12 has departures to the same change.
+  await expect(trip.getByRole("status")).toContainText("No full live connection");
+  await expect(trip.locator(".leg-time")).toHaveCount(0);
+  await expect(trip.locator(".leg .route-badge")).toHaveText(["B9", "S6"]);
+  await expect(page.locator(".map-count")).toContainText("2 approaching");
+  const first = trip.getByRole("button", { name: /First ride to Jagati/ });
+  await expect(first).toContainText("Valley near");
+  await first.press("Enter");
+  const list = page.getByRole("dialog", { name: "First ride to Jagati" });
+  await expect(list).toContainText("Check onward service before boarding");
+  const service = list.getByRole("region", { name: "B12 · Banepa Tindobato" });
+  await expect(service).toContainText("Rs 55");
+  await expect(service.getByRole("button", { name: /Valley .*Departs/ })).toHaveCount(2);
+  const guide = button(service, "Where to board · B12 · Koteshwor");
+  await guide.press("Enter");
+  const boarding = page.getByRole("dialog", { name: "Where to board" });
+  await expect(boarding).toContainText("Next: Jadibuti");
+  // Losing GPS moves the B12 section below B9. The guide must stay modal
+  // while its original button moves, even on a short phone.
+  snapshot.time += FRESH_MS + 1;
+  await page.clock.fastForward(5100);
+  await expect(service).toContainText("No departure estimate");
+  await expect(page.locator("dialog:modal")).toHaveCount(2);
+  await expect(button(boarding, "Close")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(boarding).toHaveCount(0);
+  await expect(guide).toBeFocused();
+  await expect(list).not.toContainText("Valley");
+  snapshot.vehicles = [vehicle(bus, "later", snapshot.time, stop - 500)];
+  await page.clock.fastForward(5100);
+  await service.getByRole("button", { name: /Valley later Departs/ }).click();
+  const card = trip.locator(".vehicle-card");
+  await expect(card).toContainText("Board at Koteshwor");
+  await expect(card).toContainText("Change at Jagati");
+  await button(card, "Rides from here · Jagati").click();
+  await expect(page).toHaveURL("/plan?from=jagati&to=nagarkot");
+  await page.goBack();
+  await button(trip, "Back").click();
+  await expect(page).toHaveURL(path);
+  await expect(first).toContainText("Valley later");
+});
+
+test("the first ride list stays at the chosen change when a direct departure appears", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const index = indexNetwork(network);
+  const bus = index.lines.get("B8");
+  const minibus = index.lines.get("S9");
+  if (!bus || !minibus) throw new Error("Missing Sankhu connection");
+  const stop = bus.offsets[bus.route.stops.indexOf("jorpati")];
+  const time = Date.now();
+  const snapshot: Snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [vehicle(bus, "bus", time, stop - 700)],
+  };
+  await serve(page, network, snapshot);
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto("/plan?from=jorpati&to=pangrebas");
+  await button(page, "नेपालीमा हेर्नुहोस्").click();
+  const trip = panel(page);
+  const first = trip.getByRole("button", { name: /साँखुसम्मको पहिलो सवारी/ });
+  await first.click();
+  const list = page.getByRole("dialog", { name: "साँखुसम्मको पहिलो सवारी" });
+  await expect(list).toContainText("Valley bus");
+  snapshot.time += 5000;
+  snapshot.vehicles.push(vehicle(minibus, "through", snapshot.time));
+  await page.clock.fastForward(5100);
+  await expect(list.getByRole("status")).toContainText("पूरै यात्रा");
+  // The new S9 also reaches Sankhu. The open comparison still ends there.
+  await expect(list.getByRole("region", { name: /S9 ·/ })).toContainText("6 बिसौनी");
+  await button(list, "बन्द").click();
+  await expect(first).toHaveCount(0);
+  await expect(trip.locator(".trip-meta")).toBeFocused();
+  await expect(trip.getByRole("status")).toContainText("Valley through");
+  await expect(trip.getByRole("region", { name: /S9 ·/ })).toContainText("8 बिसौनी");
+});
+
+test("an open boarding guide stays above a direct list when departures reorder", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const bus = indexNetwork(network).lines.get("B12");
+  if (!bus) throw new Error("Missing Banepa bus");
+  const stop = bus.offsets[bus.route.stops.indexOf("koteshwor")];
+  const time = Date.now();
+  const snapshot: Snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [vehicle(bus, "near", time, stop - 320)],
+  };
+  await serve(page, network, snapshot);
+  await page.goto("/plan?from=koteshwor&to=jagati&direct=true");
+  const trip = panel(page);
+  const codes = trip.locator(".direct-service > .leg-button .route-badge");
+  await expect(codes).toHaveText(["B12", "B9"]);
+  const guide = button(trip, "Where to board · B12 · Koteshwor");
+  await guide.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Next: Jadibuti");
+  snapshot.time += FRESH_MS + 1;
+  await page.clock.fastForward(5100);
+  await expect(codes).toHaveText(["B9", "B12"]);
+  await expect(page.locator("dialog:modal")).toHaveCount(1);
+  await expect(button(dialog, "Close")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(guide).toBeFocused();
+});
+
 test("continue from the interchange after the first bus has left the starting stop", async ({
   page,
 }) => {

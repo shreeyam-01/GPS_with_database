@@ -8,16 +8,16 @@ import {
   TRANSFER_SECONDS,
 } from "@aayo/transit";
 
-/** Keep the boarding and alighting stops with each marker, including rides
- * on a different direct line from the planner's first choice. */
-export function approaches(journey: Journey, direct: DirectRoute[], board: Board) {
+/** The direct alternatives end at the first change for an untimed transfer.
+ * A departure there cannot confirm any of the onward connections. */
+export function approaches(journey: Journey, firstLegRoutes: DirectRoute[], board: Board) {
   const rides = new Map<string, { entry: Arrival; to: Stop }>();
   function add(entry: Arrival, to: Stop) {
     if (!entry.afterTurn && !rides.has(entry.vehicle.id))
       rides.set(entry.vehicle.id, { entry, to });
   }
-  if (journey.legs.length === 1) {
-    for (const route of direct) {
+  if (journey.legs.length === 1 || journey.arrival === null) {
+    for (const route of firstLegRoutes) {
       for (const ride of route.rides) add(ride.entry, route.to);
     }
   } else {
@@ -44,8 +44,7 @@ export function approaches(journey: Journey, direct: DirectRoute[], board: Board
           continue;
         add(entry, leg.to);
       }
-      // Without an arrival estimate we cannot promise a connection. Never
-      // show an earlier run of a vehicle scheduled to return after a turn.
+      // Never show an earlier run of a vehicle scheduled to return after a turn.
       if (leg.departure === null) break;
       ready = leg.departure + Math.round(leg.rideSeconds * 1000) + transfer;
     }

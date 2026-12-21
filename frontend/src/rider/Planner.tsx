@@ -15,9 +15,10 @@ import {
   Route,
   X,
 } from "lucide-react";
+import { useRef } from "react";
 import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Empty, RidesFromHere } from "./common";
-import { DirectRides } from "./DirectRides";
+import { DirectRides, FirstRides } from "./DirectRides";
 import { useLanguage } from "./language";
 import { type Feed, useDepartureTimer } from "./network";
 import { PlanStops } from "./PlanStops";
@@ -33,6 +34,7 @@ type Props = {
   update: (from?: Stop, to?: Stop, option?: number) => void;
   options: Journey[];
   direct: DirectRoute[];
+  toChange?: DirectRoute[];
   active: number;
   onLeg: (leg: Leg) => void;
   onRide: (entry: Arrival) => void;
@@ -50,6 +52,7 @@ export function Planner({
   update,
   options,
   direct,
+  toChange,
   active,
   onLeg,
   onRide,
@@ -57,6 +60,7 @@ export function Planner({
 }: Props) {
   const { t, name, changeAt, mode, time, min, money, when } = useLanguage();
   const { loading, now, board } = feed;
+  const summary = useRef<HTMLDivElement>(null);
   useDepartureTimer(feed, from && to ? board.get(from.id)?.[0]?.at : undefined);
   const current = options[active];
   const single = current?.legs.length === 1 ? current.legs[0] : undefined;
@@ -144,12 +148,12 @@ export function Planner({
                   {option.legs.length === 1
                     ? t(`Direct (${direct.length})`, `सिधा (${direct.length})`)
                     : changes(option.legs.length - 1)}
-                  {i === 0 && ` · ${t("Fastest", "छिटो")}`}
+                  {i === 0 && option.arrival !== null && ` · ${t("Fastest", "छिटो")}`}
                 </button>
               ))}
             </div>
           )}
-          <div className="trip-meta">
+          <div className="trip-meta" ref={summary} tabIndex={-1}>
             <h2>
               {current.arrival !== null && `${t("Total", "जम्मा")} `}
               {min(
@@ -162,6 +166,8 @@ export function Planner({
               <span>· {money(current.fare)}</span>
             </h2>
             <p role="status">
+              {!!toChange?.[0]?.rides.length &&
+                `${current.legs.map((leg) => leg.line.route.code).join(" → ")} · `}
               {single && `${single.line.route.code} · `}
               {bestRide && `${bestRide.entry.vehicle.name} · `}
               {current.arrival !== null
@@ -177,6 +183,15 @@ export function Planner({
                     )}
             </p>
           </div>
+          <FirstRides
+            key={`${from.id}:${to.id}`}
+            from={from}
+            services={toChange}
+            timed={current.arrival !== null}
+            summary={summary}
+            feed={feed}
+            onLeg={onLeg}
+          />
           {single ? (
             <>
               <h2 className="section-label">
@@ -254,10 +269,15 @@ export function Planner({
                   "Check the destination sign. The map shows approaching vehicles. Tap any departure for its position and stops.",
                   "गन्तव्यको बोर्ड हेर्नुहोस्। नक्सामा आउँदै गरेका सवारी देखिन्छन्। स्थान र बिसौनी हेर्न प्रस्थान समय थिच्नुहोस्।",
                 )
-              : t(
-                  "The map shows approaching vehicles you can catch. Tap a change to see the next ride. Allow extra time to cross the road or find the right bay.",
-                  "नक्सामा चढ्न मिल्ने सवारी देखिन्छन्। अर्को सवारी हेर्न बदल्ने बिसौनी थिच्नुहोस्। सडक पार गर्न वा चढ्ने ठाउँ भेट्न थप समय राख्नुहोस्।",
-                )}
+              : toChange
+                ? t(
+                    "The map shows approaching vehicles to the first change. Check onward service before boarding.",
+                    "नक्सामा पहिलो पटक सवारी बदल्ने बिसौनीसम्म जाने सवारी देखिन्छन्। चढ्नुअघि अर्को सवारी पक्का गर्नुहोस्।",
+                  )
+                : t(
+                    "The map shows approaching vehicles you can catch. Tap a change to see the next ride. Allow extra time to cross the road or find the right bay.",
+                    "नक्सामा चढ्न मिल्ने सवारी देखिन्छन्। अर्को सवारी हेर्न बदल्ने बिसौनी थिच्नुहोस्। सडक पार गर्न वा चढ्ने ठाउँ भेट्न थप समय राख्नुहोस्।",
+                  )}
           </p>
         </>
       ) : (

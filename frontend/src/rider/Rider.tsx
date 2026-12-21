@@ -175,10 +175,17 @@ export function Rider() {
   );
   const counts = new Map<string, number>();
   for (const v of feed.fresh) counts.set(v.routeId, (counts.get(v.routeId) ?? 0) + 1);
-  const approaching = useMemo(
-    () => (journey ? approaches(journey, direct, feed.board) : undefined),
-    [journey, direct, feed.board],
-  );
+  const { approaching, toChange } = useMemo(() => {
+    if (!journey) return {};
+    // Without a complete forecast, the map and the first ride list can still
+    // offer every service from the rider's stop to the same interchange.
+    const first = journey.legs[0];
+    const toChange =
+      journey.arrival === null && journey.legs.length > 1
+        ? directRoutes(index, feed.board, first.from.id, first.to.id)
+        : undefined;
+    return { approaching: approaches(journey, toChange ?? direct, feed.board), toChange };
+  }, [index, journey, direct, feed.board]);
   const visible = useMemo(() => {
     if (picking) return [];
     if (approaching)
@@ -726,6 +733,7 @@ export function Rider() {
               </>
             ) : (
               <Planner
+                key={network.version}
                 from={from}
                 to={to}
                 feed={feed}
@@ -735,6 +743,7 @@ export function Rider() {
                 pickMap={covered ? () => setSheet("compact") : undefined}
                 options={options}
                 direct={direct}
+                toChange={toChange}
                 active={active}
                 update={(a, b, option) => {
                   const direct =

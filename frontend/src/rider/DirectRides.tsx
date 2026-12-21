@@ -1,10 +1,18 @@
-import { type Arrival, type DirectRoute, destination, type Leg } from "@aayo/transit";
-import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
-import { useState } from "react";
+import {
+  type Arrival,
+  type DirectRoute,
+  destination,
+  directRoutes,
+  type Leg,
+  type Stop,
+} from "@aayo/transit";
+import { BusFront, ChevronDown, ChevronRight, ChevronUp, X } from "lucide-react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { BoardingHelp } from "./BoardingHelp";
 import { Badge, icons } from "./common";
 import { useLanguage } from "./language";
-import { Results } from "./Search";
+import { type Feed, useNetwork } from "./network";
+import { Modal, Results } from "./Search";
 
 type Props = {
   service: DirectRoute;
@@ -123,5 +131,113 @@ export function DirectRides({ service, recommended, now, loading, onRide, onLine
         </p>
       )}
     </section>
+  );
+}
+
+/** An incomplete forecast can still tell a rider which vehicles reach the
+ * first interchange. Keep that stop fixed while the open list refreshes. */
+export function FirstRides({
+  from,
+  services,
+  timed,
+  summary,
+  feed,
+  onLeg,
+}: {
+  from: Stop;
+  services?: DirectRoute[];
+  timed: boolean;
+  summary: RefObject<HTMLDivElement | null>;
+  feed: Feed;
+  onLeg: (leg: Leg) => void;
+}) {
+  const { name, t, when } = useLanguage();
+  const { index } = useNetwork();
+  const [open, setOpen] = useState<Stop | null>();
+  const button = useRef<HTMLButtonElement>(null);
+  // Only restore focus on dismissal (null), never on initial load (undefined).
+  // A new forecast can remove the button or replace it while the list is open.
+  useLayoutEffect(() => {
+    if (open === null) (button.current ?? summary.current)?.focus();
+  }, [open, summary]);
+  const next = services?.[0]?.rides[0]?.entry;
+  const to = open ?? services?.[0]?.to;
+  if (!to || (!next && !open)) return null;
+  const routes =
+    services?.[0]?.to === to ? services : directRoutes(index, feed.board, from.id, to.id);
+  const title = t(`First ride to ${name(to)}`, `${name(to)}सम्मको पहिलो सवारी`);
+  function close() {
+    setOpen(null);
+  }
+  return (
+    <>
+      {next && (
+        <button
+          type="button"
+          ref={button}
+          className="list-row first-ride"
+          aria-haspopup="dialog"
+          onClick={() => setOpen(to)}
+        >
+          <span className="stop-icon">
+            <BusFront />
+          </span>
+          <span className="row-text">
+            <strong>{title}</strong>
+            <small>
+              {next.line.route.code} · {next.vehicle.name} · {when((next.at - feed.now) / 1000)}
+              {next.afterTurn && ` · ${t("After turnaround", "फर्केपछि")}`}
+            </small>
+          </span>
+          <ChevronRight className="chevron" />
+        </button>
+      )}
+      {open && (
+        <Modal label={title} close={close}>
+          <div className="modal-head">
+            <h2 className="flex-1 font-semibold">{title}</h2>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={t("Close", "बन्द")}
+              onClick={close}
+            >
+              <X />
+            </button>
+          </div>
+          <div className="modal-scroll">
+            <div className="nearby-details">
+              <h3>{t(`From ${name(from)}`, `सुरु: ${name(from)}`)}</h3>
+              <p>
+                {t(
+                  "Times and fares cover the first ride only. Check onward service before boarding.",
+                  "समय र भाडा पहिलो सवारीका लागि मात्र हो। चढ्नुअघि अर्को सवारी पक्का गर्नुहोस्।",
+                )}
+              </p>
+              {timed && (
+                <p role="status">
+                  {t(
+                    "Times are now available for the full trip. Close to see them.",
+                    "पूरै यात्राको समय अब उपलब्ध छ। हेर्न यो सूची बन्द गर्नुहोस्।",
+                  )}
+                </p>
+              )}
+            </div>
+            {routes.map((service) => (
+              <DirectRides
+                key={service.line.route.id}
+                service={service}
+                now={feed.now}
+                loading={feed.loading}
+                onLine={onLeg}
+                onRide={(entry) =>
+                  onLeg({ ...service, departure: entry.at, vehicleId: entry.vehicle.id })
+                }
+              />
+            ))}
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }

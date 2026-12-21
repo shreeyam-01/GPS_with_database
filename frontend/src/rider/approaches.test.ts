@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   along,
   departures,
+  directRoutes,
   indexNetwork,
   type Line,
   plan,
@@ -32,6 +33,39 @@ function before(line: Line, id: string, stop: string, metres = 100): TrackedVehi
     ...along(line, distance),
   };
 }
+
+test("without a full connection, show every current ride to the first change only", () => {
+  const valley = indexNetwork({ stops, routes, demo: true });
+  const bus = valley.lines.get("B12");
+  const minibus = valley.lines.get("S6");
+  if (!bus || !minibus) throw new Error("Missing Jagati lines");
+  const from = "koteshwor";
+  const change = "jagati";
+  const board = departures(
+    valley,
+    [
+      before(bus, "next", from),
+      before(bus, "later", from, 600),
+      { ...before(bus, "opposite", from, -100), direction: -1 },
+      { ...before(bus, "after-turn", from, -200), simulated: true },
+      before(minibus, "too-early", change),
+    ],
+    now,
+  );
+  const [trip] = plan(valley, board, from, "nagarkot", now);
+  expect(trip.arrival).toBeNull();
+  expect(trip.legs.map((leg) => leg.line.route.code)).toEqual(["B9", "S6"]);
+  const services = directRoutes(valley, board, from, trip.legs[0].to.id);
+  expect(services[0].rides.map(({ entry }) => entry.vehicle.id)).toEqual([
+    "next",
+    "later",
+    "after-turn",
+  ]);
+  const markers = approaches(trip, services, board);
+  expect([...markers.keys()]).toEqual(["next", "later"]);
+  expect(markers.get("next")?.entry.stop.id).toBe(from);
+  expect(markers.get("later")?.to.id).toBe(change);
+});
 
 test("a connecting marker needs the full transfer allowance on this run", () => {
   const bus = index.lines.get("B1");

@@ -1,6 +1,7 @@
 import { directStops, type Line, type Stop, type TrackedVehicle } from "@aayo/transit";
 import { LocateFixed, Search as Magnifier, SearchX, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { normalizeQuery } from "../search";
 import { useAccount } from "./account";
 import { Empty, LoadingVehicles, RouteRow, StopRow, VehicleRow } from "./common";
@@ -27,10 +28,12 @@ export function Modal({
   label,
   close,
   children,
+  host,
 }: {
   label: string;
   close: () => void;
   children: ReactNode;
+  host?: Element;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const backdrop = useRef(false);
@@ -41,12 +44,16 @@ export function Modal({
     dialog.querySelector("input")?.focus();
     return () => dialog.close();
   }, []);
-  return (
+  const dialog = (
     <dialog
       ref={ref}
       className="rider-modal"
       aria-label={label}
-      onCancel={close}
+      onCancel={(e) => {
+        // Escape closes just the top guide when opened inside a ride list.
+        e.stopPropagation();
+        close();
+      }}
       onPointerDown={(e) => {
         backdrop.current = e.target === e.currentTarget;
       }}
@@ -68,6 +75,7 @@ export function Modal({
       <div className="modal-inside">{children}</div>
     </dialog>
   );
+  return host ? createPortal(dialog, host) : dialog;
 }
 
 // A full operator catalogue can have 2,000 stops. Render the first screen

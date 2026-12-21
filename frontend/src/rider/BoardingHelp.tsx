@@ -15,7 +15,9 @@ type Props = {
 };
 
 export function BoardingHelp({ stop, line, direction, openRoute }: Props) {
-  const [open, setOpen] = useState(false);
+  // Reordering a route section after a GPS update moves its DOM nodes.
+  // Keep the native dialog outside that section or it loses modal focus.
+  const [host, setHost] = useState<Element | null>(null);
   const { t, name, mode } = useLanguage();
   const { index, network } = useNetwork();
   const title = t("Where to board", "कहाँ चढ्ने?");
@@ -28,13 +30,13 @@ export function BoardingHelp({ stop, line, direction, openRoute }: Props) {
         type="button"
         aria-label={line && `${title} · ${line.route.code} · ${name(stop)}`}
         aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
+        onClick={(e) => setHost(e.currentTarget.closest("dialog, .rider"))}
       >
         <Signpost />
         {title}
       </button>
-      {open && (
-        <Modal label={title} close={() => setOpen(false)}>
+      {host && (
+        <Modal label={title} close={() => setHost(null)} host={host}>
           <div className="modal-head">
             <Signpost />
             <h2 className="flex-1 font-semibold">{title}</h2>
@@ -42,7 +44,7 @@ export function BoardingHelp({ stop, line, direction, openRoute }: Props) {
               type="button"
               className="icon-button"
               aria-label={t("Close", "बन्द")}
-              onClick={() => setOpen(false)}
+              onClick={() => setHost(null)}
             >
               <X />
             </button>
@@ -91,7 +93,7 @@ export function BoardingHelp({ stop, line, direction, openRoute }: Props) {
                       <button
                         type="button"
                         onClick={() => {
-                          setOpen(false);
+                          setHost(null);
                           openRoute(route.id, d);
                         }}
                       >
