@@ -7,10 +7,12 @@ import {
   type Fleet,
   FRESH_MS,
   indexNetwork,
+  METRES_Y,
   type PairedSender,
   type PairingCode,
   type Snapshot,
   type Telemetry,
+  upcoming,
 } from "@aayo/transit";
 import { routes, stops } from "@aayo/transit/network";
 import { createApi } from "../src/api";
@@ -404,6 +406,68 @@ describe("fleet and telemetry", () => {
     tick(1000);
     await report(token, stopped);
     expect((await status()).vehicles[0].direction).toBe(-1);
+  });
+  test("an offset fix on the S6 bend keeps the right ride in both directions", async () => {
+    const line = index.lines.get("S6");
+    if (!line) throw new Error("Missing line");
+    // The two sides of this bend are close on the map but 670 m apart by road.
+    const bend = 9087.5;
+    const speedKmph = line.route.speed;
+    for (const direction of [1, -1] as const) {
+      const { store, report, status, tick } = fixture();
+      store.saveVehicle({ ...bus, routeId: "S6" }, true, start);
+      const { token } = store.addDevice(gps.id, gps.vehicleId, start);
+      const reading = (distance: number, south = 0) => {
+        const { point, heading } = along(line, distance);
+        return {
+          speedKmph,
+          longitude: point[0],
+          latitude: point[1] - south / METRES_Y,
+          headingDegrees: (heading + (direction === -1 ? 180 : 0)) % 360,
+        };
+      };
+      const previous = reading(bend - (direction * speedKmph * 10) / 3.6);
+      const displaced = reading(bend, 30);
+      expect((await report(token, previous)).status).toBe(202);
+      tick(10_000);
+      expect((await report(token, displaced)).status).toBe(202);
+      const { vehicles, time } = await status();
+      const fix = vehicles[0];
+      expect(fix.point).toEqual([displaced.longitude, displaced.latitude]);
+      expect(fix.direction).toBe(direction);
+      expect(Math.abs(fix.distance - bend)).toBeLessThan(30);
+      expect(upcoming(line, fix, time)[0].stop.id).toBe(
+        direction === 1 ? "telkot" : "muhan-pokhari",
+      );
+      tick(5000);
+      const stopped = { ...displaced, speedKmph: 0, headingDegrees: 0 };
+      expect((await report(token, stopped)).status).toBe(202);
+      const waiting = (await status()).vehicles[0];
+      expect(waiting.direction).toBe(direction);
+      expect(Math.abs(waiting.distance - bend)).toBeLessThan(30);
+
+      // A new track has no evidence to disambiguate the two sides.
+      tick(FRESH_MS + 1);
+      await report(token, displaced);
+      const cold = (await status()).vehicles[0];
+      expect(cold.direction).toBe(direction === 1 ? -1 : 1);
+      expect(cold.distance).toBeCloseTo(line.offsets[line.route.stops.indexOf("muhan-pokhari")], 2);
+      tick(1000);
+      await report(token, reading(bend));
+      const recovered = (await status()).vehicles[0];
+      expect(recovered.direction).toBe(direction);
+      expect(recovered.distance).toBeCloseTo(bend, 2);
+      tick(1000);
+      // Even a plausible continuation must be close to the measured point.
+      await report(token, reading(bend, 40));
+      expect(Math.abs((await status()).vehicles[0].distance - bend)).toBeGreaterThan(600);
+      tick(1000);
+      await report(token, { ...displaced, latitude: 27.78 });
+      expect((await status()).vehicles[0].offRoute).toBe(true);
+      tick(1000);
+      await report(token, displaced);
+      expect((await status()).vehicles[0].distance).toBe(cold.distance);
+    }
   });
   test("a backward wall-clock correction expires the snapshot cache", async () => {
     const { status, tick } = fixture();

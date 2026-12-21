@@ -115,6 +115,19 @@ arrays use `[longitude, latitude]`. Skip unreliable measurements; never fill
 missing motion with arbitrary zeroes. The [phone sender](tracker.md) also
 checks accuracy (30 m or better) and age (at most 10 s) locally.
 
+**Check the direction as well as the dot.** On a winding road, the closest
+stretch of the assigned route can be several stops away by road. The
+[route match](architecture.md#from-positions-to-a-trip) can use the previous
+reading to distinguish nearby stretches. The public coordinates and capture
+time stay as reported. After a gap over 45 seconds or an off-route fix, the
+next match starts with the new reading alone.
+
+During a field trial, have a passenger compare the destination and next
+stop in both directions, especially on bends and when leaving a terminal.
+A stationary receiver may have no reliable course. Check again once the
+vehicle is moving. If the direction stays wrong, check the sender's heading
+units, route assignment and road geometry before relying on the estimates.
+
 Synchronize clocks. The server accepts capture times from **90 s behind to
 10 s ahead** of server time, inclusive, and no earlier than assignment.
 Send increasing timestamps, typically every 5–10 s, one request at a time.

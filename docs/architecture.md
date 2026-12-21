@@ -152,10 +152,12 @@ flowchart TD
 ```
 
 1. **Match.** The index accumulates distances in a local plane at 27.7° N.
-   Project onto the nearest line segment. At a shared vertex, prefer the
-   segment aligned with the heading. Over 250 m from the line counts as off
-   route. Below 3 km/h retain the most recent continuous on-route direction
-   away from the terminals. Shape changes trigger a rematch on startup.
+   The [matcher](../packages/transit/src/geometry.ts) starts with the closest
+   segment on the assigned route. At a shared vertex, prefer the segment
+   aligned with the heading. Over 250 m from the line counts as off route.
+   On a bend, the [previous fix](#distinguishing-nearby-stretches-of-road)
+   can help choose between nearby segments. The feed retains the reported
+   coordinates. A changed route shape triggers a new match on startup.
 2. **Forecast.** The nominal speed is the catalogue speed. With an observed
    speed of at least 3 km/h, use `0.75 × nominal + 0.25 × min(observed, 2 × nominal)`.
    Travel time is `metres × 3600 / speed` milliseconds. Add a 12 s dwell at
@@ -236,6 +238,35 @@ The planner does not model walking paths between different stops or bays,
 service calendars or traffic predictions. Each is a separate
 data requirement. The [reference check](simulation.md#check-the-journeys)
 measures agreement with the simulator. Field accuracy requires observed trips.
+
+### Distinguishing nearby stretches of road
+
+On S6 towards Nagarkot, a position error of 30 m can place the minibus
+closer to a stretch it passed over 600 m ago. That can reverse the apparent
+direction and put the vehicle on the wrong departure board. To check the
+match, the [ingestion transaction](../backend/src/fleet.ts) reads the one
+stored fix before replacing it. It keeps no track history.
+
+- Use the previous match only for consecutive on-route observations at
+  most 45 s apart. To consider a different segment, both observations must
+  be within 30 m of their respective segments, allowing 1 mm for rounding.
+  Keep a position already on the line within that rounding tolerance.
+- Estimate possible travel from elapsed time and the fastest of the route
+  speed and the two reported speeds. Allow 30 m of error at each end.
+  A jump beyond this range, a change of direction away from a terminal
+  or a vehicle waiting near a terminal prompts a second look.
+- Compare reachable segments in both directions. For a moving vehicle,
+  prefer the best heading match within 45°; if the closest segment is
+  reachable, changing the match requires a better alignment. Below 3 km/h
+  keep the previous direction away from terminals. Allow a turn at either
+  end, including when a short bend separates the vehicle from the stop.
+
+The result estimates distance along the route and direction. A cold start,
+a poor heading or two parallel roads can still give the wrong answer.
+[OSRM Match](https://project-osrm.org/docs/v5.24.0/api/#match-service)
+and [Newson and Krumm](https://www.microsoft.com/en-us/research/publication/hidden-markov-map-matching-noise-sparseness/)
+describe approaches for longer traces. Aayo uses the assigned shape and
+one previous observation, with no external matching service.
 
 ## Storage and identity
 

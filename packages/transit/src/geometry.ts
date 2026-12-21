@@ -102,14 +102,18 @@ export function along(line: Line, distance: number) {
   return { point: interpolate(a, b, fraction), heading: bearing(a, b) };
 }
 
-/** Match an observation to a line segment, never to the closest stop alone. */
-export function project(line: Line, point: Point, heading: number) {
+const millimetre = 0.001;
+// Allow one millimetre at the boundary for coordinate rounding.
+const uncertainty = 30 + millimetre;
+
+type Search = { reachable: (distance: number) => boolean; byHeading: boolean };
+
+function matchSegment(line: Line, point: Point, heading: number, search?: Search) {
   let bestSquared = Number.POSITIVE_INFINITY;
-  // Distances below are squared metres. A rounded heading can favour the
-  // far side of a shallow bend. Use it to break ties only within 1 mm².
-  const tie = 0.001 ** 2;
+  const tie = millimetre ** 2;
   let distance = 0;
-  let forward = 0;
+  let alignment = 0;
+  let direction: Direction = 1;
   const { shape } = line.route;
   for (let i = 1; i < shape.length; i++) {
     const a = shape[i - 1];
@@ -120,22 +124,84 @@ export function project(line: Line, point: Point, heading: number) {
     const dy = (b[1] - a[1]) * METRES_Y;
     const t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy)));
     const squared = (x - t * dx) ** 2 + (y - t * dy) ** 2;
-    if (squared > bestSquared + tie) continue;
-    const angle = bearing(a, b);
-    // At a vertex, prefer the segment collinear with the heading.
-    if (
-      Math.abs(squared - bestSquared) < tie &&
-      alignment(angle, heading) < alignment(forward, heading)
-    )
-      continue;
+    if (search && squared > uncertainty ** 2) continue;
+    if (!search?.byHeading && squared > bestSquared + tie) continue;
+    const at = line.vertices[i - 1] + t * (line.vertices[i] - line.vertices[i - 1]);
+    if (search && !search.reachable(at)) continue;
+    const cosine = Math.cos(((heading - bearing(a, b)) * Math.PI) / 180);
+    const fit = Math.abs(cosine);
+    if (search?.byHeading) {
+      // A nearby bend can fit either a continuation or a genuine reversal.
+      // Compare both directions and require a course within 45°.
+      if (fit < Math.SQRT1_2 || fit < alignment || (fit === alignment && squared >= bestSquared))
+        continue;
+    } else {
+      // A rounded heading can favour the far side of a shallow bend.
+      // Prefer alignment only for a tie within 1 mm², e.g. at a vertex.
+      if (Math.abs(squared - bestSquared) < tie && fit < alignment) continue;
+    }
     bestSquared = squared;
-    distance = line.vertices[i - 1] + t * (line.vertices[i] - line.vertices[i - 1]);
-    forward = angle;
+    distance = at;
+    alignment = fit;
+    direction = cosine >= 0 ? 1 : -1;
   }
-  const direction: Direction = Math.cos(((heading - forward) * Math.PI) / 180) >= 0 ? 1 : -1;
-  return { distance, direction, offRoute: bestSquared > 250 ** 2 };
+  return { distance, direction, squared: bestSquared, alignment };
 }
 
-function alignment(a: number, b: number) {
-  return Math.abs(Math.cos(((a - b) * Math.PI) / 180));
+export type Continuity = {
+  point: Point;
+  distance: number;
+  direction: Direction;
+  /** Travel in metres at the higher of nominal and observed speeds since the last fix. */
+  travel: number;
+  /** The new report is too slow for a reliable bearing. */
+  stopped: boolean;
+};
+
+function atTerminal(line: Line, distance: number) {
+  return distance < 30 || line.length - distance < 30;
+}
+
+/** On a hairpin a small GPS error can put a vehicle hundreds of metres
+ * away by road. Consider only projections of the new reading, never an
+ * extrapolated position. Keep precise fixes and allow terminal turns. */
+export function project(line: Line, point: Point, heading: number, prior?: Continuity) {
+  let match = matchSegment(line, point, heading);
+  if (prior && match.squared > millimetre ** 2 && match.squared <= uncertainty ** 2) {
+    // A short turn just beyond a terminal can put a stopped vehicle within
+    // 30 m of the stop on the map, but farther away along the road.
+    const waiting =
+      prior.stopped &&
+      (metres(point, line.stops[0].point) <= uncertainty ||
+        metres(point, line.stops[line.stops.length - 1].point) <= uncertainty);
+    const turning = waiting || atTerminal(line, match.distance) || atTerminal(line, prior.distance);
+    const reachable = (distance: number) => {
+      const delta = (distance - prior.distance) * prior.direction;
+      // Either fix can be displaced by the phone's 30 m accuracy limit.
+      // At a terminal the next run may start in either direction.
+      return (
+        Math.abs(delta) <= prior.travel + 2 * uncertainty && (turning || delta >= -2 * uncertainty)
+      );
+    };
+    const jump = !reachable(match.distance);
+    const reversal = !turning && !prior.stopped && match.direction !== prior.direction;
+    if (
+      (jump || reversal || waiting) &&
+      metres(prior.point, along(line, prior.distance).point) <= uncertainty
+    ) {
+      // Only use a stationary course to distinguish the sides of a terminal.
+      const terminalTurn = waiting && !jump;
+      const alternative = matchSegment(line, point, heading, {
+        byHeading: !prior.stopped || terminalTurn,
+        reachable: terminalTurn
+          ? (distance) => atTerminal(line, distance) && reachable(distance)
+          : reachable,
+      });
+      if (Number.isFinite(alternative.squared) && (jump || alternative.alignment > match.alignment))
+        match = alternative;
+    }
+  }
+  const direction =
+    prior?.stopped && !atTerminal(line, match.distance) ? prior.direction : match.direction;
+  return { distance: match.distance, direction, offRoute: match.squared > 250 ** 2 };
 }

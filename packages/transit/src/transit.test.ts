@@ -6,7 +6,10 @@ import {
   FRESH_MS,
   indexNetwork,
   type Line,
+  METRES_X,
+  METRES_Y,
   metres,
+  type Point,
   plan,
   project,
   TRANSFER_SECONDS,
@@ -54,6 +57,65 @@ describe("map matching", () => {
     expect(metres(along(b1, -1).point, b1.stops[0].point)).toBeLessThan(0.01);
     expect(along(b1, b1.length + 200).point).toEqual(b1.route.shape[b1.route.shape.length - 1]);
     expect(project(b1, [85.28, 27.76], 180).offRoute).toBe(true);
+  });
+  test("a better aligned segment can resolve a noisy bend without locking direction", () => {
+    const { point, heading } = along(b1, 812.5);
+    const east: Point = [point[0] + 5 / METRES_X, point[1]];
+    const prior = { ...tracked(b1, 770), travel: 50, stopped: false };
+    expect(project(b1, east, heading).direction).toBe(-1);
+    const matched = project(b1, east, heading, prior);
+    expect(matched.direction).toBe(1);
+    expect(Math.abs(matched.distance - 812.5)).toBeLessThan(5);
+
+    const reverse = (heading + 180) % 360;
+    expect(project(b1, point, reverse, prior).direction).toBe(-1);
+    const west: Point = [point[0] - 5 / METRES_X, point[1]];
+    expect(project(b1, west, reverse, prior).direction).toBe(-1);
+    const far: Point = [prior.point[0] + 40 / METRES_X, prior.point[1]];
+    const uncertain = { ...prior, point: far };
+    expect(project(b1, east, heading, uncertain)).toEqual(project(b1, east, heading));
+  });
+  test("a terminal turn can leave on the other side of the S7 bend", () => {
+    const line = index.lines.get("S7");
+    if (!line) throw new Error("Missing line");
+    const prior = { ...tracked(line, line.length - 5), travel: 50, stopped: false };
+    const { point, heading } = along(line, 12687.5);
+    const shift = 15 * Math.SQRT1_2;
+    const southwest: Point = [point[0] - shift / METRES_X, point[1] - shift / METRES_Y];
+    const reverse = (heading + 180) % 360;
+    const afterTurn = project(line, southwest, reverse, prior);
+    expect(afterTurn.direction).toBe(-1);
+    expect(Math.abs(afterTurn.distance - 12687.5)).toBeLessThan(15);
+    const end = along(line, line.length);
+    const waiting = project(line, end.point, (end.heading + 180) % 360, {
+      ...prior,
+      stopped: true,
+    });
+    expect(waiting.direction).toBe(-1);
+  });
+  test("a stopped microbus can turn at the short first segment in Chabahil", () => {
+    const line = index.lines.get("M6");
+    if (!line) throw new Error("Missing line");
+    const { point, heading } = along(line, 0);
+    // A northerly GPS error puts the nearest projection beyond the 6 m turn.
+    const north: Point = [point[0], point[1] + 25 / METRES_Y];
+    const arriving = { ...tracked(line, 15, -1), travel: 45, stopped: true };
+    const leaving = project(line, north, heading, arriving);
+    expect(leaving.direction).toBe(1);
+    expect(leaving.distance).toBeLessThan(30);
+    expect(project(line, north, (heading + 180) % 360, arriving).direction).toBe(-1);
+  });
+  test("a real reversal on S9 can fit the new heading better than continuing", () => {
+    const line = index.lines.get("S9");
+    if (!line) throw new Error("Missing line");
+    const bend = 15012.5;
+    const { point, heading } = along(line, bend);
+    const north: Point = [point[0], point[1] + 5 / METRES_Y];
+    const travel = (line.route.speed * 10) / 3.6;
+    const prior = { ...tracked(line, bend + travel, -1), travel, stopped: false };
+    const departing = project(line, north, heading, prior);
+    expect(departing.direction).toBe(1);
+    expect(Math.abs(departing.distance - bend)).toBeLessThan(6);
   });
   test("rejects disconnected shapes", () => {
     const route = { ...b1.route, shape: b1.route.shape.slice(2) };

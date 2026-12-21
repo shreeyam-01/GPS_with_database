@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import {
+  type Continuity,
   EXPIRE_MS,
   type Fleet,
   type FleetVehicle,
@@ -30,26 +31,48 @@ type Assignment = {
   vehicleId: string | null;
   routeId: string | null;
   assignedAt: number;
-  lastFix: number | null;
-  receivedAt: number | null;
-  direction: 1 | -1 | null;
-  offRoute: number | null;
-  lon: number | null;
-  lat: number | null;
-  speed: number | null;
-  heading: number | null;
-};
+} & (
+  | { lastFix: null; receivedAt: null }
+  | {
+      lastFix: number;
+      receivedAt: number;
+      direction: 1 | -1;
+      distance: number;
+      offRoute: number;
+      lon: number;
+      lat: number;
+      speed: number;
+      heading: number;
+    }
+);
 
 const assignmentSql = `
   SELECT d.revision,d.vehicle_id AS vehicleId, v.route_id AS routeId, d.assigned_at AS assignedAt,
          f.recorded_at AS lastFix, f.received_at AS receivedAt, f.direction, f.lon, f.lat, f.speed, f.heading,
-         f.off_route AS offRoute
+         f.distance, f.off_route AS offRoute
   FROM devices d LEFT JOIN vehicles v ON v.id=d.vehicle_id
   LEFT JOIN fixes f ON f.device_id=d.id
   WHERE d.id=? AND d.enabled=1 AND (d.token_hash=? OR EXISTS (
     SELECT 1 FROM temp.sender_sessions s WHERE s.device_id=d.id AND s.revision=d.revision
     AND s.token_hash=? AND s.expires_at>?
   ))`;
+
+function continuity(
+  row: Assignment,
+  line: Line,
+  recorded: number,
+  speed: number,
+): Continuity | undefined {
+  if (row.lastFix === null || row.offRoute || recorded - row.lastFix > FRESH_MS) return;
+  const fastest = Math.max(line.route.speed, row.speed, speed);
+  return {
+    point: [row.lon, row.lat],
+    distance: row.distance,
+    direction: row.direction,
+    travel: ((recorded - row.lastFix) * fastest) / 3600,
+    stopped: speed < 3,
+  };
+}
 
 const saveSql = `
   INSERT INTO fixes(device_id,recorded_at,received_at,lon,lat,speed,heading,distance,direction,off_route,shape_version)
@@ -412,12 +435,8 @@ export class FleetStore {
         if (row.receivedAt !== null && now - row.receivedAt < 250)
           throw new Problem(429, "Send at most four fixes per second.");
         const { line, version } = this.requireLine(row.routeId);
-        const match = project(line, [lon, lat], heading);
-        const atEnd = match.distance < 30 || line.length - match.distance < 30;
-        const continuous =
-          row.lastFix !== null && recorded - row.lastFix <= FRESH_MS && !row.offRoute;
-        const direction =
-          speed < 3 && continuous && row.direction && !atEnd ? row.direction : match.direction;
+        const prior = continuity(row, line, recorded, speed);
+        const match = project(line, [lon, lat], heading, prior);
         this.db
           .query(saveSql)
           .run(
@@ -429,7 +448,7 @@ export class FleetStore {
             speed,
             heading,
             match.distance,
-            direction,
+            match.direction,
             Number(match.offRoute),
             version,
           );
