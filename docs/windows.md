@@ -1,5 +1,8 @@
 # Aayo on Windows
 
+[Watch a bus](#watch-a-bus) · [Use a phone](#use-a-phone) ·
+[नेपालीमा यात्रा योजना](#rider-guide-in-nepali)
+
 ## Watch a bus
 
 1. Sign in to GitHub. Open [successful Verify Aayo runs](https://github.com/shreeyam-01/GPS_with_database/actions/workflows/verify.yml?query=is%3Asuccess)
@@ -54,13 +57,14 @@ to the device you're holding. Never expose the passwordless demo on a network.
   departure. **Get off at New Baneshwor** stays until the bus leaves that
   stop. For the return, tap **Back → Swap stops → Where to board** on B12.
   Look for the Ratna Park sign and Buddhanagar as the next stop.
-   If the fastest trip includes a change, look for **Direct** to see whether
-   you can stay on one vehicle. Try **Sankhu → Aakashdhara** with **All
-   stops**. Open the B8 bus. When you're ready to board at Chabahil, tap
-   **Rides from here** (**यहाँबाट जाने सवारी**) to see the M6 departures
-   to Aakashdhara. The same button appears beside the change in the trip list.
+  If the fastest trip includes a change, look for **Direct** to see whether
+  you can stay on one vehicle. Try **Sankhu → Aakashdhara** with **All
+  stops**. Open the B8 bus. When you're ready to board at Chabahil, tap
+  **Rides from here** (**यहाँबाट जाने सवारी**) to see the M6 departures
+  to Aakashdhara. The same button appears beside the change in the trip list.
   Drag the handle up for more departures and down for the map. Tap
-  **नेपाली** for Nepali.
+  **नेपाली** for Nepali. Departures and arrivals use Nepal time even if
+  your phone is set to another time zone.
 - **Authorized sender:** while parked, scan the operator's sender QR or open
   `/tracker`. Enter the code privately and verify the vehicle and route.
   **Start sharing** makes the position public. Keep the screen on and the
@@ -68,6 +72,36 @@ to the device you're holding. Never expose the passwordless demo on a network.
 - **Passenger suggestion:** if the driver or office has opted in, use the
   vehicle's **Leave a private suggestion** link or scan the sign inside it.
   Check the vehicle and recipient before sending. See `docs/suggestions.md`.
+
+### Rider guide in Nepali
+
+**यो परीक्षणका लागि बनाइएको नमुना हो।** वास्तविक यात्रा गर्नुअघि मार्ग,
+चढ्ने ठाउँ, समय र भाडा सञ्चालकसँग पक्का गर्नुहोस्। तोकिएको बिसौनीमा
+गाडी रोकिएपछि मात्र चढ्नुहोस्।
+
+नक्सा खोलेर माथि **नेपाली** थिच्नुहोस्। बिसौनीको नामबाट गाडी खोज्न
+खाता खोल्न वा आफ्नो स्थान दिनुपर्दैन।
+
+1. **मेरो बिसौनीबाट कुन गाडी जान्छ?** खोजीमा **कोटेश्वर** छान्नुहोस्।
+   **कहाँसम्म? → तीनकुने** थिच्नुहोस्। चारवटा सिधा मार्गका गाडी,
+   छुट्ने समय र भाडा तुलना गर्नुहोस्।
+2. **नयाँ बानेश्वर पुग्न कहाँ चढ्ने?** **योजना → कहाँसम्म?** मा
+   **नयाँ बानेश्वर** खोज्नुहोस्। **सिधा** को सूचीबाट **बबरमहल** छान्नुहोस्।
+   B12 को **कहाँ चढ्ने?** थिच्नुहोस्। बनेपा तीनदोबाटो जाने बसमा
+   बबरमहलपछि बुद्धनगर आउँछ। त्यसपछि नयाँ बानेश्वरमा ओर्लनुहोस्।
+   विवरण बन्द गरेर सूचीबाट गाडी छान्दा नक्सामा त्यसको स्थान देखिन्छ।
+3. **गाडी फेर्नुपरे के गर्ने?** **योजना → सुरु बिसौनी** मा **साँखु**
+   छान्नुहोस्। **सबै बिसौनीहरू** थिचेर **आकाशधारा** छान्नुहोस्।
+   B8 बस चाबहिलसम्म जान्छ। चाबहिलमा अर्को गाडी चढ्न तयार भएपछि
+   **यहाँबाट जाने सवारी** थिच्नुहोस्।
+   आकाशधारा जाने M6 माइक्रोबस छान्नुहोस्।
+4. **गाडी कहाँसम्म पुग्छ?** **मार्ग → पहुँच** मा **पूर्व → नगरकोट**
+   वा **पश्चिम → पीपलमोड** छान्नुहोस्। नक्सामा सडक अगाडि गए पनि
+   गाडी अन्तिम बिसौनीभन्दा पर नजान सक्छ।
+5. **सुझाव कसले पढ्छ?** गाडीको विवरणमा **निजी सुझाव दिनुहोस्**
+   देखिएमा गाडीको नाम र सुझाव पाउने व्यक्ति वा कार्यालय जाँच्नुहोस्।
+   सुझाव सहमति दिएको चालक वा तोकिएको कार्यालयमध्ये एकै ठाउँमा जान्छ।
+   यो सार्वजनिक हुँदैन। नाम, फोन नम्बर वा ठेगाना नलेख्नुहोस्।
 
 ### Try the demo on Android over USB
 

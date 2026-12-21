@@ -15,7 +15,8 @@ the system for travel.
 
 <br clear="right">
 
-[Try a trip](#try-a-trip) · [Connect a vehicle](docs/devices.md) ·
+[Try a trip](#try-a-trip) · [नेपालीमा यात्रा योजना](docs/windows.md#rider-guide-in-nepali) ·
+[Connect a vehicle](docs/devices.md) ·
 [Architecture](docs/architecture.md) · [Deployment](docs/deployment.md) ·
 [Verification](docs/verification.md)
 

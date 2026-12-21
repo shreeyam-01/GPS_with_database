@@ -22,12 +22,19 @@ A **route** fixes the vehicle type, path, stop order and terminals. A vehicle
 serves one route at a time. A **stop area** is a place riders recognise.
 Several bays on different roads can share a single area. For example, search
 `Naya Baneshwar` or `नयाँ बानेश्वर`, then select **Where to board**.
-On pilot B1 the next listed stop towards Bhaktapur is Shantinagar; towards
-Ratna Park it is Babar Mahal. B12 also goes to Ratna Park, with an additional
-stop at Buddhanagar. In the other direction, B12 and B15 both call at
-Minbhawan and Tinkune, then split towards Banepa and the airport. Choose
-**Where to?** to see which vehicles reach your destination. **Old Baneshwor**
-is a different area. Check each leg's direction in **Plan trip**.
+**Old Baneshwor** is a different area. At New Baneshwor the pilot shows
+six combinations of destination sign and next stop:
+
+| Pilot bus | Sign towards Tinkune | Next stop | Sign on the return | Next stop |
+| --- | --- | --- | --- | --- |
+| B1 | Bhaktapur | Shantinagar | Ratna Park | Babar Mahal |
+| B12 | Banepa Tindobato | Minbhawan | Ratna Park | Buddhanagar |
+| B15 | Tribhuvan Airport | Minbhawan | Kalanki | Buddhanagar |
+
+For **Buddhanagar**, the Ratna Park sign alone is ambiguous. B12 calls
+there and B1 skips it. Choose **Where to? → Buddhanagar** to see B12 and
+B15 with their individual departures. Check the sign and next stop on
+each ride in **Plan trip**. Confirm the actual bay with the operator.
 
 The distinction matters in Kathmandu:
 
@@ -82,6 +89,25 @@ a close-up map. It does not move the vehicle shape or change the four-minute
 transfer allowance. Check walking paths and safe crossings in the field.
 Omit the entry if the operator cannot confirm it. The server validates
 references and distances; it cannot verify a claim about a bay.
+
+### Check a boarding area in the field
+
+At a junction such as New Baneshwor, have an observer and an authorized
+operator representative check each **route and direction** separately.
+Leave the driver free to drive. Record the following for each direction:
+
+| Check | What to record |
+| --- | --- |
+| Service | Date, operator, public route name, vehicle type, destination sign and next stop. |
+| Boarding | Signed bay or landmark, coordinates of the waiting area, and whether the operator requires a request there. |
+| Directions | A short instruction in both languages. Include a safe way to distinguish the other side of the road. |
+| Connections | Time to walk from the arrival bay to the next boarding bay, including a safe crossing. Flag any connection where four minutes is too short. |
+
+Check the notes against **Where to board** on a phone in both languages.
+For the return trip, swap stops and check the sign again. If a vehicle
+stops somewhere unexpected, ask the operator to resolve the discrepancy
+before publishing instructions. A single pickup or a stationary GPS
+reading cannot establish an authorized stop.
 
 ## Valley connections
 
