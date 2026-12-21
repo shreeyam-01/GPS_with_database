@@ -300,9 +300,13 @@ export function Rider() {
     }
     chooseStop(s, target);
   }
-  function showVehicle(v: TrackedVehicle, departure?: Arrival, alight?: Stop) {
+  function revealCard() {
     setSheet("normal");
     setSearch(null);
+    panel.current?.scrollTo(0, 0);
+  }
+  function showVehicle(v: TrackedVehicle, departure?: Arrival, alight?: Stop) {
+    revealCard();
     go(tab, {
       ...selection,
       line: v.routeId,
@@ -312,6 +316,17 @@ export function Rider() {
       alight: alight?.id,
       at: departure?.at,
     });
+  }
+  function selectVehicle(v: TrackedVehicle) {
+    // The same vehicle can be selected again from the map, list or search.
+    // Only “Track current trip” should discard a scheduled return ride.
+    if (v.id === vehicle?.id) return revealCard();
+    const ride = approaching?.get(v.id);
+    const departure =
+      tab === "/" && !line
+        ? feed.board.get(stop.id)?.find((a) => !a.afterTurn && a.vehicle.id === v.id)
+        : ride?.entry;
+    showVehicle(v, departure, ride?.to);
   }
   function locate(target: SearchFor = "any") {
     setSearch(null);
@@ -484,10 +499,7 @@ export function Rider() {
             origin={line ? undefined : from}
             destination={line ? undefined : to}
             onStop={tapStop}
-            onVehicle={(v) => {
-              const ride = approaching?.get(v.id);
-              showVehicle(v, ride?.entry, ride?.to);
-            }}
+            onVehicle={selectVehicle}
             onLocate={() => locate(tab === "/plan" && !line ? "from" : "any")}
           />
           <div className="map-count" data-map-overlay>
@@ -535,7 +547,8 @@ export function Rider() {
                 selection={selection}
                 vehicle={vehicle}
                 missing={Boolean(selection.vehicle && !vehicle)}
-                onVehicle={(v) => showVehicle(v)}
+                onVehicle={selectVehicle}
+                trackCurrent={showVehicle}
                 onStop={(s) => chooseStop(s)}
                 showLine={(reverse) =>
                   go(tab, {
@@ -782,7 +795,7 @@ export function Rider() {
             setSheet("normal");
             go("/routes", { line: l.route.id });
           }}
-          onVehicle={(v) => showVehicle(v)}
+          onVehicle={selectVehicle}
           onLocate={() => locate(search)}
           onCoverage={() => setCoverage({ target: search, filter: "all" })}
         />

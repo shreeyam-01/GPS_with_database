@@ -36,5 +36,5 @@ export function laterRide(
     stop: s,
     at: start + elapsed(index) + Math.max(0, Math.abs(index - first) - 1) * DWELL_SECONDS * 1000,
   }));
-  return { stop, departure, direction: entry.direction, timeline };
+  return { stop, departAt: departure, direction: entry.direction, timeline };
 }

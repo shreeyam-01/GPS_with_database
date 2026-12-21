@@ -41,7 +41,7 @@ const returning = { boarding, reverse: true, at: inbound.at };
 test("a future boarding on the same side uses the intended cycle until the trip begins", () => {
   expect(laterRide(first, vehicle, board, now)).toBeUndefined();
   const later = laterRide(next, vehicle, board, now);
-  expect(later?.departure).toBe(next.at);
+  expect(later?.departAt).toBe(next.at);
   expect(later?.direction).toBe(1);
   expect(later?.timeline.find((a) => a.stop.id === boarding)?.at).toBeCloseTo(
     next.at - DWELL_SECONDS * 1000,

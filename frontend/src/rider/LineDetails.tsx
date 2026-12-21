@@ -41,6 +41,7 @@ type Props = {
   back: () => void;
   onStop: (s: Stop) => void;
   onVehicle: (v: TrackedVehicle) => void;
+  trackCurrent: (v: TrackedVehicle) => void;
   showLine: (reverse: boolean) => void;
 };
 
@@ -56,6 +57,7 @@ export function LineDetails({
   back,
   onStop,
   onVehicle,
+  trackCurrent,
   showLine,
 }: Props) {
   const { t, mode, name, money, when, time } = useLanguage();
@@ -76,18 +78,17 @@ export function LineDetails({
     selection.boarding &&
     selection.reverse !== undefined &&
     selection.reverse !== (vehicle.direction === -1);
-  const predictions = scheduled?.timeline ?? (vehicle ? upcoming(line, vehicle, feed.now) : []);
+  const current = vehicle && !scheduled ? upcoming(line, vehicle, feed.now) : [];
+  const predictions = scheduled?.timeline ?? current;
   const next = scheduled ? undefined : predictions[0]?.stop.id;
   const passedCount = next ? stops.findIndex((s) => s.id === next) : 0;
-  const boardAt =
-    selection.boarding && !ended && !stale && !vehicle?.offRoute
-      ? stops.find(
-          (s) =>
-            s.id === selection.boarding &&
-            s !== stops.at(-1) &&
-            predictions.some((p) => p.stop === s),
-        )
-      : undefined;
+  // A fresh report can change the boarding time. Once the stop is behind
+  // this vehicle, keep the rider's destination but drop the departure.
+  const boarding =
+    scheduled ??
+    (!ended && selection.boarding && selection.boarding !== stops.at(-1)?.id
+      ? current.find((p) => p.stop.id === selection.boarding)
+      : undefined);
   const times = new Map(predictions.map((p) => [p.stop.id, p.at]));
   // The destination sign can differ from the rider's stop. Keep the chosen
   // stop visible even once aboard, while this vehicle is still going there.
@@ -153,6 +154,30 @@ export function LineDetails({
               {t(`${Math.floor(age / 1000)}s ago`, `${Math.floor(age / 1000)} सेकेन्ड अघि`)}
             </span>
           </div>
+          {boarding && (
+            <div className="boarding-selection">
+              <div>
+                <strong>
+                  {t("Board at", "चढ्ने बिसौनी")} {name(boarding.stop)}
+                </strong>
+                <span className="block">
+                  {t("Departs", "छुट्ने समय")} {time(boarding.departAt)} ·{" "}
+                  <span className="whitespace-nowrap">
+                    {when((boarding.departAt - feed.now) / 1000)}
+                  </span>
+                </span>
+              </div>
+              <BoardingHelp line={line} direction={direction} stop={boarding.stop} />
+            </div>
+          )}
+          {alight && alightAt !== undefined && (
+            <p className="alight-selection">
+              <strong>
+                {action} {name(alight)}
+              </strong>{" "}
+              · {time(alightAt)}
+            </p>
+          )}
           {!inMap(vehicle.point) && (
             <p className="warning" role="status">
               {t(
@@ -176,7 +201,7 @@ export function LineDetails({
               <p>
                 {t("Currently towards", "अहिले जाँदै")} {name(destination(line, vehicle.direction))}
               </p>
-              <button type="button" className="quiet" onClick={() => onVehicle(vehicle)}>
+              <button type="button" className="quiet" onClick={() => trackCurrent(vehicle)}>
                 {t("Track current trip", "हालको यात्रा हेर्नुहोस्")} <ChevronRight />
               </button>
             </>
@@ -203,23 +228,6 @@ export function LineDetails({
             {network.demo &&
               ` · ${vehicle.simulated ? t("Simulated", "सिमुलेसन") : t("GPS device", "जीपीएस उपकरण")}`}
           </p>
-          {boardAt && (
-            <div className="boarding-selection">
-              <strong>
-                {t("Board at", "चढ्ने बिसौनी")} {name(boardAt)}
-                {scheduled && ` · ${time(scheduled.departure)}`}
-              </strong>
-              <BoardingHelp line={line} direction={direction} stop={boardAt} />
-            </div>
-          )}
-          {alight && alightAt !== undefined && (
-            <p className="alight-selection">
-              <strong>
-                {action} {name(alight)}
-              </strong>{" "}
-              · {time(alightAt)}
-            </p>
-          )}
           <div className="vehicle-links">
             <button type="button" className="quiet" onClick={() => showLine(direction === -1)}>
               {t("Show full route", "पूरै मार्ग हेर्नुहोस्")}

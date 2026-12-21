@@ -379,3 +379,91 @@ test("disconnected stops do not invent a change", async ({ page }) => {
   await expect(panel(page).getByRole("heading", { name: "No connecting route" })).toBeVisible();
   await expect(panel(page).getByText(/Change at|Reach by/)).toHaveCount(0);
 });
+
+test("tapping the same bus reopens the ride with its updated boarding time and destination", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const line = indexNetwork(network).lines.get("B4");
+  if (!line) throw new Error("Missing airport bus");
+  const stop = line.offsets[line.route.stops.indexOf("koteshwor")];
+  const time = Date.UTC(2026, 0, 1, 0, 0, 20);
+  const snapshot: Snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [vehicle(line, "airport", time, stop - 570)],
+  };
+  await serve(page, network, snapshot);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/plan?from=koteshwor&to=tinkune&direct=true");
+  const trip = panel(page);
+  // The bus arrives at 05:46:53 NPT and departs after a 12-second dwell.
+  await trip.getByRole("button", { name: /Valley airport Departs 5:47 AM/ }).click();
+  const ride = page.url();
+  const card = trip.locator(".vehicle-card");
+  await expect(card).toContainText("Departs 5:47 AM · 2 min");
+  await expect(card).toContainText("Get off at Tinkune");
+  await trip.locator(".panel-body").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(card).not.toBeInViewport();
+  await button(page, "B4 · Valley airport").click();
+  await expect(card).toBeInViewport();
+  await expect(page).toHaveURL(ride);
+  await expect(card.getByText("Board at Koteshwor")).toBeInViewport({ ratio: 1 });
+  await expect(card.getByText("Departs 5:47 AM · 2 min")).toBeInViewport({ ratio: 1 });
+  await expect(card.getByText("Get off at Tinkune")).toBeInViewport({ ratio: 1 });
+  await trip.getByRole("button", { name: /^Vehicles/ }).click();
+  await trip.getByRole("button", { name: /Valley airport/ }).click();
+  await expect(page).toHaveURL(ride);
+  await expect(card.getByText("Board at Koteshwor")).toBeInViewport();
+  await page.getByRole("button", { name: /Search stops/ }).click();
+  await page.getByRole("searchbox").fill("Valley airport");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Valley airport/ })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(ride);
+  await expect(card.getByText("Get off at Tinkune")).toBeInViewport();
+
+  snapshot.time += 40_000;
+  snapshot.vehicles = [vehicle(line, "airport", snapshot.time, stop - 80)];
+  await page.clock.fastForward(40_000);
+  await expect(card).toContainText("Departs 5:46 AM · Due");
+  snapshot.time += 20_000;
+  snapshot.vehicles = [vehicle(line, "airport", snapshot.time, stop + 80)];
+  await page.clock.fastForward(20_000);
+  await expect(card).not.toContainText(/Board at|Departs/);
+  await expect(card).toContainText("Get off at Tinkune");
+});
+
+test("a marker on the stop board offers boarding only on the current run", async ({ page }) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  const line = indexNetwork(network).lines.get("B4");
+  if (!line) throw new Error("Missing airport bus");
+  const stop = line.offsets[line.route.stops.indexOf("koteshwor")];
+  const time = Date.now();
+  const snapshot: Snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [{ ...vehicle(line, "airport", time, stop - 450), simulated: true }],
+  };
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await serve(page, network, snapshot);
+  await page.goto("/?stop=koteshwor");
+  const map = page.getByRole("region", { name: "Transit map" });
+  const card = panel(page).locator(".vehicle-card");
+  const marker = button(map, "B4 · Valley airport");
+  await marker.click();
+  await expect(card).toContainText("Board at Koteshwor");
+  await expect(card).toContainText("Departs");
+  snapshot.time += 160_000;
+  snapshot.vehicles = [{ ...vehicle(line, "airport", snapshot.time, stop + 450), simulated: true }];
+  await page.clock.fastForward(160_000);
+  await expect(card).toContainText("Next Tinkune");
+  await button(panel(page), "Back").click();
+  await expect(panel(page).getByRole("heading", { name: "Koteshwor" })).toBeVisible();
+  await marker.click();
+  await expect(card).toContainText("Next Tinkune");
+  await expect(card).not.toContainText(/Board at|Departs|Track current trip/);
+});

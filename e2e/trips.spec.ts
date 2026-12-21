@@ -85,7 +85,10 @@ test("a simulated return shows the intended boarding and can switch to current t
   await details.getByRole("button", { name: /B1 Ratna Park/ }).click();
   const upcoming = page.url();
   await expect(details.getByText("Currently towards Bhrikutimandap")).toBeVisible();
+  await page.locator(".map-bus.active").click();
+  await expect(page).toHaveURL(upcoming);
   await expect(details.getByText(/Board at Bhrikutimandap/)).toBeVisible();
+  await expect(details.locator(".boarding-selection")).toContainText(/Departs .* · \d+ min/);
   await expect(details.getByRole("list", { name: "Scheduled trip" })).toBeVisible();
   await details.getByRole("button", { name: "Track current trip" }).click();
   await expect(details.getByRole("heading", { name: "Bhrikutimandap" })).toBeVisible();

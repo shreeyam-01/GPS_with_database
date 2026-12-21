@@ -832,6 +832,9 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.boarding-selection > div {
+  flex: 1 0 130px;
+}
 .vehicle-card .alight-selection {
   background: #fff;
   border-radius: 8px;
@@ -1586,6 +1589,34 @@
   }
   .feed-status svg.lucide {
     display: none;
+  }
+}
+@media (max-height: 780px) and (max-width: 760px), (max-height: 420px) {
+  /* Keep the rider's boarding time and destination beside the map. */
+  .tracking-bar {
+    padding-bottom: 2px;
+  }
+  .tracking-bar + .line-title h1 {
+    font-size: clamp(17px, 6.35cqw, 19px);
+  }
+  .vehicle-card {
+    margin: 6px 12px 0;
+    padding: 9px 10px 6px;
+  }
+  .vehicle-card .alight-selection {
+    padding: 6px 8px;
+  }
+  @container (width < 312px) {
+    .boarding-selection {
+      column-gap: 4px;
+    }
+    .boarding-selection .boarding-help {
+      max-width: 62px;
+      line-height: 1.2;
+    }
+    .boarding-selection .boarding-help .lucide {
+      display: none;
+    }
   }
 }
 @media (max-height: 780px) and (max-width: 760px) {

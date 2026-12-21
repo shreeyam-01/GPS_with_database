@@ -163,8 +163,12 @@ flowchart TD
    it even when it falls outside the first two departures. A simulated run
    after a turn carries its own label. The [journey map](../frontend/src/rider/approaches.ts)
    includes vehicles approaching the boarding point on **any** direct line
-   serving both stops. Tapping a marker retains that vehicle's boarding
-   direction and the rider's destination.
+   serving both stops. On the stop board, a marker offers boarding only if
+   the vehicle still calls at that stop on its current run. Choosing the
+   same vehicle again from the map, list or search keeps the selected ride.
+   The [vehicle card](../frontend/src/rider/LineDetails.tsx) updates the
+   departure estimate with each report. After boarding, the destination
+   stays visible while the vehicle is still heading there.
 5. **Plan.** Start at the chosen stop and relax downstream arrivals one
    boarding at a time. Keep an improvement only when it reaches a stop earlier.
    Changing vehicles requires a shared stop ID and 240 s. Equal-speed simulated
