@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import {
+  along,
   type Continuity,
   EXPIRE_MS,
   type Fleet,
@@ -7,7 +8,9 @@ import {
   FRESH_MS,
   type Line,
   type Mode,
+  metres,
   project,
+  ROUTE_TOLERANCE_M,
   type Snapshot,
   type Telemetry,
   type TrackedVehicle,
@@ -20,6 +23,7 @@ import { INVITATION_MS, pruneSuggestions } from "./suggestions";
 
 export { issueToken };
 export const RETENTION_MS = 86_400_000;
+const COURSE_SPEED_KMPH = 3;
 export type VirtualUnit = {
   vehicle: Vehicle;
   deviceId: string;
@@ -63,14 +67,19 @@ function continuity(
   recorded: number,
   speed: number,
 ): Continuity | undefined {
-  if (row.lastFix === null || row.offRoute || recorded - row.lastFix > FRESH_MS) return;
+  if (row.lastFix === null) return;
+  const fresh = recorded - row.lastFix <= FRESH_MS;
+  if (!fresh && !row.offRoute) return;
   const fastest = Math.max(line.route.speed, row.speed, speed);
   return {
     point: [row.lon, row.lat],
     distance: row.distance,
     direction: row.direction,
     travel: ((recorded - row.lastFix) * fastest) / 3600,
-    stopped: speed < 3,
+    stopped: speed < COURSE_SPEED_KMPH,
+    recovery: row.offRoute
+      ? { heading: row.heading, moving: row.speed >= COURSE_SPEED_KMPH, fresh }
+      : undefined,
   };
 }
 
@@ -164,11 +173,15 @@ export class FleetStore {
             lon: number;
             lat: number;
             heading: number;
+            speed: number;
+            distance: number;
+            offRoute: number;
             shape: string;
           },
           []
         >(`
-        SELECT d.id AS deviceId,v.route_id AS routeId,f.lon,f.lat,f.heading,f.shape_version AS shape FROM fixes f
+        SELECT d.id AS deviceId,v.route_id AS routeId,f.lon,f.lat,f.heading,f.speed,f.distance,
+               f.off_route AS offRoute,f.shape_version AS shape FROM fixes f
         JOIN devices d ON d.id=f.device_id JOIN vehicles v ON d.vehicle_id=v.id
         WHERE v.simulated=0`)
         .all();
@@ -177,9 +190,19 @@ export class FleetStore {
       );
       for (const row of rows) {
         const { line, version } = this.requireLine(row.routeId);
-        if (version === row.shape) continue;
+        if (version === row.shape) {
+          // Older servers accepted fixes up to 250 m away. Recheck the
+          // stored projection without changing a stopped vehicle's direction.
+          const point = along(line, row.distance).point;
+          if (!row.offRoute && metres([row.lon, row.lat], point) > ROUTE_TOLERANCE_M)
+            db.run("UPDATE fixes SET off_route=1 WHERE device_id=?", [row.deviceId]);
+          continue;
+        }
         const match = project(line, [row.lon, row.lat], row.heading);
-        update.run(match.distance, match.direction, Number(match.offRoute), version, row.deviceId);
+        // The previous direction belongs to the old shape. At rest the
+        // receiver's last heading cannot establish a new direction either.
+        const paused = row.offRoute || row.speed < COURSE_SPEED_KMPH || match.offRoute;
+        update.run(match.distance, match.direction, Number(paused), version, row.deviceId);
       }
     }).immediate();
   }

@@ -105,6 +105,9 @@ export function along(line: Line, distance: number) {
 const millimetre = 0.001;
 // Allow one millimetre at the boundary for coordinate rounding.
 const uncertainty = 30 + millimetre;
+export const ROUTE_TOLERANCE_M = 60 + millimetre;
+// Keep both course limits inclusive when converting wrapped bearings to cosines.
+const alignmentTolerance = 1e-12;
 
 type Search = { reachable: (distance: number) => boolean; byHeading: boolean };
 
@@ -133,7 +136,11 @@ function matchSegment(line: Line, point: Point, heading: number, search?: Search
     if (search?.byHeading) {
       // A nearby bend can fit either a continuation or a genuine reversal.
       // Compare both directions and require a course within 45°.
-      if (fit < Math.SQRT1_2 || fit < alignment || (fit === alignment && squared >= bestSquared))
+      if (
+        fit < Math.SQRT1_2 - alignmentTolerance ||
+        fit < alignment ||
+        (fit === alignment && squared >= bestSquared)
+      )
         continue;
     } else {
       // A rounded heading can favour the far side of a shallow bend.
@@ -156,7 +163,25 @@ export type Continuity = {
   travel: number;
   /** The new report is too slow for a reliable bearing. */
   stopped: boolean;
+  /** The previous fix was off route. A gap breaks the pair, not the pause. */
+  recovery?: { heading: number; moving: boolean; fresh: boolean };
 };
+
+// A diversion can cross the route in the opposite direction. Wait for two
+// nearby readings and forward progress. Ignore a parked vehicle's course.
+function canResume(line: Line, prior: Continuity, match: ReturnType<typeof matchSegment>) {
+  const previous = prior.recovery;
+  if (!previous?.fresh || prior.stopped) return false;
+  const progress = (match.distance - prior.distance) * match.direction;
+  if (progress <= millimetre || progress > prior.travel + 2 * uncertainty) return false;
+  const returnAlignment = Math.cos(Math.PI / 6) - alignmentTolerance; // 30°
+  if (match.alignment < returnAlignment) return false;
+  const last = matchSegment(line, prior.point, previous.heading);
+  return (
+    last.squared <= ROUTE_TOLERANCE_M ** 2 &&
+    (!previous.moving || (last.direction === match.direction && last.alignment >= returnAlignment))
+  );
+}
 
 function atTerminal(line: Line, distance: number) {
   return distance < 30 || line.length - distance < 30;
@@ -167,6 +192,12 @@ function atTerminal(line: Line, distance: number) {
  * extrapolated position. Keep precise fixes and allow terminal turns. */
 export function project(line: Line, point: Point, heading: number, prior?: Continuity) {
   let match = matchSegment(line, point, heading);
+  if (match.squared > ROUTE_TOLERANCE_M ** 2)
+    return { distance: match.distance, direction: match.direction, offRoute: true };
+  if (prior?.recovery) {
+    const offRoute = !canResume(line, prior, match);
+    return { distance: match.distance, direction: match.direction, offRoute };
+  }
   if (prior && match.squared > millimetre ** 2 && match.squared <= uncertainty ** 2) {
     // A short turn just beyond a terminal can put a stopped vehicle within
     // 30 m of the stop on the map, but farther away along the road.
@@ -203,5 +234,5 @@ export function project(line: Line, point: Point, heading: number, prior?: Conti
   }
   const direction =
     prior?.stopped && !atTerminal(line, match.distance) ? prior.direction : match.direction;
-  return { distance: match.distance, direction, offRoute: match.squared > 250 ** 2 };
+  return { distance: match.distance, direction, offRoute: false };
 }

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
+  along,
   type Boarding,
   boardingAt,
   type Catalogue,
@@ -217,4 +218,51 @@ test("startup refuses a retired in-use route and reprojects a fix when its shape
   expect(latest.distance).toBeGreaterThan(400);
   expect(latest.point).toEqual([longitude, latitude]);
   expect(latest.recordedAt).toBe(now);
+  // Changing the catalogue cannot supply a second observation of a vehicle
+  // that was waiting for its return to the route to be confirmed.
+  db.run("UPDATE fixes SET off_route=1");
+  const original = new FleetStore(db, index);
+  expect(original.snapshot(now).vehicles[0]).toMatchObject({
+    distance: 0,
+    direction: 1,
+    offRoute: true,
+  });
+});
+
+test("a changed route cannot turn a parked GPS course into a wrong-way departure", () => {
+  const data = operator();
+  const index = validateCatalogue(data, false);
+  const route = data.routes[0];
+  const line = index.lines.get(route.id);
+  if (!line) throw new Error("Missing river bus");
+  using db = openDatabase(":memory:", false);
+  const store = new FleetStore(db, index);
+  let time = Date.now();
+  store.saveVehicle({ id: "bus", name: "River bus", routeId: route.id }, true, time);
+  const { token } = store.addDevice("gps-one", "bus", time);
+  const send = (fleet: FleetStore, distance: number, parked: boolean) => {
+    time += 10_000;
+    const { point, heading } = along(line, distance);
+    const reading = {
+      deviceId: "gps-one",
+      recordedAt: new Date(time).toISOString(),
+      longitude: point[0],
+      latitude: point[1],
+      speedKmph: parked ? 0 : 15,
+      headingDegrees: parked ? (heading + 180) % 360 : heading,
+    };
+    expect(fleet.ingest(reading, token, time)).toBe("accepted");
+    return fleet.snapshot(time).vehicles[0];
+  };
+  send(store, 175, false);
+  const parked = send(store, 200, true);
+  expect(parked).toMatchObject({ direction: 1, offRoute: false });
+  expect(new FleetStore(db, index).snapshot(time).vehicles[0]).toEqual(parked);
+
+  route.stops.reverse();
+  route.shape.reverse();
+  const changed = new FleetStore(db, validateCatalogue(data, false));
+  expect(changed.snapshot(time).vehicles[0]).toMatchObject({ point: parked.point, offRoute: true });
+  expect(send(changed, 200, true).offRoute).toBe(true);
+  expect(send(changed, 235, false)).toMatchObject({ direction: -1, offRoute: false });
 });

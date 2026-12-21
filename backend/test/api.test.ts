@@ -405,7 +405,83 @@ describe("fleet and telemetry", () => {
     expect((await status()).vehicles[0].offRoute).toBe(true);
     tick(1000);
     await report(token, stopped);
-    expect((await status()).vehicles[0].direction).toBe(-1);
+    expect((await status()).vehicles[0]).toMatchObject({ direction: -1, offRoute: true });
+    tick(10_000);
+    const { point, heading: course } = along(line, 565);
+    const leaving = { longitude: point[0], latitude: point[1], headingDegrees: course };
+    await report(token, { ...leaving, speedKmph: 2.9 });
+    expect((await status()).vehicles[0].offRoute).toBe(true);
+    tick(10_000);
+    const next = along(line, 575);
+    await report(token, {
+      longitude: next.point[0],
+      latitude: next.point[1],
+      headingDegrees: next.heading,
+      speedKmph: 3,
+    });
+    expect((await status()).vehicles[0]).toMatchObject({ direction: 1, offRoute: false });
+  });
+  test("a T1 diversion via Sundhara cannot offer a wrong-way ride through Maitighar", async () => {
+    const line = index.lines.get("T1");
+    if (!line) throw new Error("Missing tempo route");
+    const { store, report, status, tick } = fixture();
+    store.saveVehicle({ ...bus, routeId: "T1" }, true, start);
+    const { token } = store.addDevice(gps.id, gps.vehicleId, start);
+    const send = async (
+      longitude: number,
+      latitude: number,
+      headingDegrees: number,
+      speedKmph = 14,
+    ) => {
+      tick(10_000);
+      const result = await report(token, { longitude, latitude, headingDegrees, speedKmph });
+      expect(result.status).toBe(202);
+      const { time, vehicles } = await status();
+      const fix = vehicles[0];
+      expect(fix.point).toEqual([longitude, latitude]);
+      expect(store.fleet(time).devices[0].offRoute).toBe(fix.offRoute);
+      const stops = upcoming(line, fix, time).map((entry) => entry.stop.id);
+      expect(stops).not.toContain("maitighar");
+      return stops;
+    };
+    // Heading to Ratna Park, 151 m from T1. At the crossing the next
+    // two readings are close, but the first course still cuts across T1.
+    expect(await send(85.315088, 27.699767, 134.05)).toEqual([]);
+    expect(await send(85.3164, 27.699598, 26.59)).toEqual([]);
+    expect(await send(85.316578, 27.699912, 26.59)).toEqual([]);
+    expect((await send(85.316583, 27.700258, 357.2)).at(-1)).toBe("ratna-park");
+
+    // Returning towards Lagankhel, the approach to Thapathali comes
+    // within one metre of T1 in the opposite direction before turning.
+    tick(600_000);
+    expect(await send(85.316069, 27.691716, 139.48)).toEqual([]);
+    expect(await send(85.316838, 27.690916, 139.48)).toEqual([]);
+    expect(await send(85.317145, 27.690703, 121.5)).toEqual([]);
+    expect(await send(85.31726, 27.69064, 133.42, 0)).toEqual([]);
+    expect((await send(85.317391, 27.69053, 133.42)).at(-1)).toBe("lagankhel");
+  });
+  test("a restart and a gap in readings cannot clear a pending return to service", async () => {
+    const { store, report, status, tick } = fixture();
+    const token = register(store);
+    const line = index.lines.get(bus.routeId);
+    if (!line) throw new Error("Missing line");
+    const send = async (distance: number, gap = 10_000) => {
+      tick(gap);
+      const { point, heading } = along(line, distance);
+      const reading = { longitude: point[0], latitude: point[1], headingDegrees: heading };
+      expect((await report(token, reading)).status).toBe(202);
+      return (await status()).vehicles[0];
+    };
+    // The previous matcher accepted this reading, about 66 m from B1.
+    await report(token, { longitude: 85.317, latitude: 27.704 });
+    store.db.run("UPDATE fixes SET off_route=0");
+    const boot = () => new FleetStore(store.db, index);
+    expect(boot().snapshot(start).vehicles[0].offRoute).toBe(true);
+    const first = await send(175);
+    expect(first.offRoute).toBe(true);
+    expect(boot().snapshot(first.recordedAt).vehicles[0]).toEqual(first);
+    expect((await send(220, FRESH_MS + 1)).offRoute).toBe(true);
+    expect(await send(265, FRESH_MS)).toMatchObject({ direction: 1, offRoute: false });
   });
   test("an offset fix on the S6 bend keeps the right ride in both directions", async () => {
     const line = index.lines.get("S6");
@@ -466,7 +542,16 @@ describe("fleet and telemetry", () => {
       expect((await status()).vehicles[0].offRoute).toBe(true);
       tick(1000);
       await report(token, displaced);
-      expect((await status()).vehicles[0].distance).toBe(cold.distance);
+      expect((await status()).vehicles[0]).toMatchObject({
+        distance: cold.distance,
+        offRoute: true,
+      });
+      tick(10_000);
+      await report(token, reading(bend + direction * 45));
+      expect((await status()).vehicles[0].offRoute).toBe(true);
+      tick(10_000);
+      await report(token, reading(bend + direction * 90));
+      expect((await status()).vehicles[0]).toMatchObject({ direction, offRoute: false });
     }
   });
   test("a backward wall-clock correction expires the snapshot cache", async () => {

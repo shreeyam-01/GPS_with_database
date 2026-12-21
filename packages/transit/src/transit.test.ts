@@ -58,6 +58,63 @@ describe("map matching", () => {
     expect(along(b1, b1.length + 200).point).toEqual(b1.route.shape[b1.route.shape.length - 1]);
     expect(project(b1, [85.28, 27.76], 180).offRoute).toBe(true);
   });
+  test("a single bad fix pauses estimates until two readings show a plausible return", () => {
+    // Move perpendicular to a straight stretch of the route.
+    const start = tracked(b1, 200);
+    const angle = (start.heading * Math.PI) / 180;
+    const offset = (m: number): Point => [
+      start.point[0] + (m * Math.cos(angle)) / METRES_X,
+      start.point[1] - (m * Math.sin(angle)) / METRES_Y,
+    ];
+    expect(project(b1, offset(60), start.heading).offRoute).toBe(false);
+    expect(project(b1, offset(60.01), start.heading).offRoute).toBe(true);
+    const recovery = { heading: start.heading, moving: true, fresh: true };
+    const prior = { ...start, travel: 40, stopped: false, recovery };
+    const { point, heading } = along(b1, 240);
+    expect(project(b1, point, heading, { ...prior, point: offset(61) }).offRoute).toBe(true);
+    expect(project(b1, point, heading, { ...prior, point: offset(60) }).offRoute).toBe(false);
+    for (const at of [190, 200, 301])
+      expect(project(b1, along(b1, at).point, heading, prior).offRoute).toBe(true);
+    expect(project(b1, point, heading + 31, prior).offRoute).toBe(true);
+    expect(project(b1, point, heading + 29, prior).offRoute).toBe(false);
+    expect(project(b1, point, heading, { ...prior, stopped: true }).offRoute).toBe(true);
+    // Only a moving previous fix needs to agree with the new course.
+    for (const degrees of [31, 180]) {
+      const previous = { ...recovery, heading: (heading + degrees) % 360 };
+      expect(project(b1, point, heading, { ...prior, recovery: previous }).offRoute).toBe(true);
+      const stopped = { ...previous, moving: false };
+      expect(project(b1, point, heading, { ...prior, recovery: stopped }).offRoute).toBe(false);
+    }
+    // The 30° limit is inclusive in both directions, even across north.
+    for (const distance of [200, 700]) {
+      for (const direction of [1, -1] as const) {
+        const a = tracked(b1, distance - direction * 30, direction);
+        const b = tracked(b1, distance, direction);
+        for (const angle of [-30, 30, -30.000001, 30.000001]) {
+          const course = (v: TrackedVehicle) => (v.heading + angle + 360) % 360;
+          const pair = { ...prior, ...a, recovery: { ...recovery, heading: course(a) } };
+          expect(project(b1, b.point, course(b), pair).offRoute).toBe(Math.abs(angle) > 30);
+        }
+      }
+    }
+  });
+  test("a paused vehicle can start the return trip after waiting at either terminal", () => {
+    for (const line of index.lines.values()) {
+      for (const direction of [1, -1] as const) {
+        const end = direction === 1 ? 0 : line.length;
+        const atStop = tracked(line, end, direction === 1 ? -1 : 1);
+        const { point, heading } = tracked(line, end + direction * 35, direction);
+        const prior = { ...atStop, travel: 35, stopped: false };
+        const recovery = { heading: atStop.heading, fresh: true, moving: true };
+        expect(project(line, point, heading, { ...prior, recovery }).offRoute).toBe(true);
+        const parked = { ...recovery, moving: false };
+        expect(project(line, point, heading, { ...prior, recovery: parked })).toMatchObject({
+          direction,
+          offRoute: false,
+        });
+      }
+    }
+  });
   test("a better aligned segment can resolve a noisy bend without locking direction", () => {
     const { point, heading } = along(b1, 812.5);
     const east: Point = [point[0] + 5 / METRES_X, point[1]];
@@ -74,6 +131,16 @@ describe("map matching", () => {
     const far: Point = [prior.point[0] + 40 / METRES_X, prior.point[1]];
     const uncertain = { ...prior, point: far };
     expect(project(b1, east, heading, uncertain)).toEqual(project(b1, east, heading));
+  });
+  test("the 45° course limit includes a B1 turn across north", () => {
+    const { point, heading } = along(b1, 787.5);
+    const north: Point = [point[0], point[1] + 30 / METRES_Y];
+    const travel = (b1.route.speed * 10) / 3.6;
+    const prior = { ...tracked(b1, 787.5 + travel, -1), travel, stopped: false };
+    const match = (error: number) => project(b1, north, (heading + 180 + error) % 360, prior);
+    expect(match(44.999999).direction).toBe(-1);
+    expect(match(45).direction).toBe(-1);
+    expect(match(45.000001).direction).toBe(1);
   });
   test("a terminal turn can leave on the other side of the S7 bend", () => {
     const line = index.lines.get("S7");
