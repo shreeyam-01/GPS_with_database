@@ -93,6 +93,44 @@ to keep stop buttons usable. **Pause motion**, the **Simulation** or
 **GPS feed** information panel and the device's reduced-motion setting
 disable smooth transitions; data refreshes continue.
 
+## Rehearse the compiled live server
+
+From a clean checkout with the dependencies installed:
+
+```sh
+bun run build
+bun run build:server
+bun run smoke:live
+bun run rehearse
+```
+
+The [smoke check](../tools/live-smoke.ts) exercises one vehicle, operator
+and rider permissions, pairing and revocation. The [rehearsal](../tools/rehearse.ts)
+then starts its own compiled **live** server. Its built-in simulator is off.
+The client uses the pilot schedules to generate coordinates, like a set of
+external GPS units. Both commands take no arguments. They generate temporary
+credentials, connect directly to `127.0.0.1` and use new databases under
+`.artifacts/`. They ignore deployment settings and remove the run directory
+on completion or a handled interrupt.
+
+1. Start with an empty feed. Register 530 vehicles and 530 devices through
+   the operator API, covering all 40 routes. Each device uses its own token.
+2. Send an initial fix per vehicle, then six cycles of 50 groups at 200 ms
+   intervals. At each cycle boundary check the compressed public snapshot
+   against the accepted reports, including the assignment, time, position,
+   speed and heading. Check for fresh estimates and four direct services
+   from Koteshwor to Tinkune. Each vehicle must move more than a metre from
+   its initial position during the drive.
+3. Take an [online backup](backup.md) after cycle three. Keep reporting.
+   Restart on the original file, then restore the backup into a new one.
+   Compare each recovered feed to its own saved readings. The old operator
+   session must expire and all 530 senders must report again on each start.
+
+Expect **4,770 accepted readings** in a successful run. This check runs over
+local HTTP. Use a private [HTTPS deployment](deployment.md) to exercise
+phones across devices. A field trial still needs permission, verified route
+data and measurements from real hardware.
+
 ## Check the journeys
 
 ```sh

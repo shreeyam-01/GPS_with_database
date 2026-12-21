@@ -104,6 +104,22 @@ for hardware, reassignment and token rotation.
 readings after explicit activation while the page is visible. Use a private
 live HTTPS installation for a separate phone; keep the loopback demo private.
 
+### Rehearse live GPS without hardware
+
+After installing dependencies, run:
+
+```sh
+bun run build
+bun run build:server
+bun run rehearse
+```
+
+In about a minute, [the rehearsal](docs/simulation.md#rehearse-the-compiled-live-server)
+registers 530 test senders, drives them along all 40 routes and checks the
+public feed, a restart and an online backup restored to a new file. It
+starts its own compiled live server on this computer and removes the test
+databases on exit. It requires no deployment, credentials or GPS receiver.
+
 ### Try a private suggestion
 
 1. In a second browser profile, open [the inbox](http://127.0.0.1:3000/inbox)

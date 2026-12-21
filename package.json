@@ -24,6 +24,7 @@
     "test:journeys": "bun tools/check-journeys.ts",
     "test:e2e": "playwright test",
     "smoke:live": "bun tools/live-smoke.ts",
+    "rehearse": "bun tools/rehearse.ts",
     "smoke:portable": "bun tools/portable-smoke.ts",
     "network:export": "bun backend/src/main.ts --export-network",
     "network:check": "bun backend/src/main.ts --check-network",

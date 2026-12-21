@@ -43,6 +43,8 @@ jobs:
           bun run build
           bun run build:server
       - run: bun run smoke:live
+      - name: Rehearse live ingestion and recovery with 530 test devices
+        run: bun run rehearse
       - run: bunx playwright install --with-deps chromium firefox webkit
       - name: Exercise the compiled demo, including phone and accessibility checks
         run: bun run test:e2e
