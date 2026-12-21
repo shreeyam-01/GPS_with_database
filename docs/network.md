@@ -16,6 +16,70 @@ Patan refers to the hospital area, and Bhaktapur is on the approach from
 Suryabinayak. Coordinates are WGS84 `[longitude, latitude]`. Reverse the
 ordered stops and shape together for the return trip.
 
+## Where to board
+
+A **route** fixes the vehicle type, path, stop order and terminals. A vehicle
+serves one route at a time. A **stop area** is a place riders recognise.
+Several bays on different roads can share a single area. For example, search
+`Naya Baneshwar` or `नयाँ बानेश्वर`, then select **Where to board**.
+On pilot B1 the next landmark towards Bhaktapur is Shantinagar; towards Ratna
+Park it is Babar Mahal. **Old Baneshwor** is a different area. The same
+direction check is available on each leg in **Plan trip**.
+
+The distinction matters in Kathmandu:
+
+- [Sajha Yatayat's published corridors](https://sajhayatayat.com.np/short-routes/)
+  list termini and intermediate places. For example, route 5 includes Naya
+  Baneshwar. Aayo's line codes and stop sequences are independent examples.
+- The [2013 World Bank field study, pp. 16, 22 and 28 of the PDF](https://documents1.worldbank.org/curated/en/558581468053931803/pdf/860850WP0Final0Box382164B000PUBLIC0.pdf#page=16)
+  describes variation in stopping practices. Valley Traffic Police guidance
+  for [drivers](https://traffic.nepalpolice.gov.np/notices/48/) and
+  [riders](https://traffic.nepalpolice.gov.np/notices/50/) calls for marked
+  bus boxes, no unscheduled stops and boarding only after the vehicle stops.
+  Aayo never infers permission to board between stops from a vehicle's type.
+  This follows the distinction between a stop and `continuous_pickup` in
+  the [GTFS reference](https://gtfs.org/documentation/schedule/reference/#routestxt).
+- **Mapped stop nearby** means the January extract has a qualifying transport
+  node within 100 m of the pin (130 areas). The other 15 say **Approximate
+  stop area**. Neither establishes service or the boarding side. For example,
+  [New Baneshwar Chowk](https://www.openstreetmap.org/node/8777125098) is
+  about 39 m from the pilot pin. A `stop_position` can be in the road.
+  Use posted signs and operator directions, never the pin as a place to stand.
+
+### Give riders directions
+
+In a [catalogue](#supply-an-operator-catalogue), stops can have `aliases` (1–12
+distinct search names, each up to 80 characters) and a positive integer
+`nearbyNode` (OSM node ID). Remove outdated references when moving a stop.
+Each route may have a `boarding` array. This **fictional** example shows
+two entries for B1; supply surveyed instructions and coordinates for service:
+
+```json
+[
+  {
+    "stopId": "new-baneshwor", "direction": 1, "kind": "fixed",
+    "note": "Use the marked east bay next to the shelter.",
+    "noteNe": "प्रतीक्षालय छेउको पूर्वतर्फको तोकिएको बिसौनी प्रयोग गर्नुहोस्।",
+    "point": [85.3357, 27.6883]
+  },
+  {
+    "stopId": "new-baneshwor", "direction": -1, "kind": "request",
+    "note": "Ask the conductor before arrival. Use the marked west bay.",
+    "noteNe": "पुग्नुअघि सहचालकलाई भन्नुहोस्। पश्चिमतर्फको तोकिएको बिसौनी प्रयोग गर्नुहोस्।"
+  }
+]
+```
+
+Use `1` for travel in listed order and `-1` for reverse. Include at most one
+entry per departing direction per stop, with instructions in both languages
+(1–160 characters each). `fixed` is a designated stop; `request` requires
+the agreed signal or arrangement **at that stop**. Both use the same modelled
+dwell. An optional `point` within 250 m of the area shows the specific bay on
+a close-up map. It does not move the vehicle shape or change the four-minute
+transfer allowance. Check walking paths and safe crossings in the field.
+Omit the entry if the operator cannot confirm it. The server validates
+references and distances; it cannot verify a claim about a bay.
+
 ## Valley connections
 
 The pilot covers selected approaches to the valley and its urban centres within
@@ -105,7 +169,8 @@ A minimal example using two pilot points:
 - Set `source` to `operator` only for operator-supplied service data. Aayo
   displays this declaration. It cannot establish service accuracy, rights
   or provenance. The server controls whether simulation is enabled.
-- Supply a UTF-8 JSON object of at most 4 MiB with only the keys shown.
+- Supply a UTF-8 JSON object of at most 4 MiB with the keys shown and any
+  [optional boarding and search fields](#give-riders-directions).
   Use 1–128 routes and 2–2,000 stops. IDs are 2–32 ASCII letters, digits,
   `_` or `-`, starting with a letter or digit. Stop IDs, route IDs and route
   codes each have to be unique ignoring case. References use exact case.
@@ -120,7 +185,7 @@ A minimal example using two pilot points:
   bidirectional `shape` has 2–1,200 points; include each stop coordinate
   as a vertex in order, including both terminals. Trace real roads. Gaps
   over 1.2 km, retraced segments, repeated vertices and self-intersections are rejected. Use
-  separate corridors for loops. Per-direction platforms, one-way variants,
+  separate corridors for loops. Separate platform timetables, one-way variants,
   distance fares and service calendars are outside this model.
 
 **Changing service.** Back up the database, old catalogue and configuration.
@@ -144,6 +209,12 @@ geographic attribution and data licenses.
 - `tools/routes/stops.csv` contains stable IDs, curated English and Nepali
   names, and search points based on mapped stops, junctions and localities.
   Adjust search points to select a through road at divided junctions.
+- `tools/routes/aliases.json` supplies alternate spellings and landmarks.
+  For `nearbyNode`, the generator takes the closest OSM node within 100 m
+  tagged `highway=bus_stop`, `amenity=bus_station`,
+  `public_transport=stop_position` or `public_transport=platform` with
+  `bus=yes`. It excludes `bus=no`. The evidence is independent of route
+  geometry and does not imply a particular vehicle stops there.
 - `tools/routes/lines.txt` has one line per corridor: code, mode, hex color,
   sample flat fare in NPR, speed in km/h, then space-separated stop IDs.
 - `tools/routes/build.py` snaps each point within 50 m to a mapped road node

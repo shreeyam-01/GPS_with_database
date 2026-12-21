@@ -76,6 +76,15 @@ export function destination(line: Line, direction: Direction) {
   return line.stops[direction === 1 ? line.stops.length - 1 : 0];
 }
 
+/** A shared interchange can have different bays for each service and direction. */
+export function boardingAt(line: Line, stopId: string, direction: Direction) {
+  const i = line.route.stops.indexOf(stopId);
+  const next = line.stops[i + direction];
+  if (i === -1 || !next) return;
+  const guide = line.route.boarding?.find((b) => b.stopId === stopId && b.direction === direction);
+  return { next, guide, end: destination(line, direction) };
+}
+
 /** Location and forward bearing at a given route distance. */
 export function along(line: Line, distance: number) {
   const { vertices, route, length } = line;

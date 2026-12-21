@@ -2,7 +2,24 @@
 export type Point = [longitude: number, latitude: number];
 export type Mode = "bus" | "micro" | "tempo" | "minibus";
 export type Direction = 1 | -1;
-export type Stop = { id: string; name: string; nameNe: string; point: Point };
+export type Stop = {
+  id: string;
+  name: string;
+  nameNe: string;
+  point: Point;
+  aliases?: string[];
+  /** Nearby OpenStreetMap transport node. It does not identify a boarding side. */
+  nearbyNode?: number;
+};
+export type Boarding = {
+  stopId: string;
+  direction: Direction;
+  kind: "fixed" | "request";
+  note: string;
+  noteNe: string;
+  /** Optional entrance or bay. The stop area remains the transfer and ETA anchor. */
+  point?: Point;
+};
 export type Route = {
   id: string;
   code: string;
@@ -12,6 +29,7 @@ export type Route = {
   mode: Mode;
   fare: number;
   speed: number;
+  boarding?: Boarding[];
 };
 export type Catalogue = { routes: Route[]; stops: Stop[]; source: "pilot" | "operator" };
 export type Network = Catalogue & { demo: boolean; version: string };

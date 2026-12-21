@@ -158,7 +158,12 @@ export function Search({
       };
     }
     const stops = ranked(network.stops, (stop) =>
-      Math.min(rank(stop.id, q), rank(stop.name, q), rank(stop.nameNe, q)),
+      Math.min(
+        rank(stop.id, q),
+        rank(stop.name, q),
+        rank(stop.nameNe, q),
+        ...(stop.aliases?.map((alias) => rank(alias, q)) ?? []),
+      ),
     );
     const matched = new Set(stops);
     const lines = any

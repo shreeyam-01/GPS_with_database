@@ -165,7 +165,8 @@ export function Rider() {
   }, [focusKey]);
   useEffect(() => {
     const target = (event: KeyboardEvent) => {
-      if (search || info) return;
+      if (search || info || (event.target instanceof Element && event.target.closest("dialog")))
+        return;
       if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault();
         setSearch("any");

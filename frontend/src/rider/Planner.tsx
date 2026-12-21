@@ -1,5 +1,6 @@
-import type { Journey, Leg, Stop } from "@aayo/transit";
+import { destination, type Journey, type Leg, type Stop } from "@aayo/transit";
 import { ArrowDownUp, ArrowRight, BusFront, ChevronRight, MapPinned, Route, X } from "lucide-react";
+import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Empty } from "./common";
 import { useLanguage } from "./language";
 
@@ -123,6 +124,9 @@ export function Planner({ from, to, loading, now, choose, update, options, activ
                   <strong>
                     {name(leg.from)} <ArrowRight /> {name(leg.to)}
                   </strong>
+                  <small className="leg-direction">
+                    {t("Towards", "गन्तव्य")} {name(destination(leg.line, leg.direction))}
+                  </small>
                   <small>
                     {mode(leg.line.route.mode)} ·{" "}
                     {t(leg.stops === 1 ? "1 stop" : `${leg.stops} stops`, `${leg.stops} बिसौनी`)} ·{" "}
@@ -137,12 +141,15 @@ export function Planner({ from, to, loading, now, choose, update, options, activ
                 </span>
                 <ChevronRight className="chevron" />
               </button>
+              <div className="leg-boarding">
+                <BoardingHelp stop={leg.from} line={leg.line} direction={leg.direction} />
+              </div>
             </div>
           ))}
           <p className="panel-note">
             {t(
-              "Transfer estimates use the same stop in both directions. Check the boarding side before you travel.",
-              "सडकको सही छेउबाट सवारी चढ्नुहोस्।",
+              "Times refer to stop areas. Changing sides or finding the right bay may take longer.",
+              "समय बिसौनी क्षेत्रको हो। सडक पार गर्न वा चढ्ने ठाउँ भेट्न थप समय लाग्न सक्छ।",
             )}
           </p>
         </>

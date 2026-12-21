@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { type Catalogue, indexNetwork, type Point } from "@aayo/transit";
+import { type Catalogue, indexNetwork, metres, type Point } from "@aayo/transit";
 import { routes, stops } from "@aayo/transit/network";
 import { z } from "zod";
 import { displayText, identifier } from "./validation";
@@ -14,6 +14,16 @@ const stop = z.strictObject({
   name: label.regex(/[A-Za-z]/),
   nameNe: label.regex(/[\u0900-\u097f]/),
   point,
+  aliases: z.array(label.min(1)).min(1).max(12).optional(),
+  nearbyNode: z.number().int().positive().optional(),
+});
+const boarding = z.strictObject({
+  stopId: identifier,
+  direction: z.union([z.literal(1), z.literal(-1)]),
+  kind: z.enum(["fixed", "request"]),
+  note: displayText.max(160).regex(/[A-Za-z]/),
+  noteNe: displayText.max(160).regex(/[\u0900-\u097f]/),
+  point: point.optional(),
 });
 
 function readable(color: string) {
@@ -38,6 +48,7 @@ const route = z.strictObject({
   mode: z.enum(["bus", "micro", "tempo", "minibus"]),
   fare: z.number().int().min(0).max(5000),
   speed: z.number().min(5).max(80),
+  boarding: z.array(boarding).min(1).max(198).optional(),
 });
 const schema = z.strictObject({
   source: z.enum(["pilot", "operator"]),
@@ -110,9 +121,24 @@ export function validateCatalogue(data: unknown, demo: boolean) {
   const network = indexNetwork({ ...parsed.data, demo, version });
   for (const s of stops) {
     if (!network.serving.has(s.id)) throw new Error(`Stop ${s.id} has no route.`);
+    if (s.aliases) unique(s.aliases, `alias at ${s.id}`);
   }
   for (const { route, vertices, offsets } of network.lines.values()) {
     const { id, shape } = route;
+    if (route.boarding) {
+      unique(
+        route.boarding.map((b) => `${b.stopId}:${b.direction}`),
+        `boarding direction on ${id}`,
+      );
+      for (const b of route.boarding) {
+        const i = route.stops.indexOf(b.stopId);
+        if (i < 0 || !route.stops[i + b.direction])
+          throw new Error(`No departure on ${id} at ${b.stopId} in direction ${b.direction}.`);
+        const area = network.stops.get(b.stopId);
+        if (b.point && area && metres(b.point, area.point) > 250)
+          throw new Error(`Boarding point on ${id} must be within 250 m of ${b.stopId}.`);
+      }
+    }
     if (offsets.some((d, i) => i > 0 && d - offsets[i - 1] < 60))
       throw new Error(`Stops on ${id} must be at least 60 m apart along the route.`);
     for (let i = 1; i < shape.length; i++) {

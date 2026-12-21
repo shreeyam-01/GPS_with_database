@@ -1,5 +1,6 @@
 import { type Arrival, type Direction, destination, type Stop } from "@aayo/transit";
 import { BusFront, ChevronRight, CornerUpRight, LocateFixed, Navigation } from "lucide-react";
+import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Empty, type Favorites, type Filter, ModeFilter, Save } from "./common";
 import { useLanguage } from "./language";
 import { type Feed, useNetwork } from "./network";
@@ -67,6 +68,7 @@ export function StopBoard({
                     : `${(distance / 1000).toFixed(1)} km`}
                 </span>
               )}
+              <BoardingHelp stop={stop} openRoute={openRoute} />
             </div>
           </div>
           <Save id={`stop:${stop.id}`} favorites={favorites} />

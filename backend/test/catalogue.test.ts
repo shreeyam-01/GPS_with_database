@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { Catalogue, Network, Snapshot } from "@aayo/transit";
+import {
+  type Boarding,
+  boardingAt,
+  type Catalogue,
+  type Network,
+  type Snapshot,
+} from "@aayo/transit";
 import { createApi } from "../src/api";
 import { loadCatalogue, pilot, validateCatalogue } from "../src/catalogue";
 import { settings } from "../src/config";
@@ -36,6 +42,64 @@ test("the pilot round-trips with stable IDs, Nepali conjuncts and a mode-specifi
   expect(bundled.source).toBe("pilot");
   expect(bundled.stops.size).toBe(145);
   expect(bundled.stops.get("thulo-bharyang")?.nameNe).toBe("ठूलो भर्‍याङ");
+  expect(pilot.stops.filter((s) => s.nearbyNode)).toHaveLength(130);
+  const area = bundled.stops.get("new-baneshwor");
+  expect(area?.nearbyNode).toBe(8777125098);
+  expect(area?.aliases).toContain("Naya Baneshwar");
+  expect(bundled.stops.get("tinkune")?.nearbyNode).toBeUndefined();
+  const b1 = bundled.lines.get("B1");
+  if (!b1) throw new Error("Missing B1");
+  expect(boardingAt(b1, "new-baneshwor", 1)?.next.id).toBe("shantinagar");
+  expect(boardingAt(b1, "new-baneshwor", -1)?.next.id).toBe("babar-mahal");
+  expect(boardingAt(b1, "new-baneshwor", -1)?.guide).toBeUndefined();
+  expect(boardingAt(b1, "bhaktapur", 1)).toBeUndefined();
+  expect(boardingAt(b1, "unknown", 1)).toBeUndefined();
+});
+
+test("departure instructions belong to one line, stop area and direction", () => {
+  const data = operator();
+  const [a, b] = data.stops;
+  const route = data.routes[0];
+  const plain = validateCatalogue(data, false);
+  const guide: Boarding = {
+    stopId: a.id,
+    direction: 1,
+    kind: "fixed",
+    note: "Use the marked east bay.",
+    noteNe: "पूर्वतर्फको तोकिएको बिसौनी प्रयोग गर्नुहोस्।",
+    point: [a.point[0] + 0.0002, a.point[1]],
+  };
+  route.boarding = [
+    guide,
+    { ...guide, kind: "request", direction: -1, stopId: b.id, point: b.point },
+  ];
+  const guided = validateCatalogue(data, false);
+  const line = guided.lines.get(route.id);
+  if (!line) throw new Error("Missing route");
+  expect(guided.version).not.toBe(plain.version);
+  expect(line.offsets).toEqual(plain.lines.get(route.id)?.offsets ?? []);
+  expect(boardingAt(line, a.id, 1)?.guide).toEqual(guide);
+  expect(boardingAt(line, b.id, -1)?.guide?.kind).toBe("request");
+  const check =
+    (...entries: unknown[]) =>
+    () =>
+      validateCatalogue({ ...data, routes: [{ ...route, boarding: entries }] }, false);
+  expect(check(guide, guide)).toThrow("Duplicate boarding");
+  expect(check({ ...guide, stopId: "absent" })).toThrow("No departure");
+  expect(check({ ...guide, direction: -1 })).toThrow("No departure");
+  expect(check({ ...guide, point: b.point })).toThrow("within 250 m");
+  for (const [key, value] of Object.entries({
+    kind: "anywhere",
+    direction: 2,
+    noteNe: "none",
+    note: "\n",
+    point: [0, 0],
+  }))
+    expect(check({ ...guide, [key]: value })).toThrow(`boarding.0.${key}`);
+  a.aliases = ["Park", "park"];
+  expect(() => validateCatalogue(data, false)).toThrow("Duplicate alias");
+  a.aliases = [" "];
+  expect(() => validateCatalogue(data, false)).toThrow("aliases");
 });
 
 test("runtime catalogue errors identify the field and never silently fall back to the pilot", async () => {
