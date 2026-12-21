@@ -65,7 +65,18 @@ jobs:
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      - run: bun run build:portable
+      - name: Build the standalone demo twice on the same runner
+        shell: pwsh
+        run: |
+          bun run build:portable
+          if ($LASTEXITCODE) { throw 'First portable build failed' }
+          $first = (Get-FileHash dist/Aayo-Demo.exe).Hash
+          bun run build:portable
+          if ($LASTEXITCODE) { throw 'Second portable build failed' }
+          if ((Get-FileHash dist/Aayo-Demo.exe).Hash -ne $first) {
+            throw 'Rebuilding the same demo changed the executable'
+          }
+          "Both Windows builds matched: $first"
       - run: bun run smoke:portable --browser
       - name: Collect the tested executable, source and notices
         shell: pwsh

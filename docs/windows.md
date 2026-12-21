@@ -85,8 +85,10 @@ The Windows USB driver, cable and physical phone still need a hands-on test.
 
 ## Verify or rebuild
 
-The matching workflow prints the SHA-256 of `Aayo-Demo.exe`. Compare it with
-`Get-FileHash .\Aayo-Demo.exe` in PowerShell. Artifacts expire after 14 days.
+The workflow builds the demo twice on one runner, checks that both files
+match and prints the SHA-256 of `Aayo-Demo.exe`. Compare it with
+`Get-FileHash .\Aayo-Demo.exe` in PowerShell. Use the checksum from the run
+that produced your download. Artifacts expire after 14 days.
 For a local build extract `source.zip`, open the `Aayo` folder in a terminal
 and install Bun 1.5.0 and Node.js 24. Then run:
 
@@ -99,7 +101,10 @@ bun run smoke:portable --browser
 
 The browser check uses Edge. `Aayo-Demo.exe --no-browser` leaves the
 browser closed. Bun's experimental ahead-of-time compiler targets the system
-it runs on. Build the Windows version on Windows. For a persistent database
+it runs on. Build the Windows version on Windows. Before compilation the
+build resets the generated website files' timestamps to 1 January 2000 UTC
+because Bun embeds them in the executable. Different operating systems or
+toolchains can still produce different checksums. For a persistent database
 or a custom route catalogue use the separate server in `README.md`.
 
 ## Data and software

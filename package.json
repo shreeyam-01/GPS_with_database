@@ -16,7 +16,7 @@
     "dev": "bun tools/dev.ts",
     "build": "bun run --cwd frontend build",
     "build:server": "bun compile backend/src/main.ts --outfile dist/aayo",
-    "build:portable": "bun run build && bun compile backend/src/portable.ts --asset frontend/dist --outfile dist/Aayo-Demo",
+    "build:portable": "bun run build && bun tools/portable-assets.ts && bun compile backend/src/portable.ts --asset frontend/dist --outfile dist/Aayo-Demo",
     "start": "bun backend/src/main.ts",
     "check": "tsc --noEmit && tsc --noEmit -p frontend && biome check .",
     "format": "biome check --write .",
