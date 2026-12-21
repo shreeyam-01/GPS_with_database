@@ -72,6 +72,8 @@ jobs:
           Expand-Archive "$env:RUNNER_TEMP/source.zip" -DestinationPath "$env:RUNNER_TEMP/source"
       - run: bun install --frozen-lockfile
         working-directory: ${{ runner.temp }}/source/Aayo
+      - run: bun run check
+        working-directory: ${{ runner.temp }}/source/Aayo
       - name: Build the standalone demo twice on the same runner
         shell: pwsh
         working-directory: ${{ runner.temp }}/source/Aayo
