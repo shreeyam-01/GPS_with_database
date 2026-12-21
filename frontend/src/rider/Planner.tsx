@@ -211,9 +211,15 @@ export function Planner({
                   <button className="leg-button" type="button" onClick={() => onLeg(leg)}>
                     <Badge route={leg.line.route} />
                     <span className="row-text">
-                      <strong>
+                      <strong aria-hidden="true">
                         {name(leg.from)} <ArrowRight /> {name(leg.to)}
                       </strong>
+                      <span className="sr-only">
+                        {t(
+                          `${leg.from.name} to ${leg.to.name}`,
+                          `${leg.from.nameNe}देखि ${leg.to.nameNe}सम्म`,
+                        )}
+                      </span>
                       <small className="leg-direction">
                         {t("Towards", "गन्तव्य")} {name(destination(leg.line, leg.direction))}
                       </small>

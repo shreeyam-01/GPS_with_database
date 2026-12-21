@@ -30,17 +30,18 @@ test("browse departures from a saved stop, compare four lines and reverse the tr
   await trip.getByRole("button", { name: /^Tinkune / }).click();
   await expect(page).toHaveURL("/plan?from=koteshwor&to=tinkune&direct=true");
   await expect(trip.getByRole("heading", { name: "4 direct routes" })).toBeVisible();
-  for (const name of [
-    "B1 · Ratna Park",
-    "B4 · Tribhuvan Airport",
-    "B5 · Gongabu",
-    "B12 · Ratna Park",
+  for (const [code, end] of [
+    ["B1", "Ratna Park"],
+    ["B4", "Tribhuvan Airport"],
+    ["B5", "Gongabu"],
+    ["B12", "Ratna Park"],
   ]) {
-    const line = trip.getByRole("region", { name });
+    const line = trip.getByRole("region", { name: `${code} · ${end}` });
     await expect(line.getByRole("button", { name: /KTM .*Departs .*Arrives/ })).toHaveCount(2);
+    await expect(button(line, `Where to board · ${code} · Koteshwor`)).toBeVisible();
   }
   const route = trip.getByRole("region", { name: "B1 · Ratna Park" });
-  await button(route, "Where to board").click();
+  await button(route, "Where to board · B1 · Koteshwor").click();
   const guide = page.getByRole("dialog");
   await expect(guide).toContainText("Towards Ratna Park");
   await expect(guide).toContainText("Next: Tinkune");
@@ -122,9 +123,22 @@ test("the full list and destination search distinguish a transfer on a narrow bi
   await connection.click();
   await expect(trip.getByText("No direct ride · 1 change")).toBeVisible();
   await expect(trip.getByText("Change at Chabahil · allow 4 min")).toBeVisible();
-  await expect(trip.getByRole("button", { name: /KTM \d+/ })).toHaveCount(2);
+  const legs = trip.getByRole("button", { name: /KTM \d+/ });
+  await expect(legs).toHaveCount(2);
+  await expect(legs.first()).toHaveAccessibleName(/^B8 Sankhu to Chabahil Towards Chabahil /);
+  await expect(legs.last()).toHaveAccessibleName(
+    /^M6 Chabahil to Aakashdhara Towards Aakashdhara /,
+  );
+  await expect(button(trip, "Where to board · B8 · Sankhu")).toBeVisible();
+  await expect(button(trip, "Where to board · M6 · Chabahil")).toBeVisible();
   await button(page, "नेपालीमा हेर्नुहोस्").click();
   await expect(trip).toContainText("सिधा सवारी छैन");
+  await expect(legs.first()).toHaveAccessibleName(/^B8 साँखुदेखि चाबहिलसम्म गन्तव्य चाबहिल /);
+  await expect(legs.last()).toHaveAccessibleName(/^M6 चाबहिलदेखि आकाशधारासम्म गन्तव्य आकाशधारा /);
+  await button(trip, "कहाँ चढ्ने? · M6 · चाबहिल").click();
+  const guide = page.getByRole("dialog");
+  await expect(guide.getByRole("heading", { name: "चाबहिल" })).toBeVisible();
+  await button(guide, "बन्द").click();
   await button(trip, "हटाउनुहोस्").click();
   await button(trip, "सुरु बिसौनी").click();
   await search.fill("नयाँ बानेश्वर");
@@ -162,7 +176,7 @@ test("the interchange on the map opens the connecting ride and keeps both ends o
   await button(trip, "Swap stops").click();
   await button(trip, "Show map").click();
   await button(page, "नेपालीमा हेर्नुहोस्").click();
-  const change = button(page, "चाबहिलमा बदल्नुहोस् · B8");
+  const change = button(page, "चाबहिल · B8 मा बदल्नुहोस्");
   await expect(change.getByText("चाबहिल")).toBeInViewport();
   await change.press("Enter");
   await expect(card).toContainText("चढ्ने बिसौनी चाबहिल");

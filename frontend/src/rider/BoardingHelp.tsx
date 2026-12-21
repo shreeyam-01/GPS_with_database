@@ -1,5 +1,5 @@
 import { boardingAt, type Direction, type Line, type Stop } from "@aayo/transit";
-import { ArrowRight, ChevronRight, MapPin, Signpost, X } from "lucide-react";
+import { ChevronRight, MapPin, Signpost, X } from "lucide-react";
 import { useState } from "react";
 import { RoutePreview } from "../map/RoutePreview";
 import { Badge } from "./common";
@@ -26,6 +26,7 @@ export function BoardingHelp({ stop, line, direction, openRoute }: Props) {
       <button
         className="boarding-help"
         type="button"
+        aria-label={line && `${title} · ${line.route.code} · ${name(stop)}`}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
@@ -79,7 +80,7 @@ export function BoardingHelp({ stop, line, direction, openRoute }: Props) {
                         {t("Towards", "गन्तव्य")} {name(end)}
                       </strong>
                       <small>
-                        {mode(route.mode)} <ArrowRight /> {t("Next", "अर्को")}: {name(next)}
+                        {mode(route.mode)} · {t("Next", "अर्को")}: {name(next)}
                       </small>
                     </span>
                   </>

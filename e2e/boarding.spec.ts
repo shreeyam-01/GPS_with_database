@@ -20,8 +20,8 @@ test("Baneshwor aliases lead to two directions, with or without a timed departur
     "href",
     /node\/8777125098$/,
   );
-  await expect(guide.getByRole("button", { name: /Towards Bhaktapur/ })).toContainText(
-    "Shantinagar",
+  await expect(guide.getByRole("button", { name: /Towards Bhaktapur/ })).toHaveAccessibleName(
+    "B1 Towards Bhaktapur Bus · Next: Shantinagar",
   );
   await expect(guide.getByRole("button", { name: /^B1 Towards Ratna Park/ })).toContainText(
     "Babar Mahal",
@@ -79,7 +79,7 @@ test("a transfer uses the instructions for that route and direction only", async
   await page.goto("/plan?from=new-baneshwor&to=tribhuvan-airport");
   const leg = page.locator(".leg").last();
   await expect(leg).toContainText("Towards Tribhuvan Airport");
-  await leg.getByRole("button", { name: "Where to board" }).click();
+  await leg.getByRole("button", { name: "Where to board · B4 · Tinkune" }).click();
   const guide = page.getByRole("dialog");
   await expect(guide).toContainText("Fixed stop · Use the airport bay.");
   await expect(guide).not.toContainText("west bay");
@@ -90,6 +90,6 @@ test("a transfer uses the instructions for that route and direction only", async
   expect(audit.violations.map((v) => v.id)).toEqual([]);
   await guide.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "नेपालीमा हेर्नुहोस्" }).click();
-  await leg.getByRole("button", { name: "कहाँ चढ्ने?" }).click();
+  await leg.getByRole("button", { name: "कहाँ चढ्ने? · B4 · तीनकुने" }).click();
   await expect(guide).toContainText("विमानस्थलतर्फको बिसौनी।");
 });

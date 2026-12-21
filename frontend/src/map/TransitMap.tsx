@@ -409,7 +409,7 @@ export function TransitMap(props: Props) {
         {Array.from(stopNames?.buttons ?? stopButtons, ([s, xy]) => {
           const label = stopNames?.captions.get(s);
           const code = transfers.get(s);
-          const change = code && `${changeAt(s)} · ${code}`;
+          const change = code && changeAt(s, code);
           return (
             <button
               key={s.id}

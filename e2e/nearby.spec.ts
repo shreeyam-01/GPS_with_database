@@ -29,7 +29,7 @@ test("compare eastern stops and their direct rides before choosing a distant ori
   await direct.click();
   await expect(page).toHaveURL("/plan?from=nagarkot&to=suryabinayak");
   await expect(panel.getByRole("region", { name: "S6 · Suryabinayak" })).toBeVisible();
-  await button(panel, "Where to board").click();
+  await button(panel, "Where to board · S6 · Nagarkot").click();
   await expect(page.getByRole("dialog")).toContainText(/Next: Telkot/);
   expect(sent).toEqual([]);
 });

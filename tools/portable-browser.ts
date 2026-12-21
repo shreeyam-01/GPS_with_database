@@ -58,6 +58,30 @@ try {
   await dialog.getByRole("button", { name: /^Nagarkot / }).click();
   await panel.getByRole("button", { name: /^S6 Suryabinayak/ }).waitFor();
 
+  // Chromium used to join the two stop names around the arrow, even when
+  // Playwright's DOM-based name calculation included a space.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/plan?from=sankhu&to=aakashdhara");
+  await panel.getByRole("button", { name: /^M6 .*KTM / }).waitFor();
+  const session = await page.context().newCDPSession(page);
+  async function checkLeg(prefix: string) {
+    const { nodes } = await session.send("Accessibility.getFullAXTree");
+    assert(
+      nodes.some((n) => n.role?.value === "button" && n.name?.value?.startsWith(prefix)),
+      `Missing transfer in the browser's accessibility tree: ${prefix}`,
+    );
+  }
+  await checkLeg("M6 Chabahil to Aakashdhara ");
+  await button("नेपालीमा हेर्नुहोस्").click();
+  await button("कहाँ चढ्ने? · M6 · चाबहिल").waitFor();
+  await checkLeg("M6 चाबहिलदेखि आकाशधारासम्म ");
+  await session.detach();
+  await button("चाबहिल · M6 मा बदल्नुहोस्").press("Enter");
+  await panel.getByText("ओर्लने बिसौनी आकाशधारा", { exact: true }).waitFor();
+  await button("Switch to English").click();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  console.log("Bilingual transfer names and the connection at Chabahil verified.");
+
   // Check the operator-to-sender handoff on one PC, with GPS left off.
   await page.goto("/admin");
   await button("Try demo operator").click();

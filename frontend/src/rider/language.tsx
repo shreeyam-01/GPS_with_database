@@ -31,7 +31,12 @@ function language(ne: boolean, toggle: () => void) {
     t,
     toggle,
     name: (stop: Stop) => t(stop.name, stop.nameNe),
-    changeAt: (stop: Stop) => t(`Change at ${stop.name}`, `${stop.nameNe}मा बदल्नुहोस्`),
+    // A map button needs the stop name as a separate word for voice control.
+    changeAt: (stop: Stop, code?: string) =>
+      t(
+        `Change at ${stop.name}${code ? ` · ${code}` : ""}`,
+        code ? `${stop.nameNe} · ${code} मा बदल्नुहोस्` : `${stop.nameNe}मा बदल्नुहोस्`,
+      ),
     mode: (mode: Mode) => modes[mode][ne ? 1 : 0],
     time: (at: number) => format.format(at),
     min: (n: number) => t(`${n} min`, `${n} मिनेट`),
