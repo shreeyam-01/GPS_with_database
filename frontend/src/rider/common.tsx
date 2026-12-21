@@ -156,14 +156,16 @@ export function StopRow({
   stop,
   onSelect,
   direct,
-  ending,
+  lines,
+  distance,
 }: {
   stop: Stop;
   onSelect: () => void;
   direct?: Line[];
-  ending?: Line[];
+  lines?: Line[];
+  distance?: number;
 }) {
-  const { name, t } = useLanguage();
+  const { name, t, distance: format } = useLanguage();
   const codes = (lines: Line[]) =>
     lines
       .slice(0, 2)
@@ -176,9 +178,12 @@ export function StopRow({
       </span>
       <span className="row-text">
         <strong>{name(stop)}</strong>
-        <small>{t(stop.nameNe, stop.name)}</small>
+        <small>
+          {distance !== undefined && <b className="mr-2 font-semibold">{format(distance)}</b>}
+          {t(stop.nameNe, stop.name)}
+        </small>
       </span>
-      {ending && !direct && <span className="stop-service">{codes(ending)}</span>}
+      {lines && !direct && <span className="stop-service">{codes(lines)}</span>}
       {direct && (
         <span className="stop-service" data-direct={direct.length > 0}>
           {direct.length ? (

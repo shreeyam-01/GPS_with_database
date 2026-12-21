@@ -30,6 +30,7 @@ type Props = {
   openRoute: (id: string, direction: Direction) => void;
   plan: () => void;
   locate: () => void;
+  nearby: () => void;
   distance?: number;
 };
 
@@ -67,9 +68,10 @@ export function StopBoard({
   openRoute,
   plan,
   locate,
+  nearby,
   distance,
 }: Props) {
-  const { t, name, mode, when, time } = useLanguage();
+  const { t, name, mode, when, time, distance: format } = useLanguage();
   const { index } = useNetwork();
   const moving = movingNearby(feed, index, stop, filter);
   const board = feed.board.get(stop.id) ?? [];
@@ -101,12 +103,23 @@ export function StopBoard({
             <div className="muted-info">
               <span>{t(stop.nameNe, stop.name)}</span>
               {distance !== undefined && (
-                <span className="inline-flex items-center gap-1">
+                <button
+                  className="boarding-help"
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={nearby}
+                  title={t("Compare nearby stops", "नजिकका बिसौनी तुलना गर्नुहोस्")}
+                >
                   <Navigation />
-                  {distance < 1000
-                    ? `${Math.round(distance)} m`
-                    : `${(distance / 1000).toFixed(1)} km`}
-                </span>
+                  <span>{format(distance)}</span>
+                  <span className="sr-only">
+                    {t(
+                      "straight-line distance. Compare nearby stops",
+                      "सिधा दूरी। नजिकका बिसौनी तुलना गर्नुहोस्",
+                    )}
+                  </span>
+                  <ChevronRight />
+                </button>
               )}
               <BoardingHelp stop={stop} openRoute={openRoute} />
             </div>

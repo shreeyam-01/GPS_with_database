@@ -72,8 +72,11 @@ from the compiled binary.
    Nagarkot** or **West → Pipalmod** to see departures. The pilot groups
    outer terminals by direction from Ratna Park. When a destination search
    has no match, **Browse route ends** keeps your starting stop.
-6. Use **Nearest stop** to select a stop within 5 km. Rider coordinates stay
-   in the browser. Distance is straight-line. Location permission is optional.
+6. Use **Nearest stop** or enter a destination first and tap **Find my
+   nearest stop**. Compare stops within 5 km and see which have a direct
+   ride. If a close stop opens automatically, tap the distance beside its
+   name to see alternatives. Distances are straight-line; check the walking
+   route. Location is optional and rider coordinates stay in the browser.
    Aayo [loads nearby streets](docs/geography.md#downloads-and-browser-delivery)
    as you move the map. These requests reveal the area in view to the host.
 7. Bookmark a stop or route. **Saved** works on this device as a guest.

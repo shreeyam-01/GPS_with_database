@@ -44,6 +44,7 @@ import { Coverage } from "./Coverage";
 import { Empty, type Filter, ModeFilter, RouteRow, StopRow, useSaved } from "./common";
 import { LineDetails } from "./LineDetails";
 import { useLanguage } from "./language";
+import { Nearby, nearbyStops, type RiderLocation } from "./Nearby";
 import { riderLink, type Tab, useNavigation } from "./navigation";
 import { useFeed, useNetwork } from "./network";
 import { Planner } from "./Planner";
@@ -88,6 +89,7 @@ export function Rider() {
   const [info, setInfo] = useState(false);
   const [coverage, setCoverage] = useState<{ target: SearchFor; filter: Filter }>();
   const [outside, setOutside] = useState<SearchFor>();
+  const [nearby, setNearby] = useState<SearchFor>();
   const [animate, setAnimate] = useState(true);
   const allowMotion = useSyncExternalStore(
     subscribeMotion,
@@ -105,8 +107,9 @@ export function Rider() {
   useLayoutEffect(() => {
     if (covered) handle.current?.focus({ preventScroll: true });
   }, [covered]);
-  const [location, setLocation] = useState<Point>();
-  const [notice, setNotice] = useState("");
+  const [location, setLocation] = useState<RiderLocation>();
+  const [warning, setNotice] = useState("");
+  const notice = outside ? t("No stop within 5 km.", "५ किमिभित्र बिसौनी छैन।") : warning;
   const [locating, setLocating] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const showOutage = feed.unavailable && !dismissed && !saveError && !notice && !locating;
@@ -195,6 +198,7 @@ export function Rider() {
   const available = Math.max(0, MAX_SAVED - favorites.saved.size);
   const toImport = importable.slice(0, available);
   const focusKey = [
+    network.version,
     tab,
     stop.id,
     line?.route.id,
@@ -213,6 +217,7 @@ export function Rider() {
       setLocating(false);
       setNotice("");
       setOutside(undefined);
+      setNearby(undefined);
       panel.current?.scrollTo(0, 0);
     }
   }, [focusKey]);
@@ -235,10 +240,23 @@ export function Rider() {
     return () => window.removeEventListener("keydown", target);
   }, [search, info, coverage, searchTarget]);
   useEffect(() => {
-    if (!notice || outside) return;
+    if (!warning) return;
     const timer = window.setTimeout(() => setNotice(""), 6000);
     return () => window.clearTimeout(timer);
-  }, [notice, outside]);
+  }, [warning]);
+  // A slow permission prompt must not replace a new selection or opener.
+  useEffect(() => {
+    if (search || info || coverage) {
+      locationRequest.current++;
+      setLocating(false);
+    }
+  }, [search, info, coverage]);
+  useEffect(
+    () => () => {
+      locationRequest.current++;
+    },
+    [],
+  );
   function chooseTab(to: Tab) {
     setSheet(to === "/" ? "normal" : "full");
     setFilter(undefined);
@@ -300,17 +318,18 @@ export function Rider() {
         if (request !== locationRequest.current) return;
         setLocating(false);
         const point: Point = [coords.longitude, coords.latitude];
-        const nearest = network.stops.reduce((a, b) =>
-          metres(point, a.point) < metres(point, b.point) ? a : b,
-        );
-        if (metres(point, nearest.point) > 5000) {
+        const [nearest] = nearbyStops(network.stops, point);
+        if (!nearest) {
           setLocation(undefined);
           setOutside(target);
-          setNotice(t("No stop within 5 km.", "५ किमिभित्र बिसौनी छैन।"));
           return;
         }
-        setLocation(point);
-        chooseStop(nearest, target);
+        setLocation({ point, accuracy: coords.accuracy });
+        // A geographically close stop may be across a river or on a
+        // different corridor. Let the rider compare access and service.
+        if (nearest.distance > 500 || coords.accuracy > 250 || (target === "from" && to)) {
+          setNearby(target);
+        } else chooseStop(nearest.stop, target);
       },
       () => {
         if (request !== locationRequest.current) return;
@@ -439,7 +458,7 @@ export function Rider() {
         <div className="map-frame" inert={covered} aria-hidden={covered}>
           <TransitMap
             clock={feed.clock}
-            animate={animate && allowMotion && !covered && !info && !search && !coverage}
+            animate={animate && allowMotion && !covered && !info && !search && !coverage && !nearby}
             lines={lines}
             vehicles={visible}
             stop={tab === "/" && !line ? stop : undefined}
@@ -447,7 +466,7 @@ export function Rider() {
             reverse={selection.reverse}
             vehicle={vehicle && inMap(vehicle.point) ? vehicle : undefined}
             focusKey={focusKey}
-            location={location}
+            location={location?.point}
             journey={journey}
             picking={picking}
             origin={line ? undefined : from}
@@ -561,7 +580,8 @@ export function Rider() {
                   go("/", { stop: stop.id, line: id, reverse: direction === -1 });
                 }}
                 locate={() => locate()}
-                distance={location ? metres(location, stop.point) : undefined}
+                nearby={() => setNearby("any")}
+                distance={location ? metres(location.point, stop.point) : undefined}
                 plan={() => {
                   setSheet("full");
                   go("/plan", { from: stop.id });
@@ -745,7 +765,7 @@ export function Rider() {
                   ? dismissError
                   : showOutage
                     ? () => setDismissed(true)
-                    : () => setNotice("")
+                    : () => setOutside(undefined)
               }
               aria-label={t("Dismiss", "बन्द")}
             >
@@ -900,6 +920,17 @@ export function Rider() {
           </div>
         </Modal>
       )}
+      {location && nearby && (
+        <Nearby
+          location={location}
+          otherStop={nearby === "from" ? to : undefined}
+          close={() => setNearby(undefined)}
+          pick={(s) => {
+            setNearby(undefined);
+            chooseStop(s, nearby);
+          }}
+        />
+      )}
       {coverage && (
         <Coverage
           key={`${network.version}:${coverage.filter}`}
@@ -910,6 +941,7 @@ export function Rider() {
             setCoverage(undefined);
             setInfo(false);
             setNotice("");
+            setOutside(undefined);
             chooseStop(s, coverage.target);
             setFilter(coverage.filter);
           }}

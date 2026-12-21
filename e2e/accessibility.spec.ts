@@ -57,6 +57,15 @@ test("rider screens and stop search pass the automated accessibility checks", as
   await search.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(trigger).toBeFocused();
+  await page.context().grantPermissions(["geolocation"]);
+  await page.context().setGeolocation({ longitude: 85.515, latitude: 27.744, accuracy: 10 });
+  await page.getByRole("button", { name: "Nearest stop", exact: true }).click();
+  const nearby = page.getByRole("dialog", { name: "Nearby stops" });
+  await expect(nearby.getByText("Nagarkot")).toBeVisible();
+  await check(page, "Nearby stops and distances");
+  await nearby.getByRole("button", { name: /^Nagarkot / }).click();
+  await expect(page.getByRole("heading", { name: "Nagarkot" })).toBeVisible();
+  await check(page, "Departure board with distance and boarding guidance");
   for (const [url, title] of [
     ["/routes", "Routes"],
     ["/routes?line=B1", "Bhaktapur"],

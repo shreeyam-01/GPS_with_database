@@ -328,9 +328,6 @@
   font-size: 14px;
   margin-top: 5px;
 }
-.muted-info :where(span + span) {
-  font-size: 12px;
-}
 .muted-info svg.lucide {
   width: 13px;
   height: 13px;
@@ -1165,14 +1162,18 @@
   color: var(--color-accent);
   text-decoration: underline;
 }
-.coverage {
+.coverage,
+.nearby-details {
   padding: 18px var(--pad) 0;
 }
-.coverage h3 {
+.coverage h3,
+.nearby-details h3 {
   font-size: 18px;
   font-weight: 680;
   letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
 }
+.nearby-details p,
 .coverage p,
 .coverage legend {
   font-size: 13px;

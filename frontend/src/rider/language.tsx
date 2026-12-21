@@ -34,6 +34,8 @@ function language(ne: boolean, toggle: () => void) {
     mode: (mode: Mode) => modes[mode][ne ? 1 : 0],
     time: (at: number) => format.format(at),
     min: (n: number) => t(`${n} min`, `${n} मिनेट`),
+    distance: (m: number) =>
+      m < 1000 ? `${Math.round(m)} ${t("m", "मि")}` : `${(m / 1000).toFixed(1)} ${t("km", "किमि")}`,
     when: (seconds: number) =>
       seconds < 35
         ? t("Due", "आउँदै")

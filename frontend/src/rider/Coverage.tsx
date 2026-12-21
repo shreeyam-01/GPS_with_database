@@ -233,7 +233,7 @@ export function Coverage({ filter, otherStop, pick, close }: Props) {
               key={stop.id}
               stop={stop}
               direct={direct && (direct.get(stop.id) ?? [])}
-              ending={routes}
+              lines={routes}
               onSelect={() => pick(stop)}
             />
           )}
