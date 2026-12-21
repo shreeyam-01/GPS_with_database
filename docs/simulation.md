@@ -58,8 +58,8 @@ refuses to open a demo database.
 ## What happens on the wire
 
 1. At startup the simulator assigns units to routes round-robin and spaces
-   them evenly in time on each line. The bundled network has 22 units on
-   each of 22 routes and 23 on each of the other two. A fleet smaller than
+   them evenly in time on each line. With 530 units the bundled network
+   has 14 on the first ten routes and 13 on the remaining 30. A fleet smaller than
    the number of routes leaves the last routes unserved.
 2. A unit follows the route polyline at the configured speed, waits 12 s
    at intermediate stops and changes direction during a 45 s terminal
@@ -100,11 +100,14 @@ bun run test:journeys
 ```
 
 This deterministic check fixes time at `2026-01-01T00:00:00Z` and calls the
-fleet store directly. It compares all 20,880 ordered pairs of distinct pilot
+fleet store directly. It compares all 36,672 ordered pairs of distinct pilot
 stops with an independent earliest-arrival calculation over the continuous
 vehicle schedules. Each predicted boarding and arrival must place the
 assigned unit within one metre of the stop, and each change must allow at
 least four minutes. The final arrival must be within 100 ms of the reference
-to allow for GPS projection and rounding. This checks consistency of the
+to allow for GPS projection and rounding. It also checks every direct route
+and vehicle against the schedule, including slower departures and return
+trips. It verifies direction, departure order and each vehicle's position
+at both stops. This checks consistency of the
 model. Real ETA accuracy needs field observations. The separate
 [live smoke test](../tools/live-smoke.ts) exercises the compiled HTTP server.

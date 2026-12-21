@@ -61,8 +61,8 @@ or a custom route catalogue use the separate server in `README.md`.
 
 ## Data and software
 
-The 530 simulated vehicles use 24 illustrative pilot routes. This is a
-historical sizing estimate, not a current fleet count. Check local service,
+The 530 simulated vehicles use 40 illustrative pilot routes. The fleet
+size is based on a 2012 estimate. Check local service,
 fares and boarding points with an operator before travelling.
 
 Map and pilot geographic data © OpenStreetMap contributors, ODbL 1.0.

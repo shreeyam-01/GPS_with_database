@@ -23,11 +23,20 @@ test("Baneshwor aliases lead to two directions, with or without a timed departur
   await expect(guide.getByRole("button", { name: /Towards Bhaktapur/ })).toContainText(
     "Shantinagar",
   );
-  await expect(guide.getByRole("button", { name: /Towards Ratna Park/ })).toContainText(
+  await expect(guide.getByRole("button", { name: /^B1 Towards Ratna Park/ })).toContainText(
     "Babar Mahal",
   );
+  await expect(guide.getByRole("button", { name: /^B12 Towards Ratna Park/ })).toContainText(
+    "Buddhanagar",
+  );
+  await expect(guide.getByRole("button", { name: /Towards Banepa Tindobato/ })).toContainText(
+    "Minbhawan",
+  );
+  await expect(guide.getByRole("button", { name: /Towards Tribhuvan Airport/ })).toContainText(
+    "Minbhawan",
+  );
   await expect(guide.getByText("Fixed stop")).toHaveCount(0);
-  await guide.getByRole("button", { name: /Towards Ratna Park/ }).click();
+  await guide.getByRole("button", { name: /^B1 Towards Ratna Park/ }).click();
   await expect(page.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
   await page.route("**/api/live", (route) => route.fulfill({ status: 503 }));
   await page.goto("/?stop=tinkune");
@@ -41,6 +50,9 @@ test("Baneshwor aliases lead to two directions, with or without a timed departur
 test("a transfer uses the instructions for that route and direction only", async ({ page }) => {
   const network: Network = await (await page.request.get("/api/network")).json();
   network.source = "operator";
+  // This operator offers a change at Tinkune. The pilot also has a direct B15.
+  network.routes = network.routes.filter((r) => r.id === "B1" || r.id === "B4");
+  network.stops = network.stops.filter((s) => network.routes.some((r) => r.stops.includes(s.id)));
   const b4 = network.routes.find((route) => route.id === "B4");
   if (!b4) throw new Error("Missing airport route");
   b4.boarding = [

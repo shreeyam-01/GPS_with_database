@@ -40,9 +40,11 @@ test("the pilot round-trips with stable IDs, Nepali conjuncts and a mode-specifi
   expect(bundled.version).toEqual(external.version);
   expect(bundled.version).not.toEqual(validateCatalogue(pilot, true).version);
   expect(bundled.source).toBe("pilot");
-  expect(bundled.stops.size).toBe(145);
+  expect(bundled.stops.size).toBe(192);
+  expect(bundled.lines.size).toBe(40);
+  expect([...bundled.serving.values()].filter((lines) => lines.length > 1)).toHaveLength(113);
   expect(bundled.stops.get("thulo-bharyang")?.nameNe).toBe("ठूलो भर्‍याङ");
-  expect(pilot.stops.filter((s) => s.nearbyNode)).toHaveLength(130);
+  expect(pilot.stops.filter((s) => s.nearbyNode)).toHaveLength(172);
   const area = bundled.stops.get("new-baneshwor");
   expect(area?.nearbyNode).toBe(8777125098);
   expect(area?.aliases).toContain("Naya Baneshwar");

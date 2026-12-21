@@ -14,7 +14,7 @@ const button = (parent: Page | Locator, name: string) =>
   parent.getByRole("button", { name, exact: true });
 const panel = (page: Page) => page.getByRole("complementary");
 
-test("browse departures from a saved stop, compare three lines and reverse the trip", async ({
+test("browse departures from a saved stop, compare four lines and reverse the trip", async ({
   page,
 }) => {
   await page.goto("/?stop=koteshwor");
@@ -29,8 +29,13 @@ test("browse departures from a saved stop, compare three lines and reverse the t
   await expect(trip.getByRole("button", { name: /^Tinkune .*Direct/ })).toBeVisible();
   await trip.getByRole("button", { name: /^Tinkune / }).click();
   await expect(page).toHaveURL("/plan?from=koteshwor&to=tinkune&direct=true");
-  await expect(trip.getByRole("heading", { name: "3 direct routes" })).toBeVisible();
-  for (const name of ["B1 · Ratna Park", "B4 · Tribhuvan Airport", "B5 · Gongabu"]) {
+  await expect(trip.getByRole("heading", { name: "4 direct routes" })).toBeVisible();
+  for (const name of [
+    "B1 · Ratna Park",
+    "B4 · Tribhuvan Airport",
+    "B5 · Gongabu",
+    "B12 · Ratna Park",
+  ]) {
     const line = trip.getByRole("region", { name });
     await expect(line.getByRole("button", { name: /KTM .*Departs .*Arrives/ })).toHaveCount(2);
   }
@@ -56,7 +61,12 @@ test("browse departures from a saved stop, compare three lines and reverse the t
   await button(trip, "Back").click();
   await button(trip, "Swap stops").click();
   await expect(page).toHaveURL("/plan?from=tinkune&to=koteshwor&direct=true");
-  for (const name of ["B1 · Bhaktapur", "B4 · Kalanki", "B5 · Koteshwor"]) {
+  for (const name of [
+    "B1 · Bhaktapur",
+    "B4 · Kalanki",
+    "B5 · Koteshwor",
+    "B12 · Banepa Tindobato",
+  ]) {
     await expect(trip.getByRole("region", { name })).toBeVisible();
   }
   await expect(route).toHaveCount(0);

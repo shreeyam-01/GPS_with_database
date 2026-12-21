@@ -53,18 +53,38 @@ test("the default fleet has unique identities and uses all service types", async
 });
 
 test("the stop after a simulated turn is served without a detour or a second fare", () => {
-  const now = Date.UTC(2026, 0, 1);
+  // Start one B3 just short of Gokarna. A through bus also serves these
+  // stops, so relying on fleet order could exercise the wrong trip.
+  const unit = simulate(network, routes.length).find((u) => u.vehicle.routeId === "B3");
+  if (!unit) throw new Error("Missing B3");
+  unit.offset = 0;
+  const { cycle, line, segments } = unit.schedule;
+  const now = Math.round((cycle / 2 - 25) * 1000);
+  const to = line.offsets[line.route.stops.indexOf("attarkhel")];
+  const expected = segments.find((s) => s.direction === -1 && s.from !== to && s.to === to);
+  if (!expected) throw new Error("Missing return to Attarkhel");
   using db = openDatabase(":memory:", true);
   const store = new FleetStore(db, network);
-  const units = simulate(network, 600);
-  store.provision(units);
-  for (const unit of units) store.ingest(sample(unit, now), unit.token, now);
-  const board = departures(network, store.snapshot(now).vehicles, now);
+  store.provision([unit]);
+  store.ingest(sample(unit, now), unit.token, now);
+  const { vehicles } = store.snapshot(now);
+  expect(vehicles[0].direction).toBe(1);
+  const board = departures(network, vehicles, now);
   const trip = plan(network, board, "hanuman-chowk", "attarkhel", now)[0];
   expect(trip.fare).toBe(35);
   expect(trip.legs).toHaveLength(1);
-  expect(trip.legs[0].vehicleId).toBe("demo-0075");
-  expect(Math.round(((trip.arrival ?? 0) - now) / 1000)).toBe(339);
+  expect(trip.legs[0]).toMatchObject({ vehicleId: unit.vehicle.id, direction: -1 });
+  expect(Math.abs((trip.arrival ?? 0) - expected.end * 1000)).toBeLessThan(2);
+});
+
+test("the default fleet offers both directions at every intermediate stop", async () => {
+  const now = Date.UTC(2026, 0, 1);
+  using db = openDatabase(":memory:", true);
+  const store = new FleetStore(db, network);
+  const units = simulate(network, (await settings({}, true)).size);
+  store.provision(units);
+  for (const unit of units) store.ingest(sample(unit, now), unit.token, now);
+  const board = departures(network, store.snapshot(now).vehicles, now);
   for (const line of network.lines.values()) {
     for (const [i, stop] of line.stops.entries()) {
       for (const direction of [1, -1]) {

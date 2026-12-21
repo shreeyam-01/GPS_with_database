@@ -118,9 +118,13 @@ test("an operator checks each direction before registering on a fixed route", as
   const search = page.getByRole("searchbox", { name: "Search routes" });
   await search.fill("Naya Baneshwar");
   const line = page.getByRole("button", { name: /^B1 Ratna Park .* Bhaktapur/ });
-  await expect(line).toContainText("25 assigned");
-  await expect(line).toContainText("25 live");
-  await expect(page.getByRole("listitem")).toHaveCount(1);
+  await expect(line).toContainText("15 assigned");
+  await expect(line).toContainText("15 live");
+  await expect(page.getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: /^B12 Ratna Park .* Banepa/ })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^B15 Kalanki .* Tribhuvan Airport/ }),
+  ).toBeVisible();
   await page.getByLabel("Vehicle type").selectOption("tempo");
   await expect(page.getByText("No matches")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
@@ -132,8 +136,8 @@ test("an operator checks each direction before registering on a fixed route", as
   await expect(details.getByRole("listitem").first()).toContainText("Ratna Park");
   await details.getByRole("button", { name: "Reverse stop order" }).click();
   await expect(details.getByRole("listitem").first()).toContainText("Bhaktapur");
-  await details.getByRole("button", { name: "Vehicles (25)" }).click();
-  await expect(page.getByText("1–12 of 25")).toBeVisible();
+  await details.getByRole("button", { name: "Vehicles (15)" }).click();
+  await expect(page.getByText("1–12 of 15")).toBeVisible();
   await expect(page.getByText(/Route B1 only/)).toBeVisible();
   await expect(page.locator(".aa-route")).toHaveCount(12);
   for (const item of await page.locator(".aa-route").allTextContents())

@@ -1,10 +1,10 @@
 # Greater Kathmandu Valley pilot network
 
-**Illustrative, non-official data for testing.** These 24 bidirectional corridors and 145
+**Illustrative, non-official data for testing.** These 40 bidirectional corridors and 192
 stop areas are a simulation. No operator has confirmed the routes, boarding points,
 vehicle types, fares or travel times. Do not use them to plan a real journey.
 
-The nine lines serving Ratna Park share `ratna-park`. B1 runs east through
+The 15 lines serving Ratna Park share `ratna-park`. B1 runs east through
 Maitighar, New Baneshwor and Koteshwor to Bhaktapur. B4–B6 cover overlapping
 sections of Ring Road. For example, a simulated rider from Kirtipur can change
 from M1 to B4 at Balkhu to reach Tribhuvan Airport. Only shared stop IDs
@@ -22,9 +22,12 @@ A **route** fixes the vehicle type, path, stop order and terminals. A vehicle
 serves one route at a time. A **stop area** is a place riders recognise.
 Several bays on different roads can share a single area. For example, search
 `Naya Baneshwar` or `नयाँ बानेश्वर`, then select **Where to board**.
-On pilot B1 the next landmark towards Bhaktapur is Shantinagar; towards Ratna
-Park it is Babar Mahal. **Old Baneshwor** is a different area. The same
-direction check is available on each leg in **Plan trip**.
+On pilot B1 the next listed stop towards Bhaktapur is Shantinagar; towards
+Ratna Park it is Babar Mahal. B12 also goes to Ratna Park, with an additional
+stop at Buddhanagar. In the other direction, B12 and B15 both call at
+Minbhawan and Tinkune, then split towards Banepa and the airport. Choose
+**Where to?** to see which vehicles reach your destination. **Old Baneshwor**
+is a different area. Check each leg's direction in **Plan trip**.
 
 The distinction matters in Kathmandu:
 
@@ -40,7 +43,7 @@ The distinction matters in Kathmandu:
   This follows the distinction between a stop and `continuous_pickup` in
   the [GTFS reference](https://gtfs.org/documentation/schedule/reference/#routestxt).
 - **Mapped stop nearby** means the January extract has a qualifying transport
-  node within 100 m of the pin (130 areas). The other 15 say **Approximate
+  node within 100 m of the pin (172 areas). The other 20 say **Approximate
   stop area**. Neither establishes service or the boarding side. For example,
   [New Baneshwar Chowk](https://www.openstreetmap.org/node/8777125098) is
   about 39 m from the pilot pin. A `stop_position` can be in the road.
@@ -82,10 +85,18 @@ references and distances; it cannot verify a claim about a bay.
 
 ## Valley connections
 
-The pilot covers selected approaches to the valley and its urban centres within
-the map bounds `[85.17, 27.54, 85.53, 27.83]` (west, south, east, north).
-There are 59 stops shared by at least two lines. Each of the ten outer corridors
-connects directly to the original network:
+The pilot covers selected approaches to the valley and its urban centres.
+The street map spans `[85.17, 27.54, 85.53, 27.83]` (west, south, east,
+north). The outermost stop areas are Pipalmod, Lele, Pangrebas and
+Shivapuri Park respectively. Some roads reach well past the last listed
+stop. There is no implied service between corridors or beyond their
+terminals. The eastern examples continue past Sanga towards Banepa in
+Kavrepalanchok and up to Nagarkot, without covering the wider district.
+
+There are 113 areas shared by at least two lines. Each of the following
+corridors connects directly to one of the first 14 lines, even when a
+closer interchange is available. For example, to get from New Baneshwor
+to Nagarkot, use B1 or B12 to Suryabinayak and change to S6.
 
 | Line | Corridor | Example transfer |
 | --- | --- | --- |
@@ -99,6 +110,29 @@ connects directly to the original network:
 | S5 | Suryabinayak – Jagati – Kamal Binayak – Changu Narayan | B1 at Suryabinayak |
 | M5 | Gongabu – Basundhara – Dhapasi – Tokha | M2 at Gongabu |
 | M6 | Chabahil – Saat Tale – Kapan – Aakashdhara | B5 at Chabahil |
+| B12 | Ratna Park – New Baneshwor – Koteshwor – Sanga – Banepa Tindobato | B4 at Koteshwor |
+| B13 | Ratna Park – Old Baneshwor – Chabahil – Gokarna – Sundarijal | B5 at Chabahil |
+| B14 | Ratna Park – NAC – Balkhu – Chobhar Gate – Taudaha – Pharping | B4 at Balkhu |
+| B15 | Kalanki – Maitighar – New Baneshwor – Tinkune – Tribhuvan Airport | T1 at Maitighar |
+| B16 | Thankot – Kalanki – Balaju – Maharajgunj – Budhanilkantha – Shivapuri Park | M2 at Balaju |
+| B17 | Jamal – NAC – Lagankhel – Chapagaun – Tika Bhairab – Lele | M3 at Lagankhel |
+| B18 | Ratna Park – NAC – Lagankhel – Satdobato – Godawari | B4 at Satdobato |
+| B19 | Kalanki – Thankot – Nagdhunga – Pipalmod | S2 at Kalanki |
+| S6 | Suryabinayak – Kamal Binayak – Kharipati – Telkot – Nagarkot | B1 at Suryabinayak |
+| S7 | Ekantakuna – Nakkhu – Bhaisepati – Chhampi – Tika Bhairab | B4 at Ekantakuna |
+| S8 | Gongabu – Balaju – Mudkhu – Tinpiple | M2 at Balaju |
+| S9 | Jorpati – Danchhi – Sankhu – Pauwa – Pangrebas | B3 at Jorpati |
+| S10 | Ratna Park – Balkhu – Kirtipur – Bhatkepati | B4 at Balkhu |
+| M7 | Gongabu – Balaju – Sesmati – Dhakaltar – Kavresthali | B6 at Gongabu |
+| M8 | Kalanki – Naikap – Satungal – Matatirtha | B4 at Kalanki |
+| M9 | Ratna Park – Lainchaur – Balaju – Phutung School | B6 at Balaju |
+
+The 16 additions starting with B12 retain the first 24 routes' paths and
+all 145 previous stop coordinates. Of the 47 added areas, Nayapati,
+Taudaha, Chalnakhel, Bhaisepati and Mudkhu use road points near named
+localities with no qualifying transport node within 100 m. The remaining
+42 have a nearby node. Distinct areas include Bansbari in Kathmandu and
+Bansbari (Bhaktapur) on S6, and two different Sorhakhutte stops.
 
 ## Sources and rights
 
@@ -122,6 +156,25 @@ nodes in that snapshot. Examples:
   to Tika Bhairab is a pilot choice.
 - [3102120](https://www.openstreetmap.org/relation/3102120) includes Lagankhel,
   Imadol, Lubhu and Lamatar (S3).
+- [2988891](https://www.openstreetmap.org/relation/2988891) includes Buddhanagar,
+  Naya Baneshwar, Minbhawan, Sanga, Bansdol and Banepa Tindobato on a longer
+  route towards Panauti. B12 ends at [Tindobato](https://www.openstreetmap.org/node/1446092259).
+- [2282101](https://www.openstreetmap.org/relation/2282101) links Ratna Park,
+  Chabahil, Boudha, Jorpati and Sundarijal (B13).
+  [2989012](https://www.openstreetmap.org/relation/2989012) includes Balkhu,
+  TU Gate, Chobhar Gate and Pharping on the way towards Dakshinkali (B14).
+- [3100600](https://www.openstreetmap.org/relation/3100600) includes
+  Maitighar, Naya Baneshwar, Tinkune, Sinamangal and the airport (B15).
+  [2301205](https://www.openstreetmap.org/relation/2301205) includes Bansbari,
+  Budhanilkantha and Shivapuri Park (part of B16).
+- [2988930](https://www.openstreetmap.org/relation/2988930) names Kamal
+  Binayak and Nagarkot but has only one stop node in the extract. The S6
+  trace uses road data and separate nodes such as [Telkot](https://www.openstreetmap.org/node/4404519011)
+  and [Nagarkot](https://www.openstreetmap.org/node/317531970). Other outer
+  anchors include [Pangrebas](https://www.openstreetmap.org/node/4663114289),
+  [Lele](https://www.openstreetmap.org/node/2865967517),
+  [Pipalmod](https://www.openstreetmap.org/node/5094137123) and
+  [Kavresthali](https://www.openstreetmap.org/node/5463917121).
 
 These are geographic cross-checks. The generator does not import relation
 geometry, stop order or service information. Line codes, sequences, operating

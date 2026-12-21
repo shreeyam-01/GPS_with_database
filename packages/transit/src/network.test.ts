@@ -41,12 +41,51 @@ test("Greater Kathmandu corridors connect to existing transfer stops", () => {
     ["S5", "suryabinayak", "changu-narayan"],
     ["M5", "gongabu", "tokha"],
     ["M6", "chabahil", "kapan"],
+    ["B12", "new-baneshwor", "banepa"],
+    ["B13", "jorpati", "sundarijal"],
+    ["B14", "balkhu", "pharping"],
+    ["B15", "new-baneshwor", "tribhuvan-airport"],
+    ["B16", "maharajgunj", "shivapuri"],
+    ["B17", "satdobato", "lele"],
+    ["B18", "ratna-park", "godawari"],
+    ["B19", "kalanki", "pipalmod"],
+    ["S6", "suryabinayak", "nagarkot"],
+    ["S7", "ekantakuna", "chhampi"],
+    ["S8", "balaju", "tinpiple"],
+    ["S9", "jorpati", "pangrebas"],
+    ["S10", "kirtipur", "bhatkepati"],
+    ["M7", "gongabu", "kavresthali"],
+    ["M8", "kalanki", "matatirtha"],
+    ["M9", "balaju", "phutung"],
   ]) {
     const line = routes.find((r) => r.id === code);
     expect(hubs.has(hub)).toBe(true);
     expect(line?.stops).toContain(hub);
     expect(line?.stops).toContain(destination);
   }
+});
+
+test("the pilot reaches mapped stops around the Valley and preserves distinct local names", () => {
+  for (const [id, lon, lat] of [
+    ["shivapuri", 85.37042, 27.79106],
+    ["pangrebas", 85.52554, 27.76379],
+    ["nagarkot", 85.51911, 27.71844],
+    ["banepa", 85.51865, 27.63124],
+    ["lele", 85.34084, 27.56835],
+    ["pharping", 85.26471, 27.61305],
+    ["pipalmod", 85.1978, 27.71663],
+    ["tinpiple", 85.27785, 27.77775],
+  ] as const) {
+    const area = byId.get(id);
+    if (!area) throw new Error(`Missing ${id}`);
+    expect(area.nearbyNode).toBeGreaterThan(0);
+    expect(area.point[0]).toBeCloseTo(lon, 3);
+    expect(area.point[1]).toBeCloseTo(lat, 3);
+  }
+  expect(byId.get("bansbari")?.name).toBe("Bansbari");
+  expect(byId.get("bansbari-bhaktapur")?.nameNe).toContain("भक्तपुर");
+  expect(byId.get("sorhakhutte-lalitpur")?.name).toContain("Lalitpur");
+  expect(byId.get("taudaha")?.nearbyNode).toBeUndefined();
 });
 
 test("all stops reachable from Ratna Park using shared stops in either direction", () => {

@@ -8,8 +8,8 @@ Operators register vehicles, assign GPS devices and check incoming reports.
 The same server runs a local simulation without any hardware. There is no
 booking or payment flow.
 
-The [OpenStreetMap streets](docs/geography.md) are real. The [24 pilot
-routes, 145 stop areas and fares](docs/network.md) are illustrative. Confirm
+The [OpenStreetMap streets](docs/geography.md) are real. The [40 pilot
+routes, 192 stop areas and fares](docs/network.md) are illustrative. Confirm
 boarding points, operating patterns and prices with an operator before using
 the system for travel.
 
@@ -53,7 +53,7 @@ from the compiled binary.
    choose **Koteshwor**. Or open **Plan trip** and select a saved, nearby
    or mapped stop. **Direct** shows places you can reach in one vehicle.
    **All stops** includes destinations where you may have to change.
-2. Compare the three lines from [Koteshwor to Tinkune](http://127.0.0.1:3000/plan?from=koteshwor&to=tinkune).
+2. Compare the four lines from [Koteshwor to Tinkune](http://127.0.0.1:3000/plan?from=koteshwor&to=tinkune).
    Check the destination sign and **Where to board**. **Departs** is the
    estimated time at your stop; **Arrives** is for where you get off.
    **After turnaround** means a later simulated run. A line stays listed
