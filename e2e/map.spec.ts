@@ -347,6 +347,7 @@ for (const [line, terminal, stop] of [
     await page.evaluate(() => document.fonts.ready);
     for (const [width, height] of [
       [320, 533],
+      [480, 320],
       [568, 320],
       [780, 360],
       [800, 600],
@@ -550,6 +551,7 @@ test("all layer choices fit on short screens and closing restores keyboard acces
   await page.evaluate(() => document.fonts.ready);
   for (const [width, height] of [
     [320, 480],
+    [480, 320],
     [568, 320],
     [780, 360],
     [390, 844],

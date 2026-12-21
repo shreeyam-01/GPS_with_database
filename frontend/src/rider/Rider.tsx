@@ -42,7 +42,7 @@ import { usePreventClickAfterDrag } from "../map/gestures";
 import { TransitMap } from "../map/TransitMap";
 import { inMap } from "../map/viewport";
 import { useAccount } from "./account";
-import { approaches } from "./approaches";
+import { approaches, lineRides } from "./approaches";
 import { Coverage } from "./Coverage";
 import { Empty, type Filter, ModeFilter, RouteRow, StopRow, useSaved } from "./common";
 import { LineDetails } from "./LineDetails";
@@ -66,7 +66,7 @@ const tabs = [
 type Sheet = "compact" | "normal" | "full";
 
 // Match the bottom sheet layout. Short landscape screens keep a side panel.
-const overlay = window.matchMedia("(max-width: 519px), (max-width: 760px) and (min-height: 521px)");
+const overlay = window.matchMedia("(width < 480px), (max-width: 760px) and (height > 520px)");
 const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
 function subscribeMotion(update: () => void) {
   motion.addEventListener("change", update);
@@ -161,6 +161,12 @@ export function Rider() {
     : (selection.option ?? 0);
   const active = options[preferredOption] ? preferredOption : 0;
   const journey = line ? undefined : options[active];
+  // The option in a saved link can disappear between updates. Carry the
+  // choice actually shown on screen when the rider opens a leg or marker.
+  const rideSelection =
+    journey && active !== preferredOption
+      ? { ...selection, option: undefined, direct: undefined }
+      : selection;
   const lines = useMemo(
     () =>
       [...index.lines.values()].filter(
@@ -186,6 +192,13 @@ export function Rider() {
         : undefined;
     return { approaching: approaches(journey, toChange ?? direct, feed.board), toChange };
   }, [index, journey, direct, feed.board]);
+  // Keep all the line's markers inspectable, but only offer boarding on
+  // current runs that still serve the selected part of the trip.
+  const alternatives = useMemo(
+    () =>
+      tab === "/plan" && line ? lineRides(index, feed.board, feed.now, line, selection) : undefined,
+    [tab, line, index, feed.board, feed.now, selection],
+  );
   const visible = useMemo(() => {
     if (picking) return [];
     if (approaching)
@@ -228,19 +241,28 @@ export function Rider() {
     selection.option,
     selection.direct,
   ].join(":");
-  const previousKey = useRef(focusKey);
+  const [reopened, setReopened] = useState(0);
+  const panelKey = `${focusKey}:${reopened}`;
+  const previousKey = useRef(panelKey);
   const locationRequest = useRef(0);
-  useEffect(() => {
-    if (previousKey.current !== focusKey) {
-      previousKey.current = focusKey;
+  useLayoutEffect(() => {
+    if (previousKey.current !== panelKey) {
+      previousKey.current = panelKey;
       locationRequest.current++;
       setLocating(false);
       setNotice("");
       setOutside(undefined);
       setNearby(undefined);
-      panel.current?.scrollTo(0, 0);
+      const body = panel.current;
+      body?.scrollTo(0, 0);
+      const card = body?.querySelector<HTMLElement>(".vehicle-card");
+      card?.focus({ preventScroll: true });
+      // Wait for a resizing sheet to reach its final height. Scrolling
+      // against the previous height can push the route sign out of view.
+      if (card && !body?.parentElement?.getAnimations().length)
+        card.querySelector(".alight-selection")?.scrollIntoView({ block: "nearest" });
     }
-  }, [focusKey]);
+  }, [panelKey]);
   useEffect(() => {
     const target = (event: KeyboardEvent) => {
       if (
@@ -300,7 +322,7 @@ export function Rider() {
   function openLeg(leg: Leg) {
     setSheet("normal");
     go(tab, {
-      ...selection,
+      ...rideSelection,
       line: leg.line.route.id,
       vehicle: leg.vehicleId ?? undefined,
       boarding: leg.from.id,
@@ -328,15 +350,15 @@ export function Rider() {
     }
     chooseStop(s, target);
   }
-  function revealCard() {
+  function revealCard(v: TrackedVehicle) {
     setSheet("normal");
     setSearch(null);
-    panel.current?.scrollTo(0, 0);
+    if (v.id === vehicle?.id) setReopened((n) => n + 1);
   }
   function showVehicle(v: TrackedVehicle, departure?: Arrival, alight?: Stop) {
-    revealCard();
+    revealCard(v);
     go(tab, {
-      ...selection,
+      ...rideSelection,
       line: v.routeId,
       vehicle: v.id,
       reverse: departure ? departure.direction === -1 : undefined,
@@ -348,8 +370,8 @@ export function Rider() {
   function selectVehicle(v: TrackedVehicle) {
     // The same vehicle can be selected again from the map, list or search.
     // Only “Track current trip” should discard a scheduled return ride.
-    if (v.id === vehicle?.id) return revealCard();
-    const ride = approaching?.get(v.id);
+    if (v.id === vehicle?.id) return revealCard(v);
+    const ride = (approaching ?? alternatives)?.get(v.id);
     const departure =
       tab === "/" && !line
         ? feed.board.get(stop.id)?.find((a) => !a.afterTurn && a.vehicle.id === v.id)
@@ -415,7 +437,12 @@ export function Rider() {
   }
 
   return (
-    <div className="rider" data-sheet={sheet} data-trip={covered && Boolean(journey)}>
+    <div
+      className="rider"
+      data-sheet={sheet}
+      data-trip={covered && Boolean(journey)}
+      data-ride={Boolean(vehicle && selection.alight && tab === "/plan")}
+    >
       <header className="rider-header">
         <button
           type="button"
@@ -547,7 +574,21 @@ export function Rider() {
             {time(feed.now)} NPT
           </div>
         </div>
-        <aside className="panel" aria-label={t("Travel information", "यात्रा जानकारी")}>
+        <aside
+          className="panel"
+          aria-label={t("Travel information", "यात्रा जानकारी")}
+          onTransitionEnd={(e) => {
+            // Leave the rider alone if they have already scrolled or moved focus.
+            if (
+              e.target === e.currentTarget &&
+              e.propertyName === "height" &&
+              panel.current?.scrollTop === 0
+            )
+              panel.current
+                .querySelector(".vehicle-card:focus .alight-selection")
+                ?.scrollIntoView({ block: "nearest" });
+          }}
+        >
           <button
             {...handleEvents}
             type="button"
@@ -586,18 +627,19 @@ export function Rider() {
                 feed={feed}
                 favorites={favorites}
                 selection={selection}
+                alternatives={alternatives}
                 vehicle={vehicle}
                 missing={Boolean(selection.vehicle && !vehicle)}
                 onVehicle={selectVehicle}
                 trackCurrent={showVehicle}
                 onStop={(s) => chooseStop(s)}
                 onContinue={tab === "/plan" && from && to && from !== to ? continueFrom : undefined}
-                showLine={(reverse) =>
+                showLine={(reverse, keepRide) =>
                   go(tab, {
                     ...selection,
                     vehicle: undefined,
-                    boarding: undefined,
-                    alight: undefined,
+                    boarding: keepRide && tab === "/plan" ? selection.boarding : undefined,
+                    alight: keepRide && tab === "/plan" ? selection.alight : undefined,
                     at: undefined,
                     reverse,
                   })

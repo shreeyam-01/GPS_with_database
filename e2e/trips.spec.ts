@@ -156,6 +156,8 @@ test("search marks delayed and off-route signals before a rider opens the vehicl
 
 test("offline notice leaves the last route and a small phone's destination field usable", async ({
   page,
+  browserName,
+  isMobile,
 }) => {
   let offline = true;
   await page.route("**/api/live", (r) => (offline ? r.fulfill({ status: 503 }) : r.continue()));
@@ -166,6 +168,57 @@ test("offline notice leaves the last route and a small phone's destination field
   const panel = page.getByRole("complementary");
   await panel.getByRole("button", { name: /M6.*Aakashdhara/ }).click();
   await expect(panel.getByRole("heading", { name: "Aakashdhara" })).toBeVisible();
+  // A cutout and the offline banner both reduce the space for map controls.
+  await page.setViewportSize({ width: 844, height: 390 });
+  const screen =
+    isMobile && browserName === "chromium" ? await page.context().newCDPSession(page) : null;
+  if (screen) {
+    await screen.send("Emulation.setSafeAreaInsetsOverride", {
+      insets: { left: 47, right: 47, bottom: 21 },
+    });
+    await expect
+      .poll(() =>
+        page.locator(".rider-header, .transit-map, .service-notice").evaluateAll(
+          (elements) =>
+            elements.length === 3 &&
+            elements.every((el) => {
+              const { left, right, bottom } = el.getBoundingClientRect();
+              return left >= 47 && right <= 844 - 47 && bottom <= 390 - 21;
+            }),
+        ),
+      )
+      .toBe(true);
+  }
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await page.getByRole("button", { name: "Recenter" }).click();
+  const menu = page.locator(".layer-options");
+  for (const [width, height, top, bottom] of [
+    [480, 320, 0, 0],
+    [375, 600, 24, 16],
+  ]) {
+    await screen?.send("Emulation.setSafeAreaInsetsOverride", {
+      insets: { top, bottom, left: 0, right: 0 },
+    });
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: "Map layers" }).click();
+    await expect(menu.getByRole("button")).toHaveCount(5);
+    await expect
+      .poll(() =>
+        menu.evaluate((el) => {
+          const scale = document.querySelector(".map-scale")?.getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          return (
+            el.scrollHeight <= el.clientHeight + 1 &&
+            scale &&
+            (box.bottom <= scale.top || box.left >= scale.right)
+          );
+        }),
+      )
+      .toBe(true);
+    await menu.getByRole("button", { name: "Zoom out" }).click();
+    await page.keyboard.press("Escape");
+  }
+  await screen?.detach();
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/plan");
   await expect(page.getByText(/Vehicle updates unavailable/)).toBeVisible();

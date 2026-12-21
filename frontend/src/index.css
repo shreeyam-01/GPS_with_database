@@ -33,6 +33,20 @@ body,
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* Keep the usable viewport consistent across the rider, driver and fleet
+   screens. Fixed navigation and native dialogs also need the viewport insets. */
+#root {
+  --safe-area: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  --safe-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  --safe-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+  height: 100dvh;
+  padding: var(--safe-area);
+  container: usable / size;
+}
+dialog:modal {
+  inset: var(--safe-area);
+}
 body {
   font-family: var(--font-sans);
   color: var(--color-ink);

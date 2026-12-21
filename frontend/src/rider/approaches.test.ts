@@ -10,7 +10,7 @@ import {
   type TrackedVehicle,
 } from "@aayo/transit";
 import { routes, stops } from "@aayo/transit/network";
-import { approaches } from "./approaches";
+import { approaches, lineRides } from "./approaches";
 
 const now = Date.UTC(2026, 0, 1);
 const index = indexNetwork({
@@ -65,6 +65,56 @@ test("without a full connection, show every current ride to the first change onl
   expect([...markers.keys()]).toEqual(["next", "later"]);
   expect(markers.get("next")?.entry.stop.id).toBe(from);
   expect(markers.get("later")?.to.id).toBe(change);
+
+  // The rider chose B12 instead of the untimed B9 to the same interchange.
+  const tripStops = { from, to: "nagarkot", reverse: false };
+  const first = { ...tripStops, line: "B12", boarding: from, alight: change };
+  expect(lineRides(valley, board, now, bus, first)).toEqual(markers);
+  expect(lineRides(valley, board, now, bus, { ...first, option: 1 })).toBeUndefined();
+  const onward = { ...tripStops, line: "S6", boarding: change, alight: "nagarkot" };
+  expect(lineRides(valley, board, now, minibus, onward)?.size).toBe(0);
+});
+
+test("a replacement must serve the selected route, stops and direction on this run", () => {
+  const bus = index.lines.get("B1");
+  if (!bus) throw new Error("Missing B1");
+  const from = "new-baneshwor";
+  const to = "shantinagar";
+  const board = departures(
+    index,
+    [
+      before(bus, "later", from, 500),
+      before(bus, "first", from),
+      { ...before(bus, "return", from, -100), direction: -1, simulated: true },
+      { ...before(bus, "lost", from), recordedAt: now - 46_000 },
+      { ...before(bus, "detour", from), offRoute: true },
+    ],
+    now,
+  );
+  const ride = {
+    from,
+    to,
+    line: "B1",
+    boarding: from,
+    alight: to,
+    reverse: false,
+    direct: true,
+  } as const;
+  const choices = lineRides(index, board, now, bus, ride);
+  expect([...(choices?.keys() ?? [])]).toEqual(["first", "later"]);
+  expect(choices?.get("later")?.entry).toBe(board.get(from)?.find((a) => a.vehicle.id === "later"));
+  expect(choices?.get("later")?.to.id).toBe(to);
+  for (const changed of [
+    { line: "B4" },
+    { reverse: true },
+    { reverse: undefined },
+    { boarding: "unknown" },
+    { alight: from },
+    { alight: "tinkune" },
+    { from: to },
+  ]) {
+    expect(lineRides(index, board, now, bus, { ...ride, ...changed })).toBeUndefined();
+  }
 });
 
 test("a connecting marker needs the full transfer allowance on this run", () => {
@@ -89,12 +139,15 @@ test("a connecting marker needs the full transfer allowance on this run", () => 
   expect(markers.get("first")?.to.id).toBe(change);
   expect(markers.get("connection")?.to.id).toBe(to);
   expect(markers.get("connection")?.entry).toBe(entry);
+  const onward = { line: "B4", from, to, boarding: change, alight: to, reverse: false };
+  expect(lineRides(index, board, now, airport, onward)?.get("connection")?.entry).toBe(entry);
 
   entry.at--;
   entry.repeatMs = 3600000;
   const [later] = plan(index, board, from, to, now);
   expect(later.legs[1].departure).toBe(entry.at + entry.repeatMs);
   expect([...approaches(later, [], board).keys()]).toEqual(["first"]);
+  expect(lineRides(index, board, now, airport, onward)?.size).toBe(0);
   entry.at++;
   entry.afterTurn = true;
   expect([...approaches(trip, [], board).keys()]).toEqual(["first"]);
@@ -134,9 +187,13 @@ test("each alternative must arrive in time for the next scheduled vehicle", () =
   const [trip] = plan(index, board, from, to, now);
   expect(trip.legs[0].vehicleId).toBe("fast");
   expect([...approaches(trip, [], board).keys()]).toEqual(["on-time", "fast", "connection"]);
+  const feeder = { line: "B1", from, to, boarding: from, alight: change, reverse: false };
+  const replacements = () => [...(lineRides(index, board, now, bus, feeder)?.keys() ?? [])];
+  expect(replacements()).toEqual(["on-time", "fast"]);
 
   connection.at--;
   const [earlier] = plan(index, board, from, to, now);
   expect(earlier.arrival).not.toBeNull();
   expect([...approaches(earlier, [], board).keys()]).toEqual(["fast", "connection"]);
+  expect(replacements()).toEqual(["fast"]);
 });

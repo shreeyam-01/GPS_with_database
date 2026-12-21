@@ -408,21 +408,37 @@ span.map-pin {
 .map-scale::after {
   right: 0;
 }
-@media (min-width: 761px) and (max-height: 385px) {
-  .map-layers {
-    top: 10px;
+@media (min-width: 761px) {
+  /* A service notice or phone inset can shorten the map without resizing
+     the window. Keep zoom clear of the layers button and attribution. */
+  @container (height < 312px) {
+    .map-layers {
+      top: 10px;
+    }
+    .map-buttons {
+      bottom: 28px;
+      gap: 6px;
+    }
+    .map-tool .tool,
+    .map-buttons .tool {
+      width: 36px;
+      height: 36px;
+    }
+    .map-tool button + button::before {
+      left: 5px;
+    }
   }
-  .map-buttons {
-    bottom: 28px;
-    gap: 6px;
-  }
-  .map-tool .tool,
-  .map-buttons .tool {
-    width: 36px;
-    height: 36px;
-  }
-  .map-tool button + button::before {
-    left: 5px;
+  @container (height < 242px) {
+    .map-buttons {
+      grid-template-columns: auto auto;
+    }
+    .map-buttons > :first-child {
+      grid-row: span 2;
+    }
+    .layer-options {
+      top: 0;
+      right: 96px;
+    }
   }
 }
 @media (max-width: 760px) {

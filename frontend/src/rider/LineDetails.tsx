@@ -19,9 +19,19 @@ import {
   Radio,
   TriangleAlert,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+  Component,
+  createRef,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { inMap } from "../map/viewport";
-import { BoardingHelp } from "./BoardingHelp";
+import type { Rides } from "./approaches";
+import { useBoardingHelp } from "./BoardingHelp";
 import {
   Badge,
   Empty,
@@ -44,6 +54,7 @@ type Props = {
   line: Line;
   feed: Feed;
   vehicle?: TrackedVehicle;
+  alternatives?: Rides;
   missing: boolean;
   selection: Selection;
   favorites: Favorites;
@@ -52,12 +63,43 @@ type Props = {
   onContinue?: (s: Stop) => void;
   onVehicle: (v: TrackedVehicle) => void;
   trackCurrent: (v: TrackedVehicle) => void;
-  showLine: (reverse: boolean) => void;
+  showLine: (reverse: boolean, keepRide?: boolean) => void;
 };
 
 function reveal(target: HTMLElement | null) {
   target?.focus({ preventScroll: true });
   target?.scrollIntoView({ block: "nearest" });
+}
+
+// A keyed row can lose native focus when React moves or removes its DOM
+// node. Capture focus before that happens, and leave other controls alone.
+class VehicleList extends Component<{
+  children: ReactNode;
+  button: RefObject<HTMLButtonElement | null>;
+}> {
+  private list = createRef<HTMLDivElement>();
+
+  getSnapshotBeforeUpdate() {
+    const row = document.activeElement;
+    return row instanceof HTMLButtonElement && this.list.current?.contains(row)
+      ? { row, top: row.offsetTop }
+      : null;
+  }
+
+  componentDidUpdate(
+    _props: unknown,
+    _state: unknown,
+    before: { row: HTMLButtonElement; top: number } | null,
+  ) {
+    if (!before) return;
+    const { row, top } = before;
+    if (!row.isConnected) reveal(this.props.button.current);
+    else if (row !== document.activeElement || row.offsetTop !== top) reveal(row);
+  }
+
+  render() {
+    return <div ref={this.list}>{this.props.children}</div>;
+  }
 }
 
 function useRideFocus(routeId: string, vehicleId: string | undefined, loading: boolean) {
@@ -95,6 +137,7 @@ export function LineDetails({
   line,
   feed,
   vehicle,
+  alternatives,
   missing,
   selection,
   favorites,
@@ -113,6 +156,7 @@ export function LineDetails({
   const direction = scheduled?.direction ?? vehicle?.direction ?? (selection.reverse ? -1 : 1);
   const route = line.route;
   const { heading, card } = useRideFocus(route.id, selection.vehicle, feed.loading);
+  const listButton = useRef<HTMLButtonElement>(null);
   const Icon = icons[route.mode];
   const stops = direction === 1 ? line.stops : [...line.stops].reverse();
   const units = feed.fresh.filter((v) => v.routeId === route.id);
@@ -130,6 +174,11 @@ export function LineDetails({
     (!ended && selection.boarding && selection.boarding !== stops.at(-1)?.id
       ? current.find((p) => p.stop.id === selection.boarding)
       : undefined);
+  const fallback = useCallback(() => card.current ?? heading.current, [card, heading]);
+  const guide = useBoardingHelp(
+    boarding ? { line, direction, stop: boarding.stop } : undefined,
+    fallback,
+  );
   const times = new Map(predictions.map((p) => [p.stop.id, p.at]));
   // The planned change stays useful after this vehicle moves on, turns at
   // its terminal or loses GPS. Only show an arrival while it's still ahead.
@@ -166,6 +215,28 @@ export function LineDetails({
     </div>
   );
   let deadline = scheduled?.departAt ?? current[0]?.departAt;
+  const replacement = (v: TrackedVehicle) =>
+    v === vehicle && (ended || scheduled) ? undefined : alternatives?.get(v.id)?.entry;
+  if (alternatives) {
+    const first = alternatives.values().next().value?.entry.at;
+    if (first !== undefined && (deadline === undefined || first < deadline)) deadline = first;
+    // A feeder can leave the original stop before the selected connection.
+    if (
+      selection.from &&
+      (selection.from !== selection.boarding || selection.to !== selection.alight)
+    ) {
+      const feeder = feed.board.get(selection.from)?.[0]?.at;
+      if (feeder !== undefined && (deadline === undefined || feeder < deadline)) deadline = feeder;
+    }
+    if (list) {
+      units.sort((a, b) => {
+        const x = replacement(a);
+        const y = replacement(b);
+        if (!x || !y) return x ? -1 : y ? 1 : 0;
+        return x.at - y.at || a.id.localeCompare(b.id);
+      });
+    }
+  }
   if (!vehicle) {
     for (const stop of stops) {
       const departure = feed.board
@@ -187,32 +258,34 @@ export function LineDetails({
         : t("Next departure at each stop", "हरेक बिसौनीबाट अर्को प्रस्थान");
   return (
     <>
-      <div className={`detail-bar${vehicle ? " tracking-bar" : ""}`}>
-        <button type="button" onClick={back} className="quiet">
-          <ArrowLeft />
-          {t("Back", "पछाडि")}
-        </button>
-        <Save id={`line:${route.id}`} favorites={favorites} />
-      </div>
-      <div className="line-title">
-        <Badge route={route} />
-        <div className="min-w-0 flex-1">
-          <h1 ref={heading} tabIndex={-1}>
-            {name(destination(line, direction))}
-          </h1>
-          <p>
-            {t("From", "सुरु")} {name(stops[0])}
-          </p>
+      <div className="line-header">
+        <div className={`detail-bar${vehicle ? " tracking-bar" : ""}`}>
+          <button type="button" onClick={back} className="quiet" aria-label={t("Back", "पछाडि")}>
+            <ArrowLeft />
+            <span>{t("Back", "पछाडि")}</span>
+          </button>
+          <Save id={`line:${route.id}`} favorites={favorites} />
         </div>
-        <button
-          type="button"
-          className="icon-button"
-          title={t("Reverse direction", "दिशा बदल्नुहोस्")}
-          aria-label={t("Reverse direction", "दिशा बदल्नुहोस्")}
-          onClick={() => showLine(direction === 1)}
-        >
-          <ArrowLeftRight />
-        </button>
+        <div className="line-title">
+          <Badge route={route} />
+          <div className="min-w-0 flex-1">
+            <h1 ref={heading} tabIndex={-1}>
+              {name(destination(line, direction))}
+            </h1>
+            <p>
+              {t("From", "सुरु")} {name(stops[0])}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            title={t("Reverse direction", "दिशा बदल्नुहोस्")}
+            aria-label={t("Reverse direction", "दिशा बदल्नुहोस्")}
+            onClick={() => showLine(direction === 1)}
+          >
+            <ArrowLeftRight />
+          </button>
+        </div>
       </div>
       {vehicle && (
         <section className="vehicle-card" aria-label={vehicle.name} ref={card} tabIndex={-1}>
@@ -239,7 +312,7 @@ export function LineDetails({
                   </span>
                 </span>
               </div>
-              <BoardingHelp line={line} direction={direction} stop={boarding.stop} />
+              {guide.trigger}
             </div>
           )}
           {onward || instruction}
@@ -294,7 +367,11 @@ export function LineDetails({
               ` · ${vehicle.simulated ? t("Simulated", "सिमुलेसन") : t("GPS device", "जीपीएस उपकरण")}`}
           </p>
           <div className="vehicle-links">
-            <button type="button" className="quiet" onClick={() => showLine(direction === -1)}>
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => showLine(direction === -1, !ended && !!target)}
+            >
               {t("Show full route", "पूरै मार्ग हेर्नुहोस्")}
               <ChevronRight />
             </button>
@@ -324,6 +401,7 @@ export function LineDetails({
           </div>
         </section>
       )}
+      {guide.dialog}
       {!vehicle && onward}
       <p className="line-meta">
         {mode(route.mode)} <span>·</span> {t(`${stops.length} stops`, `${stops.length} बिसौनी`)}{" "}
@@ -338,7 +416,7 @@ export function LineDetails({
         <button type="button" aria-pressed={!list} onClick={() => setList(false)}>
           {t("Stops", "बिसौनीहरू")}
         </button>
-        <button type="button" aria-pressed={list} onClick={() => setList(true)}>
+        <button type="button" ref={listButton} aria-pressed={list} onClick={() => setList(true)}>
           {t("Vehicles", "सवारीहरू")}
           {!feed.loading && ` (${units.length})`}
         </button>
@@ -357,24 +435,27 @@ export function LineDetails({
         </button>
       )}
       {list ? (
-        feed.loading ? (
-          <LoadingVehicles />
-        ) : units.length ? (
-          units.map((v) => (
-            <VehicleRow
-              key={v.id}
-              line={line}
-              vehicle={v}
-              now={feed.now}
-              onSelect={() => {
-                setList(false);
-                onVehicle(v);
-              }}
-            />
-          ))
-        ) : (
-          <Empty icon={BusFront} title={t("No recent signals", "नयाँ विवरण छैन")} />
-        )
+        <VehicleList button={listButton}>
+          {feed.loading ? (
+            <LoadingVehicles />
+          ) : units.length ? (
+            units.map((v) => (
+              <VehicleRow
+                key={v.id}
+                line={line}
+                vehicle={v}
+                now={feed.now}
+                departure={replacement(v)}
+                onSelect={() => {
+                  setList(false);
+                  onVehicle(v);
+                }}
+              />
+            ))
+          ) : (
+            <Empty icon={BusFront} title={t("No recent signals", "नयाँ विवरण छैन")} />
+          )}
+        </VehicleList>
       ) : (
         <ol className="timeline" aria-label={timelineLabel}>
           {stops.map((s, i) => {
@@ -424,10 +505,12 @@ export function LineDetails({
         </ol>
       )}
       <p className="panel-note">
-        {t(
-          "Select a stop to see departures in both directions.",
-          "दुवै दिशाका सवारी हेर्न बिसौनी छान्नुहोस्।",
-        )}{" "}
+        {list
+          ? t("Select a vehicle to follow it on the map.", "नक्सामा हेर्न सवारी छान्नुहोस्।")
+          : t(
+              "Select a stop to see departures in both directions.",
+              "दुवै दिशाका सवारी हेर्न बिसौनी छान्नुहोस्।",
+            )}{" "}
         {network.source === "pilot" && t("Fares are illustrative.", "भाडा अनुमानित छ।")}
       </p>
     </>

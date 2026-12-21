@@ -819,7 +819,8 @@ test("journey markers allow four minutes on both sides of a transfer as speeds c
       vehicle(airport, "connection", time, change - 4100),
     ],
   });
-  await page.goto("/plan?from=new-baneshwor&to=tribhuvan-airport");
+  // A saved second option has disappeared. The app now shows the first one.
+  await page.goto("/plan?from=new-baneshwor&to=tribhuvan-airport&option=1");
   await expect(panel(page)).toContainText("Change at Tinkune");
   await expect(panel(page)).toContainText("Valley connection");
   // The slower B1 leaves only 186 seconds to catch the B4 at Tinkune.
@@ -832,6 +833,29 @@ test("journey markers allow four minutes on both sides of a transfer as speeds c
   alternative.speed = 4;
   await page.clock.fastForward(5100);
   await expect(page.locator(".map-count")).toContainText("2 approaching");
+  // The route list includes every vehicle, even those that miss a connection.
+  const trip = panel(page);
+  await trip.getByRole("button", { name: /New Baneshwor to Tinkune/ }).click();
+  await expect(trip.locator(".vehicle-card")).toContainText("Board at New Baneshwor");
+  expect(new URL(page.url()).searchParams.has("option")).toBe(false);
+  await button(trip, "Vehicles (2)").click();
+  const other = trip.getByRole("button", { name: /Valley alternative/ });
+  await expect(other).not.toContainText("Board at");
+  alternative.speed = bus.route.speed;
+  await page.clock.fastForward(5100);
+  await expect(other).toContainText("Board at New Baneshwor");
+  await other.click();
+  const card = trip.locator(".vehicle-card");
+  await expect(card).toContainText("Change at Tinkune");
+  await expect(button(card, "Rides from here · Tinkune")).toBeVisible();
+  await button(trip, "Back").click();
+  await trip.getByRole("button", { name: /Tinkune to Tribhuvan Airport/ }).click();
+  await button(trip, "Vehicles (2)").click();
+  const early = trip.getByRole("button", { name: /Valley early/ });
+  await expect(early).not.toContainText("Board at");
+  await early.click();
+  await expect(card).toHaveAccessibleName("Valley early");
+  await expect(card).not.toContainText(/Board at|Get off at/);
 });
 
 test("show only approaching GPS vehicles; retain both a bus and an untimed tempo after expiry", async ({
@@ -972,6 +996,72 @@ test("disconnected stops do not invent a change", async ({ page }) => {
   await expect(panel(page).getByText(/Change at|Reach by/)).toHaveCount(0);
 });
 
+test("switching buses on a planned route keeps both stops only for a matching run", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  const line = indexNetwork(network).lines.get("B1");
+  if (!line) throw new Error("Missing B1");
+  const stop = line.offsets[line.route.stops.indexOf("new-baneshwor")];
+  const time = Date.UTC(2026, 0, 1);
+  const snapshot: Snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [
+      vehicle(line, "later", time, stop - 700),
+      vehicle(line, "opposite", time, stop + 200, -1),
+      { ...vehicle(line, "passed", time, stop + 80), simulated: true },
+      vehicle(line, "near", time, stop - 180),
+    ],
+  };
+  await serve(page, network, snapshot);
+  await page.setViewportSize({ width: 320, height: 568 });
+  const path = "/plan?from=new-baneshwor&to=shantinagar&direct=true";
+  await page.goto(path);
+  const trip = panel(page);
+  const card = trip.locator(".vehicle-card");
+  const vehicles = button(trip, "Vehicles (4)");
+  const later = trip.getByRole("button", { name: /Valley later/ });
+  await trip.getByRole("button", { name: /Valley near Departs/ }).click();
+  await vehicles.click();
+  await later.click();
+  await expect(card).toHaveAccessibleName("Valley later");
+  await expect(card).toContainText("Board at New Baneshwor");
+  await expect(card).toContainText("Departs 5:47 AM");
+  await expect(card).toContainText("Get off at Shantinagar");
+  expect(new URL(page.url()).searchParams.get("at")).toBe(String(time + 132_000));
+  for (const [width, height] of [
+    [480, 320],
+    [320, 480],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(trip.getByRole("heading", { name: "Bhaktapur" })).toBeInViewport({ ratio: 1 });
+    await expect(card.locator(".boarding-selection")).toBeInViewport({ ratio: 1 });
+    await expect(card.locator(".alight-selection")).toBeInViewport({ ratio: 1 });
+    await button(page, "B1 · Valley later").click();
+    await button(page, "Map layers").click();
+    const menu = page.locator(".layer-options");
+    await expect(menu.getByRole("button")).toHaveCount(5);
+    expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThan(2);
+    await button(page, "Map layers").click();
+  }
+  await button(card, "Show full route").click();
+  await vehicles.click();
+  await expect(later).toContainText("Board at New Baneshwor");
+  await expect(trip.getByRole("button", { name: /Board at New Baneshwor/ })).toHaveCount(2);
+  await trip.getByRole("button", { name: /Valley passed/ }).click();
+  await expect(card).toHaveAccessibleName("Valley passed");
+  await expect(card).not.toContainText(/Board at|Get off at|Track current trip/);
+  await button(trip, "Back").click();
+  await expect(page).toHaveURL(path);
+  await trip.getByRole("button", { name: /B1 Towards Bhaktapur/ }).click();
+  await vehicles.click();
+  await trip.getByRole("button", { name: /Valley opposite/ }).click();
+  await expect(card).toHaveAccessibleName("Valley opposite");
+  await expect(card).not.toContainText(/Board at|Get off at/);
+  await expect(trip.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
+});
+
 test("tapping the same bus reopens the ride with its updated boarding time and destination", async ({
   page,
 }) => {
@@ -1102,6 +1192,80 @@ async function renderReport(page: Page, age: Locator) {
     })
     .toBe(true);
 }
+
+test("the boarding guide stays readable when the selected bus leaves", async ({ page }) => {
+  await pauseAtNewBaneshwor(page);
+  await page.goto(
+    "/plan?from=new-baneshwor&to=shantinagar&line=B1&vehicle=east&reverse=false&boarding=new-baneshwor&alight=shantinagar",
+    { waitUntil: "networkidle" },
+  );
+  await page.clock.runFor(100);
+  const card = panel(page).locator(".vehicle-card");
+  const guide = page.getByRole("dialog", { name: "Where to board" });
+  await button(card, "Where to board · B1 · New Baneshwor").press("Enter");
+  await expect(guide).toContainText("Next: Shantinagar");
+  await expect(guide.getByRole("status")).toHaveCount(0);
+  await page.clock.runFor(2000);
+  await expect(card).not.toContainText("Board at");
+  await expect(guide).toContainText("Next: Shantinagar");
+  await expect(guide.getByRole("status")).toContainText("Check departures");
+  await expect(button(guide, "Close")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
+  await expect(card).toBeFocused();
+  await expect(card).toContainText("Get off at Shantinagar");
+});
+
+test("live departures reorder the vehicle list without losing keyboard focus", async ({ page }) => {
+  const snapshot = await pauseAtNewBaneshwor(page);
+  const [first] = snapshot.vehicles;
+  const later = { ...first, id: "later", name: "Later", departAt: snapshot.time + 10_000 };
+  snapshot.vehicles.unshift(later);
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto(
+    "/plan?from=new-baneshwor&to=shantinagar&line=B1&vehicle=later&reverse=false&boarding=new-baneshwor&alight=shantinagar",
+    { waitUntil: "networkidle" },
+  );
+  await page.clock.runFor(100);
+  const trip = panel(page);
+  await button(trip, "Vehicles (2)").press("Enter");
+  const names = trip.locator(".list-row strong");
+  const east = trip.getByRole("button", { name: /Valley east/ });
+  await expect(names).toHaveText(["Valley east", "Later"]);
+  await expect(east).toContainText("Board at New Baneshwor");
+  await east.focus();
+  // A different bus leaves before the selected one and the next GPS poll.
+  await page.clock.runFor(1700);
+  await expect(names).toHaveText(["Later", "Valley east"]);
+  await expect(east).not.toContainText("Board at");
+  await expect(east).toBeFocused();
+  await expect(east).toBeInViewport({ ratio: 0.99 });
+  snapshot.vehicles = [later];
+  snapshot.time += 5000;
+  await page.clock.fastForward(3400);
+  const vehicles = button(trip, "Vehicles (1)");
+  await renderReport(page, vehicles);
+  await expect(vehicles).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  const card = trip.locator(".vehicle-card");
+  await expect(card).toBeFocused();
+  await expect(trip.getByRole("heading", { name: "Bhaktapur" })).toBeInViewport({ ratio: 1 });
+  await expect(card.getByText("Board at New Baneshwor")).toBeInViewport({ ratio: 1 });
+  await expect(card.getByText("Get off at Shantinagar")).toBeInViewport({ ratio: 1 });
+
+  // Even the card may disappear while the rider reads their guide.
+  await button(card, "Where to board · B1 · New Baneshwor").press("Enter");
+  snapshot.vehicles = [];
+  snapshot.time += 5000;
+  await page.clock.fastForward(5000);
+  await renderReport(page, trip.getByText("Vehicle signal unavailable"));
+  const guide = page.getByRole("dialog", { name: "Where to board" });
+  await expect(guide).toContainText("Next: Shantinagar");
+  await expect(guide.getByRole("status")).toContainText("Check departures");
+  await page.keyboard.press("Escape");
+  await expect(trip.getByRole("heading", { name: "Bhaktapur" })).toBeFocused();
+});
 
 test("a simulated departure clears the alighting stop before the next GPS poll", async ({
   page,

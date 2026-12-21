@@ -1,4 +1,5 @@
 import {
+  type Arrival,
   FRESH_MS,
   type Line,
   type Mode,
@@ -253,14 +254,16 @@ export function VehicleRow({
   vehicle,
   line,
   now,
+  departure,
   onSelect,
 }: {
   vehicle: TrackedVehicle;
   line: Line;
   now: number;
+  departure?: Arrival;
   onSelect: () => void;
 }) {
-  const { t, name, mode } = useLanguage();
+  const { t, name, mode, time } = useLanguage();
   const end = line.stops[vehicle.direction === 1 ? line.stops.length - 1 : 0];
   const status =
     now - vehicle.recordedAt > FRESH_MS
@@ -281,6 +284,12 @@ export function VehicleRow({
             `${t("Towards", "गन्तव्य")} ${name(end)}`
           )}
         </small>
+        {departure && !status && (
+          <small className="row-boarding">
+            {t("Board at", "चढ्ने बिसौनी")} {name(departure.stop)}{" "}
+            <span className="whitespace-nowrap">· {time(departure.at)}</span>
+          </small>
+        )}
       </span>
       <ChevronRight className="chevron" />
     </button>

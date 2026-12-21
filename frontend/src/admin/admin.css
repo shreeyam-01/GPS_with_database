@@ -6,7 +6,7 @@
   --muted: #57677e;
   --danger: #b52833;
   --pad: clamp(14px, 3vw, 24px);
-  height: 100dvh;
+  height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
   color: var(--ink);
@@ -556,7 +556,8 @@
   }
   & .aa-dialog {
     width: min(440px, 100% - 24px);
-    max-height: calc(100dvh - 32px);
+    max-width: calc(var(--safe-width) - 24px);
+    max-height: calc(var(--safe-height) - 32px);
     margin: auto;
     color: var(--ink);
     padding: clamp(18px, 4vw, 28px);
