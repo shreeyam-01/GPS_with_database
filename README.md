@@ -21,9 +21,11 @@ the system for travel.
 
 ## Run locally
 
-**Windows x64:** [Extract the review build and double-click Aayo-Demo.exe](docs/windows.md).
-It includes the map and 530 vehicles. Click **Watch a bus** at Ratna Park.
-Closing the console discards the demo database.
+**Windows x64:** Sign in to GitHub, open the [successful build](https://github.com/shreeyam-01/GPS_with_database/actions/workflows/verify.yml?query=is%3Asuccess)
+for the revision you trust and download **Aayo-Windows-x64** under **Artifacts**.
+[Extract the zip and double-click Aayo-Demo.exe](docs/windows.md). This unsigned
+review build includes the map and 530 vehicles. Click **Watch a bus** at Ratna
+Park. Closing the console discards the demo database.
 The [phone guide](docs/windows.md#use-a-phone) covers rider and sender
 steps, including a private Android preview over USB.
 
@@ -55,7 +57,7 @@ from the compiled binary.
    choose **Koteshwor**. Or open **Plan trip** and select a saved, nearby
    or mapped stop. **Direct** shows places you can reach in one vehicle.
    **All stops** includes destinations where you may have to change.
-2. Compare the four lines from [Koteshwor to Tinkune](http://127.0.0.1:3000/plan?from=koteshwor&to=tinkune).
+2. Compare the four lines from [Koteshwor to Tinkune](http://127.0.0.1:3000/plan?from=koteshwor&to=tinkune&direct=true).
    Check the destination sign and **Where to board**. **Departs** is the
    estimated time at your stop; **Arrives** is for where you get off.
    **After turnaround** means a later simulated run. A line stays listed
@@ -75,8 +77,10 @@ from the compiled binary.
    vehicles under **Map layers** or open a ride from the list.
 5. Open **Routes → Coverage** to see where the lines end. Choose **East →
    Nagarkot** or **West → Pipalmod** to see departures. The pilot groups
-   outer terminals by direction from Ratna Park. When a destination search
-   has no match, **Browse route ends** keeps your starting stop.
+   outer terminals by direction from Ratna Park. At Pipalmod try **Where
+   to? → All stops → Banepa Tindobato** to plan a trip across the Valley.
+   When a destination search has no match, **Browse route ends** keeps
+   your starting stop.
 6. Use **Nearest stop** or enter a destination first and tap **Find my
    nearest stop**. Compare stops within 5 km and see which have a direct
    ride. If a close stop opens automatically, tap the distance beside its

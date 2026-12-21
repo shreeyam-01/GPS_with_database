@@ -16,7 +16,12 @@ bun install --frozen-lockfile
 bun run build
 bun run build:server
 bun run smoke:live
+bun run rehearse
 ```
+
+The [rehearsal](simulation.md#rehearse-the-compiled-live-server) takes about
+a minute. It uses its own live server, temporary databases and 530 synthetic
+senders on loopback. No host configuration or physical GPS is required.
 
 Install both outputs from the same build. The compiled server needs the web
 files at startup. On the host, from the project root, choose a fresh release
@@ -110,7 +115,22 @@ can report. Locations are public; obtain authorization before sharing.
    `DB_PATH`. Run the backup tool from a trusted checkout accessible to
    that account with Bun 1.5.0. Keep encrypted off-host copies. Never copy
    just the open SQLite file.
-2. With `release` set to the new directory, switch both outputs together:
+2. If the database predates schema v5, keep the **same route catalogue**
+   on the first start. Aayo uses the assigned route to record each vehicle's
+   type. Keep the existing `NETWORK_PATH` and file. If you used the bundled
+   pilot, export it with the **old** executable before switching. For
+   example, with a new filename in a private working directory:
+
+   ```sh
+   /opt/aayo/current/aayo --export-network > previous.json
+   "$release/aayo" --check-network previous.json
+   sudo install -o root -g aayo -m 0640 previous.json /etc/aayo/previous.json
+   ```
+
+   Set `NETWORK_PATH=/etc/aayo/previous.json` in the service environment
+   for that upgrade. Verify the assignments before
+   [changing service](network.md#supply-an-operator-catalogue).
+   With `release` set to the new directory, switch both outputs together:
 
    ```sh
    sudo systemctl stop aayo

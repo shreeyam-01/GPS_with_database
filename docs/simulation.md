@@ -33,6 +33,17 @@ the stated regular-route total and distributes the simulated vehicles across
 the [pilot corridors](network.md) for coverage. The numbers by mode, trip
 frequencies and operating hours are illustrative.
 
+| Vehicle type | Fixed pilot routes | Simulated vehicles |
+| --- | --- | ---: |
+| Bus | B1–B19 | 253 |
+| Minibus | S1–S10 | 130 |
+| Microbus | M1–M9 | 121 |
+| Tempo | T1–T2 | 26 |
+
+Each unit stays on its assigned line. For example, `demo-0001` travels
+between Ratna Park and Bhaktapur on B1. At the terminal it reverses
+direction and serves the same stops in reverse order.
+
 ## Change the workload
 
 After `bun run build` and `bun run build:server`, run **one** of these

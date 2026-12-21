@@ -2,9 +2,10 @@
 
 ## Watch a bus
 
-1. Download **Aayo-Windows-x64** from the matching successful **Verify Aayo**
-   run on GitHub Actions. Sign in to GitHub to download a build artifact.
-   Right-click the zip and choose **Extract All**.
+1. Sign in to GitHub. Open [successful Verify Aayo runs](https://github.com/shreeyam-01/GPS_with_database/actions/workflows/verify.yml?query=is%3Asuccess)
+   and choose the run for the branch and commit you want to try. Under
+   **Artifacts**, download **Aayo-Windows-x64**. Right-click the zip and
+   choose **Extract All**. Already have the extracted folder? Start at step 2.
 2. Double-click **Aayo-Demo.exe** on a 64-bit Intel or AMD Windows PC. No
    installer, Bun, database, GPS receiver or administrator account is needed.
    This review build is unsigned. Only run a build you trust. If your device
@@ -18,10 +19,11 @@
    board** to check the next stop in each direction. Close that panel. Click
    **Where to? → Koteshwor** to find vehicles without using a line code.
    Check the departure and arrival estimates, then open one to follow it.
-5. Open **Routes → Coverage**. Choose **East → Nagarkot** to check the
-   minibus to Suryabinayak. Try **West → Pipalmod** for a bus to Kalanki.
-   **Plan trip** shows where to change between those routes. Tap a change
-   on the map to open the next ride, then **Back** to return to the trip.
+5. Open **Routes → Coverage → East → Nagarkot** to check the minibus to
+   Suryabinayak. For a west-to-east trip, open **Routes → Coverage → West
+   → Pipalmod**, then **Where to? → All stops → Banepa Tindobato**.
+   Select a change on the map to open the next ride. **Back** returns to
+   the trip. If the list fills the screen, choose **Show map**.
 6. Choose **Sign in → Try demo operator → Routes**. Open B1 to inspect
    the stops, reverse the list and check how many buses are live. Register
    a test vehicle with **Add vehicle**. Choose **Set up GPS → Get pairing
@@ -44,8 +46,9 @@ For setup see `docs/deployment.md` inside `source.zip`. `127.0.0.1` points
 to the device you're holding. Never expose the passwordless demo on a network.
 
 - **Rider:** open the map without signing in. Pick a stop, or use **Nearest
-  stop**. Select **Where to?** to see direct rides. Drag the handle up for
-  more departures and down for the map. Tap **नेपाली** for Nepali.
+  stop**. Select **Where to?** to see direct rides. **All stops** includes
+  destinations that require a change. Drag the handle up for more departures
+  and down for the map. Tap **नेपाली** for Nepali.
 - **Authorized sender:** while parked, scan the operator's sender QR or open
   `/tracker`. Enter the code privately and verify the vehicle and route.
   **Start sharing** makes the position public. Keep the screen on and the
