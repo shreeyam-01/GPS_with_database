@@ -25,12 +25,17 @@ import { useLanguage } from "./language";
 
 const Catalogue = createContext<{ network: Network; index: TransitIndex } | null>(null);
 
-export function Loader() {
+export function Loader({ back }: { back?: () => void }) {
   const { t } = useLanguage();
   return (
-    <div className="message" role="status">
+    <div className="message">
       <img src="/aayo.svg" width="46" height="46" alt="" />
-      {t("Loading Aayo…", "लोड हुँदैछ…")}
+      <span role="status">{t("Loading Aayo…", "लोड हुँदैछ…")}</span>
+      {back && (
+        <button type="button" className="min-h-11 font-semibold text-accent" onClick={back}>
+          {t("Back", "पछाडि")}
+        </button>
+      )}
     </div>
   );
 }

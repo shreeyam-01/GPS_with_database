@@ -6,6 +6,7 @@ import {
   type TrackedVehicle,
   upcoming,
 } from "@aayo/transit";
+import { Link, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -18,9 +19,8 @@ import {
   Radio,
   TriangleAlert,
 } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { inMap } from "../map/viewport";
-import { suggestionLink } from "../suggestions/links";
 import { BoardingHelp } from "./BoardingHelp";
 import {
   Badge,
@@ -55,6 +55,40 @@ type Props = {
   showLine: (reverse: boolean) => void;
 };
 
+function reveal(target: HTMLElement | null) {
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "nearest" });
+}
+
+function useRideFocus(routeId: string, vehicleId: string | undefined, loading: boolean) {
+  const router = useRouter();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const card = useRef<HTMLElement>(null);
+  const waitingAt = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!vehicleId) return;
+    return router.subscribe("onRendered", ({ fromLocation }) => {
+      if (fromLocation?.pathname !== "/suggest") return;
+      const from = fromLocation.state.vehicleCard;
+      if (from?.id !== vehicleId || from.routeId !== routeId) return;
+      // The signal may have expired while the rider was writing.
+      reveal(card.current ?? heading.current);
+      if (loading) waitingAt.current = heading.current?.closest(".panel-body")?.scrollTop;
+    });
+  }, [router, routeId, vehicleId, loading]);
+  useLayoutEffect(() => {
+    // Reloading the form clears the cached feed. When the first fix arrives,
+    // leave the rider alone if they have already moved on or scrolled.
+    if (loading || waitingAt.current === undefined) return;
+    const scroll = waitingAt.current;
+    waitingAt.current = undefined;
+    const panel = heading.current?.closest(".panel-body");
+    if (document.activeElement === heading.current && panel?.scrollTop === scroll)
+      reveal(card.current);
+  }, [loading]);
+  return { heading, card };
+}
+
 export function LineDetails({
   animate,
   toggleMotion,
@@ -78,6 +112,7 @@ export function LineDetails({
   const scheduled = laterRide(selection, vehicle, feed.board, feed.now);
   const direction = scheduled?.direction ?? vehicle?.direction ?? (selection.reverse ? -1 : 1);
   const route = line.route;
+  const { heading, card } = useRideFocus(route.id, selection.vehicle, feed.loading);
   const Icon = icons[route.mode];
   const stops = direction === 1 ? line.stops : [...line.stops].reverse();
   const units = feed.fresh.filter((v) => v.routeId === route.id);
@@ -162,7 +197,9 @@ export function LineDetails({
       <div className="line-title">
         <Badge route={route} />
         <div className="min-w-0 flex-1">
-          <h1>{name(destination(line, direction))}</h1>
+          <h1 ref={heading} tabIndex={-1}>
+            {name(destination(line, direction))}
+          </h1>
           <p>
             {t("From", "सुरु")} {name(stops[0])}
           </p>
@@ -178,7 +215,7 @@ export function LineDetails({
         </button>
       </div>
       {vehicle && (
-        <div className="vehicle-card">
+        <section className="vehicle-card" aria-label={vehicle.name} ref={card} tabIndex={-1}>
           <div className="flex items-center justify-between gap-2">
             <strong className="flex min-w-0 items-center gap-2">
               <Icon />
@@ -268,13 +305,24 @@ export function LineDetails({
               </button>
             )}
             {vehicle.suggestionBox && (
-              <a href={suggestionLink(vehicle.id, vehicle.suggestionBox)} className="quiet">
+              <Link
+                to="/suggest"
+                search={{ vehicle: vehicle.id, box: vehicle.suggestionBox, poster: undefined }}
+                state={{
+                  vehicleCard: {
+                    id: vehicle.id,
+                    routeId: vehicle.routeId,
+                    box: vehicle.suggestionBox,
+                  },
+                }}
+                className="quiet"
+              >
                 <MessageSquareText />
                 {t("Leave a private suggestion", "निजी सुझाव दिनुहोस्")}
-              </a>
+              </Link>
             )}
           </div>
-        </div>
+        </section>
       )}
       {!vehicle && onward}
       <p className="line-meta">

@@ -342,6 +342,157 @@ test("compare first rides to Jagati without promising a connection to Nagarkot",
   await expect(first).toContainText("Valley later");
 });
 
+async function selectBusWithSuggestions(page: Page) {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  const line = indexNetwork(network).lines.get("B12");
+  if (!line) throw new Error("Missing Banepa bus");
+  const time = Date.now();
+  const box = "12345678-1234-4321-8123-123456789abc";
+  const bus = vehicle(line, "blue", time);
+  await serve(page, network, {
+    networkVersion: network.version,
+    time,
+    vehicles: [{ ...bus, suggestionBox: box }],
+  });
+  let routeId = bus.routeId;
+  await page.route("**/api/suggestions/blue", (route) =>
+    route.fulfill({
+      json: { id: box, vehicle: { id: bus.id, name: bus.name, routeId }, office: null },
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 480 });
+  const plan = "/plan?from=koteshwor&to=nagarkot";
+  await page.goto(plan);
+  await panel(page)
+    .getByRole("button", { name: /First ride to Jagati/ })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Valley blue Departs/ })
+    .click();
+  const card = panel(page).locator(".vehicle-card");
+  await expect(card).toContainText("Change at Jagati");
+  const ride = page.url();
+  const link = card.getByRole("link", { name: "Leave a private suggestion" });
+  const address = `/suggest?vehicle=blue&box=${box}`;
+  await expect(link).toHaveAttribute("href", address);
+  return {
+    plan,
+    ride,
+    card,
+    link,
+    address,
+    reassign: () => {
+      routeId = "B1";
+    },
+  };
+}
+
+async function holdRequest(page: Page, path: string) {
+  const release = Promise.withResolvers<void>();
+  await page.route(
+    path,
+    async (route) => {
+      await release.promise;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  return release.resolve;
+}
+
+test("a private suggestion returns to the selected bus and onward stop", async ({ page }) => {
+  const { plan, ride, card, link, address, reassign } = await selectBusWithSuggestions(page);
+  await link.press("Enter");
+  await expect(page).toHaveURL(address);
+  const field = page.getByLabel("Your note", { exact: true });
+  await expect(page.getByRole("heading", { name: "Leave a suggestion" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(field).toBeFocused();
+  await field.fill("Test draft");
+  await page.reload();
+  await expect(field).toHaveValue("");
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toMatch(
+    /koteshwor|jagati|nagarkot|Test draft/,
+  );
+  // The reload emptied the live cache. Restore the card when the first fix arrives.
+  const release = await holdRequest(page, "**/api/live");
+  try {
+    await page.getByRole("banner").getByText("Back", { exact: true }).press("Enter");
+    await expect(page).toHaveURL(ride);
+    await expect(panel(page).locator(".line-title h1")).toBeFocused();
+  } finally {
+    release();
+  }
+  await expect(card).toBeFocused();
+  await expect(card.locator(".alight-selection")).toBeInViewport({ ratio: 0.9 });
+  await expect(card).toContainText("Board at Koteshwor");
+  await expect(card).toContainText("Change at Jagati");
+  // Returning uses the original entry. Back should reach the plan in one step.
+  await page.goBack();
+  await expect(page).toHaveURL(plan);
+  await page.goForward();
+  await expect(page).toHaveURL(ride);
+  reassign();
+  await link.click();
+  await expect(page.getByRole("heading", { name: "Suggestion box unavailable" })).toBeFocused();
+  await expect(field).toHaveCount(0);
+  await button(page, "Back to vehicle").click();
+  await expect(page).toHaveURL(ride);
+  await expect(card).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(card.locator(".boarding-help")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(button(card, "Rides from here · Jagati")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/plan?from=jagati&to=nagarkot");
+});
+
+test("a failed suggestion form download keeps the ride and can be retried", async ({ page }) => {
+  const { ride, card, address } = await selectBusWithSuggestions(page);
+  await button(page, "नेपालीमा हेर्नुहोस्").click();
+  const link = card.getByRole("link", { name: "निजी सुझाव दिनुहोस्" });
+  // Block the on-demand download before the form can even check its recipient.
+  await page.route("**/*.js", (route) => route.abort());
+  await link.click();
+  await expect(page).toHaveURL(address);
+  await expect(page.getByRole("heading", { name: "सुझाव फारम खोल्न सकिएन" })).toBeFocused();
+  await button(page, "सवारीमा फर्कनुहोस्").click();
+  await expect(page).toHaveURL(ride);
+  await expect(card).toBeFocused();
+  await expect(card).toContainText("जगातीमा बदल्नुहोस्");
+  await link.click();
+  await expect(button(page, "फेरि प्रयास गर्नुहोस्")).toBeVisible();
+  await page.unroute("**/*.js");
+  await button(page, "फेरि प्रयास गर्नुहोस्").click();
+  await expect(page.getByLabel("तपाईंको सुझाव", { exact: true })).toHaveValue("");
+  await button(page, "पछाडि").click();
+  await expect(page).toHaveURL(ride);
+  await expect(card).toContainText("जगातीमा बदल्नुहोस्");
+});
+
+test("a rider can go back while the form or its recipient is loading", async ({ page }) => {
+  const { ride, card, link, address } = await selectBusWithSuggestions(page);
+  for (const path of ["**/assets/Suggest-*.js", "**/api/suggestions/blue"]) {
+    const release = await holdRequest(page, path);
+    try {
+      await Promise.all([page.waitForRequest(path), link.click()]);
+      await expect(page).toHaveURL(address);
+      await expect(page.getByRole("status")).toHaveText("Loading Aayo…");
+      await button(page, "Back").click();
+      await expect(page).toHaveURL(ride);
+      await expect(card).toBeFocused();
+      await expect(card).toContainText("Change at Jagati");
+    } finally {
+      release();
+    }
+  }
+  await link.click();
+  await expect(page.getByLabel("Your note", { exact: true })).toHaveValue("");
+  await button(page, "Back").click();
+  await expect(page).toHaveURL(ride);
+});
+
 test("the first ride list stays at the chosen change when a direct departure appears", async ({
   page,
 }) => {

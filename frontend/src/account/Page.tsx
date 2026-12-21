@@ -3,7 +3,29 @@ import type { ReactNode } from "react";
 import { useLanguage } from "../rider/language";
 import "./account.css";
 
-export function Page({ back = "/", children }: { back?: string; children: ReactNode }) {
+export type Back = string | (() => void);
+
+export function BackAction({
+  back,
+  children,
+  className,
+}: {
+  back: Back;
+  children: ReactNode;
+  className: string;
+}) {
+  return typeof back === "string" ? (
+    <a href={back} className={className}>
+      {children}
+    </a>
+  ) : (
+    <button type="button" onClick={back} className={className}>
+      {children}
+    </button>
+  );
+}
+
+export function Page({ back = "/", children }: { back?: Back; children: ReactNode }) {
   const { ne, t, toggle } = useLanguage();
   return (
     <div className="account-page" lang={ne ? "ne" : "en"}>
@@ -30,14 +52,14 @@ export function Page({ back = "/", children }: { back?: string; children: ReactN
           <Languages className="hidden sm:block" />
           {t("नेपाली", "English")}
         </button>
-        <a href={back} className="account-link border border-line">
+        <BackAction back={back} className="account-link border border-line">
           <MapIcon />
-          {back.startsWith("/plan")
+          {typeof back === "string" && back.startsWith("/plan")
             ? t("Back to trip", "योजनामा फर्कनुहोस्")
             : back === "/"
               ? t("Map", "नक्सा")
               : t("Back", "पछाडि")}
-        </a>
+        </BackAction>
       </header>
       <main className="flex flex-1 flex-col items-center justify-center px-3 py-4 sm:p-8">
         {children}

@@ -2,11 +2,11 @@ import { NOTE_LIMIT, type SuggestionBox } from "@aayo/transit";
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, LockKeyhole, MailX, Send } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Page } from "../account/Page";
+import { type Back, BackAction, Page } from "../account/Page";
 import { useLanguage } from "../rider/language";
 import { riderLink } from "../rider/navigation";
 import { Loader, useNetwork } from "../rider/network";
-import type { suggestionSearch } from "./links";
+import { focusHeading, type suggestionSearch, type useVehicleCard } from "./links";
 import { seal, validNote } from "./notes";
 import { Vehicle } from "./Vehicle";
 
@@ -21,8 +21,11 @@ const anonymous = {
 } as const;
 const card = "account-card grid w-full max-w-lg gap-4 p-5 [overflow-wrap:anywhere] sm:gap-5 sm:p-8";
 
-export default function Suggest({ vehicle, box, poster }: ReturnType<typeof suggestionSearch>) {
+type Props = ReturnType<typeof suggestionSearch> & { source: ReturnType<typeof useVehicleCard> };
+
+export default function Suggest({ vehicle, box, poster, source }: Props) {
   const { t } = useLanguage();
+  const back = source?.back;
   const query = useQuery({
     queryKey: ["suggest", vehicle, box],
     queryFn: async ({ signal }) => {
@@ -43,13 +46,15 @@ export default function Suggest({ vehicle, box, poster }: ReturnType<typeof sugg
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
   });
-  if (query.isPending) return <Loader />;
-  if (!query.data)
+  if (query.isPending) return <Loader back={back} />;
+  if (!query.data || (source && source.routeId !== query.data.vehicle.routeId))
     return (
-      <Page>
+      <Page back={back}>
         <section className={card}>
           <MailX className="text-muted" />
-          <h1>{t("Suggestion box unavailable", "सुझाव पेटिका उपलब्ध छैन")}</h1>
+          <h1 tabIndex={-1} ref={back ? focusHeading : undefined}>
+            {t("Suggestion box unavailable", "सुझाव पेटिका उपलब्ध छैन")}
+          </h1>
           {query.isError ? (
             <>
               <p role="alert">
@@ -67,9 +72,9 @@ export default function Suggest({ vehicle, box, poster }: ReturnType<typeof sugg
               )}
             </p>
           )}
-          <a className="account-link" href="/">
-            {t("Open the map", "नक्सा खोल्नुहोस्")}
-          </a>
+          <BackAction className="account-link" back={back ?? "/"}>
+            {back ? t("Back to vehicle", "सवारीमा फर्कनुहोस्") : t("Open the map", "नक्सा खोल्नुहोस्")}
+          </BackAction>
         </section>
       </Page>
     );
@@ -79,14 +84,14 @@ export default function Suggest({ vehicle, box, poster }: ReturnType<typeof sugg
         <Poster box={query.data} />
       </Suspense>
     );
-  return <Write box={query.data} />;
+  const map = riderLink("/", { line: query.data.vehicle.routeId, vehicle });
+  return <Write box={query.data} back={back ?? map} />;
 }
 
-function Write({ box }: { box: SuggestionBox }) {
+function Write({ box, back }: { box: SuggestionBox; back: Back }) {
   const { t } = useLanguage();
   const { network } = useNetwork();
   const { office, vehicle } = box;
-  const back = riderLink("/", { vehicle: vehicle.id, line: vehicle.routeId });
   const [text, setText] = useState("");
   const [state, setState] = useState<
     "ready" | "invalid" | "sending" | "sent" | "changed" | "limited" | "failed" | "unsupported"
@@ -166,9 +171,9 @@ function Write({ box }: { box: SuggestionBox }) {
                     "धन्यवाद। सवारी रोकेपछि चालकले तपाईंको सुझाव पढ्न सक्नुहुन्छ।",
                   )}
           </p>
-          <a className="primary" href={back}>
+          <BackAction back={back} className="primary">
             {t("Back to vehicle", "सवारीमा फर्कनुहोस्")}
-          </a>
+          </BackAction>
         </section>
       ) : (
         <form
@@ -180,7 +185,9 @@ function Write({ box }: { box: SuggestionBox }) {
           }}
         >
           <div>
-            <h1>{t("Leave a suggestion", "सुझाव दिनुहोस्")}</h1>
+            <h1 tabIndex={-1} ref={typeof back === "function" ? focusHeading : undefined}>
+              {t("Leave a suggestion", "सुझाव दिनुहोस्")}
+            </h1>
             <p className="mt-1 text-muted">
               {t(
                 "Check the vehicle and who will receive your note.",

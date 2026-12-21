@@ -20,7 +20,7 @@
     transition: height 0.22s ease-out;
   }
 }
-.rider :where(button, a):focus-visible {
+.rider :where(button, a, .vehicle-card):focus-visible {
   outline-offset: -3px;
 }
 .rider-header {

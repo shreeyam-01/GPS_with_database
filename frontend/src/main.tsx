@@ -11,12 +11,12 @@ import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { client } from "./queries";
 import { AccountProvider, useAccount } from "./rider/account";
-import { LanguageProvider } from "./rider/language";
+import { LanguageProvider, useLanguage } from "./rider/language";
 import { accountSearch, parameters, parseSearch, stringifySearch } from "./rider/navigation";
 import { Loader, NetworkProvider, useNetwork } from "./rider/network";
 import { Rider } from "./rider/Rider";
 import { riderTabs } from "./rider/tabs";
-import { suggestionSearch } from "./suggestions/links";
+import { focusHeading, suggestionSearch, useVehicleCard } from "./suggestions/links";
 import "./index.css";
 
 const Admin = lazy(() => import("./admin/Admin"));
@@ -52,11 +52,35 @@ const suggest = createRoute({
   getParentRoute: () => root,
   path: "/suggest",
   validateSearch: suggestionSearch,
+  errorComponent: function SuggestionError() {
+    const { t } = useLanguage();
+    const { vehicle, box } = suggest.useSearch();
+    const back = useVehicleCard(vehicle, box)?.back;
+    return (
+      <main className="message">
+        <h1 tabIndex={-1} ref={focusHeading}>
+          {t("Couldn’t open the suggestion form", "सुझाव फारम खोल्न सकिएन")}
+        </h1>
+        <p>{t("Check your connection and try again.", "इन्टरनेट जाँचेर फेरि प्रयास गर्नुहोस्।")}</p>
+        <button type="button" className="primary" onClick={() => window.location.reload()}>
+          {t("Try again", "फेरि प्रयास गर्नुहोस्")}
+        </button>
+        {back ? (
+          <button type="button" className="min-h-11 font-semibold text-accent" onClick={back}>
+            {t("Back to vehicle", "सवारीमा फर्कनुहोस्")}
+          </button>
+        ) : (
+          <a href="/">{t("Open the map", "नक्सा खोल्नुहोस्")}</a>
+        )}
+      </main>
+    );
+  },
   component: function Suggestion() {
     const search = suggest.useSearch();
+    const source = useVehicleCard(search.vehicle, search.box);
     return (
-      <Suspense fallback={<Loader />}>
-        <Suggest key={`${search.vehicle}:${search.box}`} {...search} />
+      <Suspense fallback={<Loader back={source?.back} />}>
+        <Suggest key={`${search.vehicle}:${search.box}`} {...search} source={source} />
       </Suspense>
     );
   },

@@ -41,6 +41,17 @@ ID, route and recipient before sending. Write a short note in English or Nepali
 passenger account nor phone coordinates with a note. Anyone with the public
 link can write; there is no proof the writer rode the vehicle.
 
+From a vehicle card, use **Back** to cancel or **Back to vehicle** after
+sending. In the same tab, Aayo returns to the departure you selected.
+The next stop and estimates update with the latest GPS report. At a change
+you can still choose **Rides from here**. A copied link or QR code opens
+the public form for that vehicle without a trip attached.
+
+You can use **Back** even while the form is downloading or Aayo is checking
+the recipient. If loading fails, choose **Back to vehicle** to keep following
+the ride, or **Try again** when you have a connection. Leaving the form
+discards an unsent draft.
+
 If connectivity drops, **Retry delivery** reuses the same sealed message
 until you edit it or leave the page. There is no background queue. A
 confirmation means the service stored the note. It does not promise that
@@ -101,6 +112,13 @@ the non-exportable key in IndexedDB through
 does not enter the query cache, browser storage, application logs or the
 database. Only the original account can fetch the ciphertext. The fleet
 dashboard manages links and shows no note text, counts or passenger identity.
+
+The previous ride stays in the tab's existing history entry. The suggestion
+page remembers only which vehicle, route and box opened it. The public link
+contains the vehicle and box IDs. Neither the link nor the submitted note
+includes the planned stops, departure time or destination unless you write
+them in the message. On a shared device, remember that the earlier trip URL
+may still be visible in browser history.
 
 This assumes a trusted HTTPS site, operator verification, unmodified client
 code and safe devices. The host supplies the JavaScript and public keys. A

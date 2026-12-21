@@ -132,7 +132,8 @@ test("a driver or a company can opt in without exposing private suggestions to a
     await office.getByRole("link", { name: "Suggestion inbox" }).click();
     await expect(office.getByText(/No vehicles linked/)).toBeVisible();
     const address = await setup(first, reader);
-    await page.goto("/?line=B1&vehicle=demo-0001");
+    const ride = "/routes?line=B1&vehicle=demo-0001";
+    await page.goto(ride);
     const link = page.getByRole("link", { name: "Leave a private suggestion" });
     await expect(link).toHaveAttribute("href", address);
     await link.click();
@@ -183,6 +184,9 @@ test("a driver or a company can opt in without exposing private suggestions to a
     await page.unroute(`**${path}`);
     await button(page, "Switch to English").click();
     await expect(button(page, "नेपालीमा हेर्नुहोस्")).toBeVisible();
+    await button(page, "Back to vehicle").click();
+    await expect(page).toHaveURL(ride);
+    await expect(link).toHaveAttribute("href", address);
     expect((await admin.request.get("/api/inbox/notes")).status()).toBe(403);
     expect((await page.request.get("/api/inbox/notes")).status()).toBe(401);
     expect(await (await office.request.get("/api/inbox/notes")).json()).toEqual({
@@ -213,7 +217,7 @@ test("a driver or a company can opt in without exposing private suggestions to a
     await reader.clock.fastForward(120_100);
     await expect(reader.getByText(sample)).toHaveCount(0);
     await expect(button(reader, "Read suggestions")).toBeVisible();
-    await page.goto(address);
+    await link.click();
     await page.getByLabel("Your note").fill("Keep this draft with the original recipient.");
     await button(admin, "Disconnect").click();
     await button(admin, "Confirm disconnect").click();
@@ -227,10 +231,18 @@ test("a driver or a company can opt in without exposing private suggestions to a
     expect(fresh).not.toEqual(address);
     await button(page, "Send to driver").click();
     await expect(page.getByRole("heading", { name: "Vehicle or recipient changed" })).toBeVisible();
+    await button(page, "Back to vehicle").click();
+    await expect(page).toHaveURL(ride);
     await page.goto(address);
     await expect(page.getByRole("heading", { name: "Suggestion box unavailable" })).toBeVisible();
     await page.goto(fresh);
     await expect(page.getByText("Fleet office: Valley Transit")).toBeVisible();
+    // A copied or scanned form has no previous ride to return to.
+    const map = "/?line=B1&vehicle=demo-0001";
+    await expect(page.getByRole("link", { name: "Back", exact: true })).toHaveAttribute(
+      "href",
+      map,
+    );
     const unsupported = await page.context().newPage();
     await unsupported.addInitScript(() => {
       Object.defineProperty(window.crypto, "subtle", { value: undefined });
@@ -254,6 +266,7 @@ test("a driver or a company can opt in without exposing private suggestions to a
     await button(page, "Send to fleet office").click();
     expect(await (await sent).request().headerValue("cookie")).toBeNull();
     await expect(page.getByRole("heading", { name: "Sent privately" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Back to vehicle" })).toHaveAttribute("href", map);
     await button(office, "Read suggestions").click();
     await expect(office.getByText("Thank you for the new sign.")).toBeVisible();
     await expect(office.getByRole("article")).toHaveCount(1);
