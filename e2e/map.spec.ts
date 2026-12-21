@@ -465,6 +465,52 @@ test("swiping details up to search leaves the handle ready for Enter", async ({ 
   await expect(page.getByRole("region", { name: "Transit map" })).toBeVisible();
 });
 
+test("a custom drag keeps the next tap available on Recenter and Show map", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  for (const [name, next] of [
+    ["Ratna Park", "Recenter"],
+    ["Expand details", "Show map"],
+  ]) {
+    const start = button(name);
+    await start.hover();
+    await page.mouse.down();
+    // WebView can start an invisible fling even with touch-action: none.
+    // It then consumes the first tap to stop the fling. Check that the
+    // original touch target cancels native movement during our own drag.
+    const center = () =>
+      start.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      });
+    const { x, y } = await center();
+    await start.evaluate((el) => el.dispatchEvent(new Event("touchstart", { bubbles: true })));
+    // Lifting a second finger must not finish the first finger's drag.
+    await start.dispatchEvent("pointerup", {
+      pointerType: "touch",
+      pointerId: 42,
+      isPrimary: false,
+      clientX: x,
+      clientY: y,
+    });
+    const nativeMoveAllowed = () =>
+      start.evaluate((el) =>
+        el.dispatchEvent(new Event("touchmove", { bubbles: true, cancelable: true })),
+      );
+    await page.mouse.move(x, y - 1);
+    expect(await nativeMoveAllowed(), name).toBe(true);
+    await page.mouse.move(x, y - 60);
+    expect(await nativeMoveAllowed(), name).toBe(false);
+    await start.evaluate((el) => el.dispatchEvent(new Event("touchcancel", { bubbles: true })));
+    expect(await nativeMoveAllowed(), name).toBe(true);
+    await page.mouse.up();
+    await button(next).click();
+    await expect(button("Expand details")).toBeVisible();
+    await expect.poll(async () => (await center()).y).toBeCloseTo(y, 0);
+  }
+});
+
 test("all layer choices fit on short screens and closing restores keyboard access", async ({
   page,
 }) => {

@@ -123,7 +123,7 @@ export function Rider() {
     if (!feed.unavailable) setDismissed(false);
   }, [feed.unavailable]);
   const panel = useRef<HTMLDivElement>(null);
-  const startY = useRef<number | null>(null);
+  const sheetDrag = useRef<{ pointer: number; y: number } | null>(null);
   const { moved: dragged, ...handleEvents } = usePreventClickAfterDrag();
   const line = index.lines.get(selection.line ?? "");
   const vehicle = feed.vehicles.find(
@@ -386,14 +386,20 @@ export function Rider() {
       { timeout: 9000, maximumAge: 0 },
     );
   }
-  function finishDrag(event: PointerEvent<HTMLButtonElement>) {
-    if (startY.current === null) return;
-    const delta = event.clientY - startY.current;
-    startY.current = null;
+  function dragSheet(event: PointerEvent<HTMLButtonElement>) {
+    const start = sheetDrag.current;
+    if (start?.pointer !== event.pointerId) return;
+    const delta = event.clientY - start.y;
+    const released = event.type === "pointerup";
+    if (released) sheetDrag.current = null;
     if (Math.abs(delta) < 24) return;
     dragged.current = true;
+    if (!released) return;
     if (delta < 0) setSheet(sheet === "compact" ? "normal" : "full");
     else setSheet(sheet === "full" ? "normal" : "compact");
+  }
+  function cancelDrag(event: PointerEvent<HTMLButtonElement>) {
+    if (sheetDrag.current?.pointer === event.pointerId) sheetDrag.current = null;
   }
 
   return (
@@ -538,14 +544,20 @@ export function Rider() {
             aria-label={sheetLabel}
             aria-expanded={sheet === "full"}
             onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              // Keep the first finger in control and suppress multi-touch clicks.
+              if (!e.isPrimary) {
+                dragged.current = true;
+                return;
+              }
               dragged.current = false;
-              startY.current = e.clientY;
+              sheetDrag.current = { pointer: e.pointerId, y: e.clientY };
               e.currentTarget.setPointerCapture(e.pointerId);
             }}
-            onPointerUp={finishDrag}
-            onPointerCancel={() => {
-              startY.current = null;
-            }}
+            onPointerMove={dragSheet}
+            onPointerUp={dragSheet}
+            onPointerCancel={cancelDrag}
+            onLostPointerCapture={cancelDrag}
             onClick={() => setSheet(sheet === "full" ? "normal" : "full")}
           >
             <span />

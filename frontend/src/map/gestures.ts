@@ -7,17 +7,25 @@ function center(pointers: Map<number, XY>) {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, gap: Math.hypot(a.x - b.x, a.y - b.y) };
 }
 
+const touchEvents = ["touchmove", "touchend", "touchcancel"];
+
 export function usePreventClickAfterDrag() {
   const moved = useRef(false);
-  const endTouch = useCallback((event: Event) => {
+  const onTouch = useCallback(function handle(event: Event) {
+    if (event.target !== event.currentTarget) return;
+    // WebView may start a fling despite touch-action: none and consume
+    // the next tap to stop it. Cancel native motion once we own the drag.
     if (moved.current && event.cancelable) event.preventDefault();
+    if (event.type === "touchmove" || (event as TouchEvent).targetTouches?.length) return;
+    for (const type of touchEvents) event.currentTarget?.removeEventListener(type, handle);
   }, []);
   return {
     moved,
     onTouchStart: (event: React.TouchEvent) => {
-      // A pan can remove a pin before touchend bubbles to the map. Cancel
-      // on the original target so WebView won't tap a control underneath.
-      event.target.addEventListener("touchend", endTouch, { once: true });
+      // A pan can remove a pin before touchend bubbles to the map.
+      for (const type of touchEvents) {
+        event.target.addEventListener(type, onTouch, { passive: false });
+      }
     },
     onClickCapture: (event: React.MouseEvent) => {
       // Keyboard activation has no preceding pointerdown to reset the flag.
