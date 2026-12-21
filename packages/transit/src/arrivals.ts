@@ -5,6 +5,8 @@ export const DWELL_SECONDS = 12;
 export const TURN_SECONDS = 45;
 export const TRANSFER_SECONDS = 240;
 export const BOARDING_RADIUS = 30;
+/** Tolerance in metres for simulator coordinates and millimetre snapshot rounding. */
+export const SIM_STOP_EPSILON = 0.002;
 const MOVING_RADIUS = 5;
 
 export type Arrival = {
@@ -67,7 +69,7 @@ function forecast(line: Line, vehicle: TrackedVehicle, now: number): Forecast[] 
     const remaining = (line.offsets[i] - vehicle.distance) * direction;
     // A moving simulator has already closed its doors as soon as it passes a stop.
     if (remaining < -radius) continue;
-    if (movingDemo && remaining <= 0.002 && line.stops[i] !== to) continue;
+    if (movingDemo && remaining <= SIM_STOP_EPSILON && line.stops[i] !== to) continue;
     const here = !result.length && !movingDemo && Math.abs(remaining) <= radius;
     const at = here ? time : time + travelMs(line, Math.abs(line.offsets[i] - distance), vehicle);
     const departAt = here && scheduled !== undefined ? scheduled : at + DWELL_SECONDS * 1000;

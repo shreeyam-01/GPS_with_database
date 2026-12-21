@@ -3,6 +3,7 @@ import {
   DWELL_SECONDS,
   type Line,
   metres,
+  SIM_STOP_EPSILON,
   type TrackedVehicle,
   TURN_SECONDS,
 } from "@aayo/transit";
@@ -14,10 +15,9 @@ const horizon = 15_000;
 export type Clock = { server: number; received: number };
 export const serverNow = (clock: Clock) => clock.server + Math.max(0, Date.now() - clock.received);
 
-function ahead(line: Line, distance: number, direction: number) {
-  // The stored projection is rounded to a millimetre.
-  if (direction === 1) return line.offsets.find((p) => p > distance + 0.002);
-  return line.offsets.findLast((p) => p < distance - 0.002);
+function ahead(line: Line, distance: number, direction: number, tolerance: number) {
+  if (direction === 1) return line.offsets.find((p) => p > distance + tolerance);
+  return line.offsets.findLast((p) => p < distance - tolerance);
 }
 
 /** Only simulator units have a known speed, dwell and path between reports.
@@ -33,7 +33,7 @@ export function demoAt(line: Line, fix: TrackedVehicle, now: number): TrackedVeh
   let leave = start;
   let moving = true;
   while (true) {
-    const next = ahead(line, distance, direction);
+    const next = ahead(line, distance, direction, SIM_STOP_EPSILON);
     if (next === undefined) return fix;
     const arrival = leave + (Math.abs(next - distance) * 3600) / speed;
     if (now < arrival) {
@@ -129,7 +129,9 @@ export function demoMotion(
   if (!unit.simulated || unit.offRoute || until <= now || now < unit.recordedAt) return;
   const leave = unit.speed ? now : Math.max(now, unit.departAt ?? until);
   if (leave >= until) return;
-  const next = ahead(line, unit.distance, unit.direction);
+  // An interpolated position can be arbitrarily close to the next stop.
+  // Only a stationary fix needs the rounding allowance to leave its stop.
+  const next = ahead(line, unit.distance, unit.direction, unit.speed ? 0 : SIM_STOP_EPSILON);
   if (next === undefined) return;
   const arrival = leave + (Math.abs(next - unit.distance) * 3600) / line.route.speed;
   const finish = Math.min(arrival, until);

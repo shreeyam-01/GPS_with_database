@@ -3,6 +3,7 @@ import {
   type Direction,
   DWELL_SECONDS,
   type Line,
+  SIM_STOP_EPSILON,
   type Telemetry,
   type TransitIndex,
   TURN_SECONDS,
@@ -77,11 +78,16 @@ export function sample(unit: Simulated, time: number): Telemetry {
   } = unit;
   const { segment, second } = position(unit, time);
   const fraction = (second - segment.start) / (segment.end - segment.start);
-  const distance = segment.from + fraction * (segment.to - segment.from);
+  // A moving sample must remain inside its leg after rounding the GPS
+  // coordinates and projected distance. Otherwise a bus about to arrive
+  // can look like it just left, skipping the dwell in both ETA and motion.
+  const length = Math.abs(segment.to - segment.from);
+  const margin = 2 * SIM_STOP_EPSILON;
+  const progress = length ? Math.max(margin, Math.min(length - margin, fraction * length)) : 0;
+  const distance = segment.from + segment.direction * progress;
   const { point, heading } = along(line, distance);
   return {
     deviceId,
-    // Keep sub-metre samples on the correct side of a stop at dwell boundaries.
     longitude: Number(point[0].toFixed(8)),
     latitude: Number(point[1].toFixed(8)),
     recordedAt: new Date(time).toISOString(),

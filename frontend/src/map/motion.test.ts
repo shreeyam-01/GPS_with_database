@@ -95,6 +95,17 @@ test("movement waits at a stop, starts at departure and holds at a terminal", ()
   expect(terminal.direction).toBe(1);
 });
 
+test("a frame starting a fraction of a millisecond before arrival cannot run through the stop", () => {
+  for (const direction of [1, -1] as const) {
+    const stop = line.offsets[1];
+    const approaching = fix(stop - direction * 10.001, direction);
+    const last = demoAt(line, approaching, time + 1000);
+    expect(last.speed).toBeGreaterThan(0);
+    expect(demoMotion(line, last, time + 1000, view, size)).toBeUndefined();
+    expect(demoAt(line, approaching, time + 1001)).toMatchObject({ speed: 0, distance: stop });
+  }
+});
+
 test("GPS never advances on its own and follows only a short confirmed segment", () => {
   const a = { ...fix(line.vertices[1] - 20), simulated: false };
   const b = { ...fix(line.vertices[1] + 30), simulated: false, recordedAt: time + POLL_MS };

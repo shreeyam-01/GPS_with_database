@@ -105,6 +105,9 @@ export function along(line: Line, distance: number) {
 /** Match an observation to a line segment, never to the closest stop alone. */
 export function project(line: Line, point: Point, heading: number) {
   let bestSquared = Number.POSITIVE_INFINITY;
+  // Distances below are squared metres. A rounded heading can favour the
+  // far side of a shallow bend. Use it to break ties only within 1 mm².
+  const tie = 0.001 ** 2;
   let distance = 0;
   let forward = 0;
   const { shape } = line.route;
@@ -117,11 +120,11 @@ export function project(line: Line, point: Point, heading: number) {
     const dy = (b[1] - a[1]) * METRES_Y;
     const t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy)));
     const squared = (x - t * dx) ** 2 + (y - t * dy) ** 2;
-    if (squared > bestSquared + 0.001) continue;
+    if (squared > bestSquared + tie) continue;
     const angle = bearing(a, b);
     // At a vertex, prefer the segment collinear with the heading.
     if (
-      Math.abs(squared - bestSquared) < 0.001 &&
+      Math.abs(squared - bestSquared) < tie &&
       alignment(angle, heading) < alignment(forward, heading)
     )
       continue;

@@ -148,12 +148,17 @@ test("moving fixes just after leaving and just before arriving identify the righ
     const { line, segments } = unit.schedule;
     for (const segment of segments) {
       if (segment.from === segment.to) continue;
+      // Sample the first and last representable milliseconds too. A fix
+      // rounded onto a stop mustn't lose or add the entire 12-second dwell.
       for (const time of [
-        Math.ceil(segment.start * 1000) + 50,
-        Math.floor(segment.end * 1000) - 50,
+        Math.ceil(segment.start * 1000),
+        Math.ceil(segment.start * 1000) + 500,
+        Math.floor(segment.end * 1000) - 500,
+        Math.ceil(segment.end * 1000) - 1,
       ]) {
         store.ingest(sample(unit, time), unit.token, time);
         const [vehicle] = store.snapshot(time).vehicles;
+        expect(vehicle.speed).toBe(line.route.speed);
         const [next] = upcoming(line, vehicle, time);
         expect(next?.stop.id).toBe(line.stops[line.offsets.indexOf(segment.to)].id);
         expect(next?.direction).toBe(segment.direction);
