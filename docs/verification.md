@@ -2,7 +2,11 @@
 
 [Local results](#local-results--2026-12-21-utc) ·
 [GPS and recovery](#ingestion-recovery-and-private-delivery) ·
+[Fleet assignments](#from-a-fixed-route-to-a-riders-phone) ·
 [Phone departures](#phone-departures-and-valley-coverage) ·
+[Direct rides](#finding-a-ride-without-a-route-code) ·
+[Boarding](#boarding-and-transfer-names) · [Dialogs](#dismissing-a-dialog) ·
+[Touch](#tapping-after-a-drag) ·
 [Transfers](#finding-the-next-ride-on-the-map) ·
 [Android](#android-15-emulator) · [Field trial](#before-a-field-trial)
 
@@ -53,7 +57,7 @@ still require a desktop test.
 | [Live smoke test](../tools/live-smoke.ts) | Starts the compiled live server on loopback with a temporary file database, generated credentials and synthetic readings. Checks mode separation, role enforcement, authenticated HTTP ingestion, public positions, notices and persistence across a restart. Old sessions must expire. |
 | [Live rehearsal](simulation.md#rehearse-the-compiled-live-server) | Registers 530 independent test devices on all 40 routes, sends reports over HTTP for six cycles and tests an online backup, restart and restore. The server's simulator is off. |
 | [Browser journeys](../e2e) | Starts the compiled demo at `127.0.0.1:32921` with in-memory SQLite and 600 simulated units. Exercises the map, boarding and transfers, nearby stops, account sync, the operator, sender pairing, encrypted suggestions and recovery from incomplete feeds. |
-| [Portable smoke test](../tools/portable-smoke.ts) | Runs the executable in a new directory with a broken HTTP proxy and no external assets. Compares every web response with the build, checks movement and follows the [Windows walkthrough](../tools/portable-browser.ts) through a direct ride, Nagarkot and sender cancellation with GPS off. |
+| [Portable smoke test](../tools/portable-smoke.ts) | Runs the executable in a new directory with a broken HTTP proxy and no external assets. Compares every web response with the build. The [browser check](../tools/portable-browser.ts) covers movement, a direct ride, Nagarkot, the English and Nepali names of a transfer and sender cancellation with GPS off. |
 
 The [Playwright configuration](../playwright.config.ts) uses one worker and
 refuses to reuse an existing listener. Keep port 32921 free. For a targeted
@@ -65,7 +69,7 @@ tokens out of recordings. Avoid enabling request logging on these flows.
 
 Tested on Linux x86-64 with Bun `1.5.0+9749a871a`, SQLite 3.54.1, Node
 24.22.0, Python 3.14.4 and Playwright 1.66.1. The service and web sources
-were at `d2e0e15`. The comparisons below identify earlier revisions separately.
+were at `71eb3de`. The comparisons below identify earlier revisions separately.
 
 - Frozen install, TypeScript, Biome, builds, live smoke and rehearsal passed.
   The server build compiled 144 modules. Hono and Zod still compile some
@@ -76,8 +80,8 @@ were at `d2e0e15`. The comparisons below identify earlier revisions separately.
   operator login. A separate app kept port 5173 throughout. The watched
   server restarted after an edit. Ctrl+C, termination and an occupied
   port each stopped the companion process.
-- **384 browser cases passed** in 10.7 minutes: one worker, no retries,
-  96 cases per project. The local runs used preinstalled browsers and
+- **408 browser cases passed** in 12.6 minutes: one worker, no retries,
+  102 cases per project. The local runs used preinstalled browsers and
   skipped Playwright's host dependency validation.
 - The portable executable passed with Chromium on Linux. The test compared
   all 92 embedded files, checked the 530 vehicles against their assigned
@@ -96,7 +100,7 @@ were at `d2e0e15`. The comparisons below identify earlier revisions separately.
   setting preserved all 179 files. The archive extracted into a path with
   spaces passed the workspace checks, both smoke tests and live rehearsal.
   Two portable builds there and two in the checkout produced identical
-  89,267,152-byte Linux executables. Compare Windows checksums separately.
+  89,271,248-byte Linux executables. Compare Windows checksums separately.
 
 ### Check the simulation against its schedule
 
@@ -126,16 +130,27 @@ operator authorisation or present service.
 
 - `bun run rehearse` accepted **4,770 reports** from 530 separately
   registered senders. All 530 moved. The oldest reading at the six
-  cycle boundaries was 9,803 ms. Backup, restart, restored readings and
+  cycle boundaries was 9,808 ms. Backup, restart, restored readings and
   fresh reports from all devices passed.
 - A separate private HTTPS rehearsal used Caddy 2.11.9, temporary TLS
   credentials, the compiled live server and synthetic positions. After
   provisioning, 300 staggered groups reported over 60.2 s. All 530 vehicles
-  moved and the oldest observed reading was 10,807 ms. The online backup
+  moved and the oldest observed reading was 10,812 ms. The online backup
   contained all 530 fixes and an encrypted suggestion. After restart and
   again after restoration, old sessions expired, the vehicle returned
   and the enrolled browser could read the note after signing in. All
-  6,082 access entries omitted request details and response headers.
+  6,079 access entries omitted request details and response headers.
+- A ten-minute HTTPS run kept the server's simulator off. Each of 530
+  synthetic devices sent an initial fix and 60 more at ten-second intervals.
+  Across 602 public snapshots, all **32,330 distinct reports** matched
+  the submitted position, speed and heading. The direction of travel
+  matched the schedule. The largest difference in distance along the
+  route was under 2 mm. The oldest fix was 10,921 ms old. The feed
+  showed 168 terminal turns and 1,306 intermediate stops across all 40
+  routes. Each of 61 SQLite checks found one current fix per device.
+  One more round after restart and another after restoration brought the
+  total to **33,390 accepted reports**. These [local measurements](performance.md#ten-minutes-of-live-ingestion)
+  check how the service handles ideal inputs. Actual GPS accuracy will vary.
 - In separate HTTPS checks, mobile Chromium verified operator provisioning,
   a secure session cookie, emulated phone GPS, anonymous viewing, a rider's
   home stop in a second session and role checks. The sender QR decoded to
@@ -153,7 +168,7 @@ operator authorisation or present service.
 - A three-device transfer test used actual HTTPS requests without a browser
   clock override. For Bhrikutimandap → Tribhuvan Airport, the first B4 was
   too early to meet B1. The rider saw directions with no arrival time.
-  A later B4 allowed a 522.7 s change at Tinkune. Both legs opened the
+  A later B4 allowed a 522.8 s change at Tinkune. Both legs opened the
   right vehicles, with a combined fare of NPR 75. Disabling B4's sender
   removed the estimate. Enabling it and sending a fresh fix restored the
   estimate in the same anonymous tab.
@@ -172,15 +187,15 @@ operator authorisation or present service.
   dashboard sorting and paging worked during an [online backup](backup.md).
   When the test sender stopped, estimates disappeared and the dashboard
   marked it stale. All 2,000 simulated timestamps advanced; the oldest
-  observed reading was 9,834 ms. Restoring the snapshot with `SIM_FLEET=0`
+  observed reading was 9,876 ms. Restoring the snapshot with `SIM_FLEET=0`
   preserved the assignment and rider preferences, expired the old session
   and accepted a new report.
 - A one-line operator catalogue changed B1's code and fare and reversed its
   shape and stop list. Open tabs in all three engines refreshed without
   reloading. Startup rejected a catalogue missing the assigned route.
 - A separate live process received one B1 reading, then no signal for
-  five minutes. In mobile Chromium the ETA disappeared after 45.20 s and
-  the vehicle after 300.31 s. The stop list and operator assignment stayed
+  five minutes. In mobile Chromium the ETA disappeared after 45.34 s and
+  the vehicle after 300.52 s. The stop list and operator assignment stayed
   available. The same tab showed the vehicle and ETA 5.36 s after a new fix.
   This used elapsed time, including the wait for the next poll.
 - Caddy validated the [proxy configuration](../deploy/Caddyfile).
@@ -190,6 +205,28 @@ operator authorisation or present service.
   and startup on a production host remain untested.
 - [Load, transfer sizes and browser timings](performance.md) are separate
   measurements. The hosted workflow has no performance thresholds.
+
+### From a fixed route to a rider's phone
+
+In six additional local runs, the compiled live server started with an
+empty in-memory database. In **Routes**, check the bilingual stop order
+both ways. [Register one vehicle and GPS unit](devices.md#bring-a-vehicle-online)
+for each type. In **Vehicles**, use the pencil beside each vehicle to move
+it through the remaining routes of that type. The previous fix should stay
+visible until confirmation, then disappear until a new report arrives.
+The route picker should offer only lines of the same vehicle type.
+
+Send one authenticated synthetic fix between the first and second stops
+on each route. In a separate signed-out browser, choose a direct ride
+from the second stop to the penultimate stop. Open the departure and
+check the marker, boarding and alighting stops, next stop and terminal.
+Repeat in Chromium, Firefox and WebKit, first travelling in catalogue
+order in English at 320 × 568, then in reverse in Nepali at 390 × 844.
+
+All 40 routes passed in both directions in each engine. The operator
+checks covered 5,484 bilingual stop rows and 216 route changes. All
+240 reports were accepted and all 240 vehicle cards and boarding guides
+matched the assigned route.
 
 ### Interpreting browser results
 
@@ -265,7 +302,55 @@ Across 30,024 measurements the smallest gap under the details was 18.3 CSS
 pixels. Short phones use a native vehicle type selector. A regression
 test covers the [longest stop name](../e2e/rider.spec.ts).
 
-For [direct trips](../e2e/discovery.spec.ts), open **Koteshwor → Tinkune**.
+### Finding a ride without a route code
+
+At [New Baneshwor](http://127.0.0.1:3000/?stop=new-baneshwor), choose
+**Where to?**. The pilot has **39 direct destinations** from this stop.
+To check the other direction, start in **Plan trip** with only the
+[destination](http://127.0.0.1:3000/plan?to=new-baneshwor) set. The list
+now shows where you can board. Choose a stop, check **Where to board**
+and compare the next stop and the destination sign with the stop order
+on that line. A bus to a farther terminal may serve your stop on the way.
+
+For example, search **Naya Baneshwar** in **Plan trip → Where to?**, then
+select **Babar Mahal**. In the pilot, B1 goes straight to New Baneshwor.
+B12 and B15 call at Buddhanagar first. In all three engines, choosing a
+B12 departure showed **Board at Babar Mahal** and **Get off at New
+Baneshwor**. After **Back → Swap stops**, the three guides showed the
+return directions: B1 and B12 towards Ratna Park, B15 towards Kalanki.
+
+At 320 × 480, enter each of the 384 English and Nepali stop names and
+137 aliases in search. Repeat for both trip fields with New Baneshwor
+already set at the other end, skipping that stop's nine search terms.
+Across 9,270 inputs in both languages and all three engines, the intended
+stop was first, its centre was tappable and the input retained focus.
+The direct ride labels and route codes matched the catalogue. In each
+of the 18 flows, pressing Enter with a query in the other language opened
+the expected stop or trip.
+
+The 40 lines connect **4,130 ordered pairs** directly. Counting each
+line separately gives 6,034 options. For each stop, compare **Direct**
+and **All stops** against the catalogue, starting with the origin at
+320 × 568 and the destination at 320 × 480. Expand each list and check
+its names and line codes in English and Nepali. Across the three engines
+all 4,608 lists matched, with 489,624 rows and no horizontal clipping.
+
+For each direct connection to and from New Baneshwor, try a snapshot of
+530 vehicles and an empty fleet. Across 936 trips in both languages and
+the three engines, all 1,512 boarding guides showed the expected next stop
+and terminal. Expanding the departures showed the expected 10,056 vehicle
+rows in total. Without GPS, each line still appeared without an estimate.
+
+The fastest option can involve a change even when a direct ride exists.
+With the [first replay snapshot](#crowded-maps), set the destination to
+New Baneshwor, then use **Find my nearest stop** at Sanga. In both
+languages and all three engines, B9 → B1 via Suryabinayak took 57 minutes
+for NPR 75. Selecting **Direct** showed B12 at 59 minutes for NPR 55.
+Reloading without the 13 B12 vehicles kept the choice and the guide
+towards Ratna Park via Palase, with no departure estimate. When reports
+resumed, opening KTM 0265 showed both stops. **Back** returned to B12.
+
+The [discovery tests](../e2e/discovery.spec.ts) include **Koteshwor → Tinkune**.
 Four lines serve both stops in that direction. B1 and B12 show Ratna Park,
 B5 shows Gongabu and B4 shows Tribhuvan Airport. Open B4. Check the time
 against its departure row and look for **Get off at Tinkune**. Scroll past
@@ -275,7 +360,129 @@ has passed Koteshwor, only the alighting instruction should remain.
 
 The [trip tests](../e2e/trips.spec.ts) also check a scheduled return.
 Selecting the same vehicle again should keep that ride. **Track current
-trip** switches to the vehicle's present direction.
+trip** switches to the vehicle's present direction. The desktop count
+includes eligible vehicles beyond the map edge. Zoom out or use the list
+to find a vehicle farther away.
+
+### Boarding and transfer names
+
+At `d2e0e15`, Chromium joined the two names around the arrow into
+`ChabahilAakashdhara`. All four **Where to board** buttons on the direct
+trip from Koteshwor to Tinkune had the same name. The [portable browser
+check](../tools/portable-browser.ts) inspects the browser's accessibility
+tree with `Accessibility.getFullAXTree`.
+The [planner](../frontend/src/rider/Planner.tsx) now keeps the visual arrow
+and supplies the whole phrase: `Chabahil to Aakashdhara` or
+`चाबहिलदेखि आकाशधारासम्म`.
+
+With a fixed snapshot at 320 × 568 in Chromium, check Sankhu ↔ Aakashdhara
+in both languages, then repeat with an empty fleet. All eight views had
+two named legs and two distinct boarding actions, even without estimates.
+On the outward trip, press Enter on **Where to board · M6 · Chabahil**.
+Check for **Next: Saat Tale**. Escape should return focus to the same
+button. On Koteshwor → Tinkune each boarding action named the correct
+route and stop.
+
+At the same size, open **Where to board** at each of the 192 stops in
+both languages. Compare the button names in the accessibility tree with
+the catalogue's line code, terminal, vehicle type and next stop for each
+direction. All 1,668 directions in 384 dialogs matched. On the transfer,
+its boarding dialog, the four direct services and the New Baneshwor
+dialog, axe reported no violations in either language.
+
+To check [direction-specific instructions](network.md#give-riders-directions),
+add the two fictional New Baneshwor entries to B1 in an exported catalogue
+and start the compiled demo with `NETWORK_PATH` set to that file. Try
+`SIM_FLEET=0` and `530` at 320 × 480, 390 × 844 and 640 × 360, in both
+languages and all three engines. In 36 stop guides and 144 route guides,
+only B1 towards Bhaktapur showed the fixed bay and its map. B1 towards
+Ratna Park showed the request instructions. B12 and B15 kept their own
+directions without either B1 note.
+
+### Stop names after a font download
+
+In WebKit, the Sankhu trip could show `आकाश…` even with room for the
+whole name. The [late-font test](../e2e/service.spec.ts) holds the
+Devanagari download until the pin appears. On release, the destination
+overran its box by five CSS pixels at `b0a6793`. WebKit sometimes signalled
+that fonts were ready before the download finished. The [map](../frontend/src/map/TransitMap.tsx)
+now measures the selected names again as each requested font settles.
+
+Across 234 views with normal and delayed downloads in the three engines,
+all 414 labels fit. These covered M7, S6, New Baneshwor and the two trips
+above. In 75 more checks, changing language, swapping stops, navigating
+away, reversing font arrival order or losing the font download also left
+the measured names within their buttons.
+
+Comparing 12 screens per engine against `d2e0e15` with the same snapshot,
+the text content agreed and 32 of 36 full-viewport screenshots matched
+exactly. In two WebKit views the updated map showed the full names साँखु,
+आकाशधारा, गोंगबु and काभ्रेस्थली. The other two differences were in
+Chromium: five pixels on the Tinkune trip and 87 on S6. Every checked
+caption on the updated map fit and responded to a hit at its centre.
+
+### Dismissing a dialog
+
+On the Sankhu trip, open **Where to board · M6 · Chabahil** and tap
+outside the guide over **Routes**. The trip should stay open. Tap the
+same spot again to open **Routes**. The [touch tests](../e2e/boarding.spec.ts)
+also check focus and a drag across the edge of the search dialog.
+
+At `f07b78e`, the first tap could also activate the tab underneath.
+With the guide, service information and search at 390 × 844, 640 × 360
+and 1440 × 900, 18 of 27 touchscreen dismissals changed pages: all nine
+in Chromium and all nine in Firefox. A first fix waited for the click
+but WebKit redirected two taps just below search to a result. The
+[shared dialog](../frontend/src/rider/Search.tsx) now catches the click
+before a result can act on it when the press and release were both on
+the backdrop. Repeating the checks with touch and mouse, all 54 dismissals
+kept the trip and the next deliberate action opened **Routes**.
+In 21 additional checks, Escape and the close button returned focus to
+the original action, as did clicking or tapping outside. Dragging across
+the dialog edge in either direction with a mouse or cancelling a touch
+left the dialog open.
+
+### Tapping after a drag
+
+At Ratna Park, drag the pin towards search, release and tap **Recenter**.
+Then swipe the details handle up and tap **Show map** as soon as it settles.
+Both taps should work the first time. On Android WebView 124, even a plain
+button with `touch-action: none` could lose the first tap. In an input
+trace at `da38a32`, Chromium started a fling after the swipe. It treated
+the next tap as a request to stop it. `FilterTapSuppression` appeared on
+all four missed taps and on none of the eight successful ones.
+
+The [gesture handler](../frontend/src/map/gestures.ts) cancels native
+movement once the map moves five CSS pixels or the handle moves 24. It
+keeps listening on the original target even if that target disappears.
+The [regression](../e2e/map.spec.ts) checks slight finger movement, a
+second pointer lifting, cancellation and the next action.
+
+At 320, 390 and 412 CSS pixels wide in Chromium, 39 touch sequences
+released all three listeners, including nine where the original target
+disappeared. In 27 two-finger and control cases the handle responded
+only to the first finger, and the next tap worked. These included
+cancellation and continuing a pan after lifting one finger.
+
+On the Android emulator, try 32 swipes at Ratna Park. Start on the pin,
+on the map beside it, or on the handle to expand or collapse the panel.
+Swipe for 100, 180, 300 or 420 ms. Tap the control to restore the view
+as soon as the swipe ends, allowing 235 ms for the panel transition.
+Repeat with an 80 ms press. At `da38a32`, only 12 of 32 taps worked:
+Chromium suppressed all 16 after panel drags, and four map taps
+triggered a context menu. With the gesture and [WebView drawing
+changes](performance.md#android-webview-after-a-pan), all 32 taps
+worked. From the swipe's `pointerup` to the next `pointerdown`, the
+measured gaps were 76–203 ms on the map and 276–349 ms on the panel.
+Input traces showed no fling, suppressed tap or context menu.
+
+Check ordinary taps too. At Ratna Park, tap the pin, expand the panel,
+scroll the departure list and tap **Show map**. With finger movement
+from zero to four CSS pixels, all 18 taps registered once and all six
+scrolls moved the list more than 150 CSS pixels. At Sankhu, all 16 taps
+after swiping up on the handle returned to the map with tracing on.
+In 24 repetitions starting in Nepali, switching to English, swiping up
+and tapping **Show map** kept Sankhu selected every time.
 
 ### Finding the next ride on the map
 
@@ -307,6 +514,12 @@ change should open the connecting route without inventing a boarding time.
   three sizes. Of the last 468 changes, an earlier layout had room for
   424 buttons. Now 408 show a full name and 60 show the next line code.
   The planner and accessible name keep the full name in both cases.
+- At 320 × 568, 320 × 480 and 520 × 360, tap each change on Pangrebas →
+  Imadol, Pauwa → Lamatar and Chunikhel (Lalitpur) → Kamalpokhari. Repeat
+  with five-character route codes and longer names in a test catalogue.
+  Across both languages and three engines, all 396 taps opened the correct
+  connecting ride and kept both endpoints. Of those, 140 showed the line
+  code and 28 used only a change icon. All 28 were in the test catalogue.
 - On 60 more views, the first zoom revealed other selectable stops. Choosing
   one kept the starting point. The [phone test](../e2e/map.spec.ts) uses
   Thali on the way from Sankhu.
@@ -363,13 +576,13 @@ and centres that `elementFromPoint` assigns to another control.
 The first two builds below used the same 24-route snapshot. The last
 column repeats the checks with the expanded fleet on 40 routes.
 
-| Across 56 settled Chromium views | `2e45ac3` | `ab2c2ed` | `d2e0e15` |
+| Across 56 settled Chromium views | `2e45ac3` | `ab2c2ed` | `71eb3de` |
 | --- | ---: | ---: | ---: |
 | Target-size findings | 319 | 0 | 0 |
 | Overlapping pairs | 569 | 0 | 0 |
 | Obstructed centres | 139 | 0 | 0 |
 | Stop buttons, excluding selected pins | 798 | 571 | 524 |
-| Vehicle buttons | 368 | 370 | 380 |
+| Vehicle buttons | 368 | 370 | 381 |
 
 The transfer overview now gives priority to the change at Chabahil. Intermediate
 stops appear after zooming. In 126 of 1,120 English Chromium route views,
@@ -404,7 +617,7 @@ apart. In each engine open the following 17 views:
 Check button centres and rectangles at 0, 100, 750, 1,700, 2,500, 3,750 and
 4,999 ms of each animation. Count an overlap above 0.1 CSS pixels in both
 dimensions. Repeat the first 26 snapshots of `demo-0001` at 390 × 844
-with reduced motion. Across **9,309 map states and 30,400 animations**,
+with reduced motion. Across **9,309 map states and 30,417 animations**,
 there were no obstructed centres, overlapping controls or lost selections
 at those sample points. The selected marker moved in 3,141 states. The
 reduced-motion views had no animations.
@@ -447,6 +660,10 @@ is pressing its marker. Release over the search field and move back into
 the map. At `d7ca9b7` the map followed the pointer another 102 CSS pixels
 in all four projects. The map now drops that pointer on release, even when
 its button has gone. The next tap should open the Ratna Park board.
+In 18 Chromium touch checks at three phone sizes, a GPS update removed a
+vehicle under one or two fingers. Chromium sent `lostpointercapture` to
+the document. Releasing, cancelling or panning left **Recenter** and the
+Ratna Park pin usable.
 
 When the overview returned HTTP 503, the old warning crossed another
 control or the map boundary in 48 of 60 English and 43 of 60 Nepali
@@ -464,10 +681,29 @@ to that origin. The host is a test fixture; Aayo ships as a website.
 
 - Opened the Koteshwor departure board and the two-leg Sankhu → Chabahil
   → Aakashdhara trip with the 530-unit demo.
+- Compared Android's `uiautomator` button labels with WebView's accessibility
+  tree in both languages. The two legs, their boarding actions and all six
+  directions at New Baneshwor agreed. Tapping the M6 boarding action opened
+  the Chabahil guide. This checks the labels exposed to Android. It does
+  not test TalkBack pronunciation.
+- Tapped outside the boarding guide, service information, stop search with
+  the keyboard open, coverage and nearby stops, in English and Nepali.
+  All ten taps activated the tab underneath at `f07b78e`. After the fix,
+  one early tap left Coverage open without changing tabs. There was no
+  event trace for that tap. In a repeat with event tracing, all ten taps
+  closed only the dialog. Another 20 taps five CSS pixels above the bottom
+  edge closed search or coverage. In all 30 cases the dialog received the
+  click and the next deliberate tap opened the intended tab.
 - Followed a moving bus, paused and resumed motion, searched Naya Baneshwar,
   checked the next stop in each direction and chose a destination on the map.
   Compared the four direct services from Koteshwor to Tinkune and checked
   boarding and alighting in Nepali. Selected S6 by terminal and by proximity.
+- Entered **Naya Baneshwar** as the destination on the Android keyboard,
+  chose Babar Mahal from the 39 direct origins and opened a B12 departure.
+  The vehicle card kept both stops. After swapping stops, all three return
+  guides showed the right next stop and terminal. The direct list survived
+  a reload. This worked in English and Nepali with the moving demo and
+  with a fixed snapshot where the selected ride crossed midnight.
 - With a fixed feed, the recommended vehicle was on B1. Tapping an
   approaching B4 on the same trip showed the boarding time from its row
   and **Get off at Tinkune**. A second tap while it moved restored the
@@ -492,7 +728,7 @@ to that origin. The host is a test fixture; Aayo ships as a website.
   a departure. WebView still delivered the end of the touch to the original
   button after it disappeared. [Cancelling the tap there](../frontend/src/map/gestures.ts)
   prevented unintended actions in 15 more map swipes and 11 panel drags.
-  Eight of the 15 swipes produced no move events. All 15 finished within
+  Nine of the 15 swipes produced no move events. All 15 finished within
   0.33 CSS pixels of the target. Enter collapsed the panel after all seven
   upward drags. The [browser regressions](../e2e/map.spec.ts) replay that
   event order and check the next intentional click and Enter press.
