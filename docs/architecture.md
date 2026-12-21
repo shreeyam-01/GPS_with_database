@@ -327,11 +327,17 @@ delivered notes into its successor.
   A `ResizeObserver` measures the controls. The browser measures English or
   Nepali terminal names when the selection, language, width or font changes.
   Panning and GPS updates reuse those measurements.
-- When a GPS fix changes, a vehicle can slide between positions over 650 ms.
-  The map checks the full rectangle the button would cross against the new
-  controls, pins, captions, stop buttons, other vehicles and their movements.
-  If space is tight, the marker moves directly to the new fix. Changing the
-  view cancels the animation. Reduced motion skips it.
+- [Vehicle motion](../frontend/src/map/motion.ts) follows the bends in the
+  route. Simulator units move for up to 15 s from a fix using the schedule
+  and stop waits. A real sender needs two consecutive forward fixes within
+  15 m of the line, at most 20 s apart, with plausible separation. That
+  transition lasts 40% of the interval, capped at 1.8 s. No display position
+  feeds back into predictions. The camera stays still while a selected
+  vehicle crosses the centre. Pan or zoom to take control; recenter to follow.
+- The map reserves space along the marker's path when placing other vehicles,
+  labels and stop buttons. If space is tight, the marker updates without
+  animation. Changing the view cancels the movement. **Pause motion** and
+  reduced motion keep GPS updates and skip smooth transitions.
 - The map prioritizes a selected vehicle and shows at most 48 vehicle symbols.
   On a route it reserves the endpoints, then tries to fit a vehicle and an
   intermediate stop before filling the remaining space. If every visible
