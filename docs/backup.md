@@ -20,7 +20,9 @@ directory to manage its WAL and shared memory files.
 
 Use a fresh filename each time. Keep encrypted copies off-host and test a
 restore before upgrading. The snapshot contains locations, device token hashes,
-rider password hashes and preferences. Protect it like the live database.
+rider password hashes, preferences, suggestion recipients, routing metadata
+and encrypted notes. The private reading keys stay on recipients' devices.
+Protect the snapshot like the live database.
 Keep the operator password and deployment configuration separately.
 
 ## Offline restore
@@ -37,9 +39,12 @@ Keep the operator password and deployment configuration separately.
    in the service environment and restart in the same mode with the normal
    configuration. Check vehicles, assignments and account access. Sessions
    expire on restart. Review password changes, account deletions and device
-   revocations made since the snapshot; the restore rolls them back.
+   revocations made since the snapshot; the restore rolls them back. **Before
+   reopening the proxy**, also check suggestion recipients, invitations and
+   deleted notes. A restored box can reactivate an old printed link. Revoke
+   obsolete links and repeat any required deletions.
 
-The CLI preserves schemas v1 through v5. The server migrates older versions on first startup.
+The CLI preserves schemas v1 through v6. The server migrates older versions on first startup.
 Start the new server with **the same route catalogue** when upgrading: it
 records each existing vehicle's type from its assigned route. Back up before
 upgrading. For rollback use a pre-upgrade snapshot with the older server.

@@ -14,11 +14,14 @@ import { LanguageProvider } from "./rider/language";
 import { accountSearch, parameters, parseSearch, stringifySearch } from "./rider/navigation";
 import { Loader, liveQuery, NetworkProvider, useNetwork } from "./rider/network";
 import { Rider } from "./rider/Rider";
+import { suggestionSearch } from "./suggestions/links";
 import "./index.css";
 
 const Admin = lazy(() => import("./admin/Admin"));
 const AccountPage = lazy(() => import("./account/AccountPage"));
 const Tracker = lazy(() => import("./tracker/Tracker"));
+const Inbox = lazy(() => import("./suggestions/Inbox"));
+const Suggest = lazy(() => import("./suggestions/Suggest"));
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 2000 } } });
 
 const root = createRootRoute({
@@ -47,6 +50,33 @@ const map = createRoute({ getParentRoute: () => rider, path: "/" });
 const routes = createRoute({ getParentRoute: () => rider, path: "/routes" });
 const plan = createRoute({ getParentRoute: () => rider, path: "/plan" });
 const saved = createRoute({ getParentRoute: () => rider, path: "/saved" });
+const suggest = createRoute({
+  getParentRoute: () => root,
+  path: "/suggest",
+  validateSearch: suggestionSearch,
+  component: function Suggestion() {
+    const search = suggest.useSearch();
+    return (
+      <Suspense fallback={<Loader />}>
+        <Suggest key={`${search.vehicle}:${search.box}`} {...search} />
+      </Suspense>
+    );
+  },
+});
+const inbox = createRoute({
+  getParentRoute: () => root,
+  path: "/inbox",
+  component: function PrivateInbox() {
+    const { session, loading } = useAccount();
+    if (loading) return <Loader />;
+    if (!session?.user) return <Navigate to="/login" search={{ next: "/inbox" }} replace />;
+    return (
+      <Suspense fallback={<Loader />}>
+        <Inbox key={session.user.username} user={session.user} />
+      </Suspense>
+    );
+  },
+});
 const tracker = createRoute({
   getParentRoute: () => root,
   path: "/tracker",
@@ -115,6 +145,8 @@ const router = createRouter({
     login,
     account,
     tracker,
+    suggest,
+    inbox,
   ]),
 });
 

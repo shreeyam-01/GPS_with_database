@@ -77,7 +77,7 @@ over the limit can still be reduced.
 
 Back up the database before upgrading. On first open, SQLite migrates
 transactionally through v2 (accounts), v3 (fleet revisions), v4 (route shape
-versions) and v5 (registered vehicle types),
+versions), v5 (registered vehicle types) and v6 (private suggestions),
 retaining fleet data and the demo/live mode. Preference revisions are
 computed on demand.
 The database holds usernames, preferences and salted Argon2id rider password
@@ -85,6 +85,13 @@ hashes. The operator row stores preferences only; the service hashes the
 operator password in memory at startup. Restrict access to database files and
 backups: home and recent stops can reveal travel habits. Keep request bodies
 and cookies out of proxy logs.
+
+An invited driver or fleet office can open **Account → Suggestion inbox**.
+This uses the same sign-in as a rider and grants no operator privileges.
+The operator account cannot accept invitations. Deleting a recipient
+account closes its inboxes and removes the notes it received. Signing out
+keeps the browser's local reading keys for the next sign-in. See
+[private suggestions](suggestions.md) before clearing site data or moving devices.
 
 **Nearest stop** uses the rider's coordinates in the browser. The host can
 still infer the area in view from requests for [street tiles](geography.md#downloads-and-browser-delivery).

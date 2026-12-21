@@ -181,6 +181,7 @@ export default function Tracker() {
             <button
               type="button"
               onClick={toggle}
+              lang={t("ne", "en")}
               className="flex min-h-11 items-center gap-2 rounded-xl px-2 font-semibold hover:bg-soft"
             >
               <Languages aria-hidden />

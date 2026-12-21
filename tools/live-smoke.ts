@@ -115,6 +115,9 @@ async function live<T>(dir: string, run: (request: RequestApi) => Promise<T>) {
       "Tailwind Labs",
       "Meta Platforms",
       "Tanner Linsley",
+      "Jake Archibald",
+      "Filip Skokan",
+      "Project Nayuki",
     ])
       check(notices.includes(credit), `Missing browser notice: ${credit}`);
     const network = (await (await request("/api/network")).json()) as Network;

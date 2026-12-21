@@ -431,6 +431,31 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+  & .aa-notes {
+    display: flex;
+    gap: 5px;
+    color: var(--blue);
+    padding: 4px 0;
+    min-height: 32px;
+    white-space: normal;
+    text-align: left;
+    font-size: 12px;
+  }
+  & .aa-notes svg {
+    width: 15px;
+    height: 15px;
+  }
+  & .aa-suggestion :where(button, a) {
+    white-space: normal;
+  }
+  & .aa-sign-links {
+    display: grid;
+    gap: 6px;
+    color: var(--blue);
+  }
+  & .aa-sign-links a {
+    border: 1px solid var(--line);
+  }
   & .aa-map {
     color: var(--blue);
     white-space: normal;

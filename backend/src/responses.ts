@@ -90,6 +90,8 @@ export async function mountWeb(app: Hono, root: string) {
       "/login",
       "/account",
       "/tracker",
+      "/inbox",
+      "/suggest",
     ].includes(path)
       ? "/index.html"
       : path;

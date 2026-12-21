@@ -1,9 +1,13 @@
-# Location retention and readiness
+# Retention and readiness
 
 The `fixes` table holds at most one location per device. Before listening,
 Aayo deletes fixes whose **recorded time** is strictly more than 24 hours
 old. If that deletion fails, startup exits with an error. At exactly 24 hours
 the row survives until a later sweep.
+
+The same sweep removes expired [suggestion invitations and notes](suggestions.md)
+and clears old deletion receipts. The inbox checks its 30-day cutoff on
+each read, even before a sweep runs.
 
 Each successful sweep schedules the next one 60 seconds after completion.
 On failure the server keeps running, logs one warning and retries every

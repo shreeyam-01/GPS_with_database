@@ -26,6 +26,7 @@ import {
   Cpu,
   ExternalLink,
   History,
+  Mail,
   Pencil,
   Plus,
   Radio,
@@ -37,6 +38,7 @@ import {
 import { useMemo, useRef, useState } from "react";
 import { type Edit, Editor } from "./Editor";
 import { Routes } from "./Routes";
+import { SuggestionSetup } from "./SuggestionSetup";
 
 type Props = { network: Network; fleet: Fleet; refresh: () => void; onExpired: () => void };
 type View = "Vehicles" | "Devices" | "Routes" | "Events";
@@ -125,6 +127,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
     list.current?.scrollIntoView({ block: "start" });
   }
   const [edit, setEdit] = useState<Edit>();
+  const [suggestions, setSuggestions] = useState<FleetVehicle>();
   const [notice, setNotice] = useState("");
   const [registered, setRegistered] = useState("");
   const vehicles = useMemo(
@@ -407,7 +410,12 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
             {events ? (
               <p>Recent activity across the fleet</p>
             ) : (
-              virtual && <p>Simulated records are read-only. New records go to Actual.</p>
+              virtual && (
+                <p>
+                  Simulated records are read-only. New records go to Actual.
+                  {isVehicle && " Test suggestion links reset on restart."}
+                </p>
+              )
             )}
             {total === 0 ? (
               <div className="aa-empty">
@@ -446,7 +454,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
                       const fix = device?.lastFix;
                       const publicFix = device?.enabled && fix != null && time - fix <= EXPIRE_MS;
                       const vehicleLabel = vehicle ? (
-                        <span>
+                        <>
                           {publicFix ? (
                             <a
                               className="aa-map"
@@ -461,7 +469,23 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
                             <strong>{vehicle.name}</strong>
                           )}
                           <small>{vehicle.id}</small>
-                        </span>
+                          {isVehicle && (
+                            <button
+                              type="button"
+                              className="aa-notes"
+                              aria-label={`Suggestions for ${vehicle.id}`}
+                              onClick={() => setSuggestions(vehicle)}
+                            >
+                              <Mail />
+                              Suggestions
+                              {vehicle.suggestions === "pending"
+                                ? " · Invited"
+                                : vehicle.suggestions === "open"
+                                  ? " · On"
+                                  : ""}
+                            </button>
+                          )}
+                        </>
                       ) : (
                         "Unassigned"
                       );
@@ -561,6 +585,17 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
           </>
         )}
       </section>
+      {suggestions && (
+        <SuggestionSetup
+          vehicle={suggestions}
+          close={() => {
+            refresh();
+            setSuggestions(undefined);
+          }}
+          refresh={refresh}
+          onExpired={onExpired}
+        />
+      )}
       {edit && (
         <Editor
           edit={edit}

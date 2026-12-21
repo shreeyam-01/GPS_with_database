@@ -1,79 +1,35 @@
 import type { Session } from "@aayo/transit";
-import {
-  ArrowRight,
-  Languages,
-  LayoutDashboard,
-  Map as MapIcon,
-  MapPin,
-  UserRound,
-} from "lucide-react";
+import { ArrowRight, LayoutDashboard, UserRound } from "lucide-react";
 import { useState } from "react";
 import { accountRequest, useAccount } from "../rider/account";
 import { useLanguage } from "../rider/language";
 import { Password, useAction } from "./fields";
+import { Page } from "./Page";
 import { Settings } from "./Settings";
-import "./account.css";
 
 type Destination = { next: string };
 
 export default function AccountPage({ next }: Destination) {
   const { session, loading, error, refresh } = useAccount();
-  const { ne, t, toggle } = useLanguage();
-  const back = next === "/admin" ? "/" : next;
+  const { t } = useLanguage();
+  const back = next === "/admin" || next === "/inbox" ? "/" : next;
   return (
-    <div className="account-page" lang={ne ? "ne" : "en"}>
-      <header className="flex items-center gap-3 border-b border-line bg-white px-4 py-3 sm:gap-5 sm:px-6 sm:py-4">
-        <a
-          href="/"
-          className="flex items-center gap-2 text-[27px] font-extrabold tracking-[-.058em]"
-          lang="en"
-        >
-          <img src="/aayo.svg" width="36" height="36" alt="" />
-          Aayo
-        </a>
-        <span className="hidden items-center gap-1.5 border-l border-line pl-5 text-[13px] font-medium text-muted sm:flex">
-          <MapPin />
-          {t("Kathmandu Valley", "काठमाडौं उपत्यका")}
-        </span>
-        <button
-          type="button"
-          onClick={toggle}
-          className="account-link ml-auto"
-          aria-label={ne ? "Switch to English" : "नेपालीमा हेर्नुहोस्"}
-        >
-          <Languages />
-          {ne ? "EN" : "ने"}
-        </button>
-        <a href={back} className="account-link border border-line">
-          <MapIcon />
-          {back.startsWith("/plan")
-            ? t("Back to trip", "योजनामा फर्कनुहोस्")
-            : back === "/"
-              ? t("Map", "नक्सा")
-              : t("Back", "पछाडि")}
-        </a>
-      </header>
-      <main className="flex flex-1 flex-col items-center justify-center px-3 py-4 sm:p-8">
-        {loading && !session ? (
-          <p role="status">{t("Loading account…", "खाता लोड हुँदैछ…")}</p>
-        ) : !session && error ? (
-          <div className="grid justify-items-center gap-4 text-center">
-            <p role="alert">{t(error, "खाता लोड गर्न सकिएन।")}</p>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => void refresh().catch(() => {})}
-            >
-              {t("Try again", "फेरि प्रयास गर्नुहोस्")}
-            </button>
-          </div>
-        ) : session?.user ? (
-          <Settings user={session.user} />
-        ) : (
-          <Login next={next} demo={!!session?.demoLogin} />
-        )}
-      </main>
-    </div>
+    <Page back={back}>
+      {loading && !session ? (
+        <p role="status">{t("Loading account…", "खाता लोड हुँदैछ…")}</p>
+      ) : !session && error ? (
+        <div className="grid justify-items-center gap-4 text-center">
+          <p role="alert">{t(error, "खाता लोड गर्न सकिएन।")}</p>
+          <button type="button" className="primary" onClick={() => void refresh().catch(() => {})}>
+            {t("Try again", "फेरि प्रयास गर्नुहोस्")}
+          </button>
+        </div>
+      ) : session?.user ? (
+        <Settings user={session.user} />
+      ) : (
+        <Login next={next} demo={!!session?.demoLogin} />
+      )}
+    </Page>
   );
 }
 
@@ -117,8 +73,8 @@ function Login({ next, demo }: Destination & { demo: boolean }) {
         <p className="mt-2 text-muted">
           {register
             ? t(
-                "Keep your stops, lines and preferences across devices. No email needed.",
-                "आफ्ना बिसौनी, मार्ग र रोजाइ सबै उपकरणमा पाउनुहोस्। इमेल चाहिँदैन।",
+                "Save your usual stops or accept an invitation to receive suggestions. No email needed.",
+                "बिसौनी सुरक्षित गर्नुहोस् वा सुझाव पाउने निमन्त्रणा स्वीकार गर्नुहोस्। इमेल चाहिँदैन।",
               )
             : t(
                 "Access your saved stops and lines or open the operator dashboard.",

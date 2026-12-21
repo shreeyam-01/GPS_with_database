@@ -3,6 +3,7 @@ import { ExternalLink } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState } from "react";
 import { useNetwork } from "../rider/network";
+import { remoteSite } from "../suggestions/links";
 
 type Props = {
   id: string;
@@ -33,8 +34,7 @@ export function Pairing({
 }: Props) {
   const { network } = useNetwork();
   const url = new URL("/tracker", window.location.origin);
-  const local =
-    network.demo || url.protocol !== "https:" || /^(localhost|127\..*|\[::1\])$/.test(url.hostname);
+  const local = !remoteSite(network.demo);
   const vehicle = fleet.vehicles.find((v) => v.id === vehicleId);
   const route = network.routes.find((r) => r.id === vehicle?.routeId);
   const recipient = fleet.devices.find((d) => d.id === id);

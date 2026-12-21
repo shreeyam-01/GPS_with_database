@@ -4,6 +4,7 @@ import {
   BusFront,
   History,
   House,
+  Inbox,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -160,6 +161,10 @@ export function Settings({ user }: { user: Account }) {
         ))}
         {!operator && (
           <>
+            <a href="/inbox" className="account-row">
+              <Inbox />
+              {t("Suggestion inbox", "सुझाव पेटिका")}
+            </a>
             <button
               type="button"
               disabled={busy}
@@ -208,8 +213,8 @@ export function Settings({ user }: { user: Account }) {
               {action === "delete" && (
                 <p>
                   {t(
-                    "Your rider account, saved stops, lines and preferences will be permanently deleted.",
-                    "तपाईंको यात्रु खाता, सुरक्षित बिसौनी, मार्ग र रोजाइ सधैँका लागि मेटिनेछन्।",
+                    "This permanently deletes your account, saved stops, lines, preferences and any suggestion inboxes and notes you received.",
+                    "तपाईंको खाता, सुरक्षित बिसौनी, मार्ग, रोजाइ, सुझाव पेटिका र आएका सुझावहरू सधैँका लागि मेटिनेछन्।",
                   )}
                 </p>
               )}

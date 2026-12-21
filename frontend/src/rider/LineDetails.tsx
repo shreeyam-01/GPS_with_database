@@ -12,6 +12,7 @@ import {
   BusFront,
   ChevronRight,
   MapPinOff,
+  MessageSquareText,
   Pause,
   Play,
   Radio,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { inMap } from "../map/viewport";
+import { suggestionLink } from "../suggestions/links";
 import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Empty, type Favorites, icons, LoadingVehicles, Save, VehicleRow } from "./common";
 import { useLanguage } from "./language";
@@ -212,6 +214,12 @@ export function LineDetails({
                 {animate ? <Pause /> : <Play />}
                 {animate ? t("Pause motion", "चाल रोक्नुहोस्") : t("Resume motion", "चाल देखाउनुहोस्")}
               </button>
+            )}
+            {vehicle.suggestionBox && (
+              <a href={suggestionLink(vehicle.id, vehicle.suggestionBox)} className="quiet">
+                <MessageSquareText />
+                {t("Leave a private suggestion", "निजी सुझाव दिनुहोस्")}
+              </a>
             )}
           </div>
         </div>

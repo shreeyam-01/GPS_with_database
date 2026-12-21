@@ -51,7 +51,7 @@ export function riderLink(tab: Tab, selection: Selection) {
 
 /** Rebuild the target from a known local tab and the permitted rider fields. */
 export function accountSearch({ next }: Record<string, unknown>): { next?: string } {
-  if (next === "/admin") return { next };
+  if (next === "/admin" || next === "/inbox") return { next };
   if (typeof next !== "string" || next.length > 512) return { next: undefined };
   const [tab, query = ""] = next.split("?");
   if (tab !== "/" && tab !== "/routes" && tab !== "/plan" && tab !== "/saved")

@@ -177,6 +177,9 @@ measures agreement with the simulator. Field accuracy requires observed trips.
 erDiagram
   VEHICLES o|--o| DEVICES : "assigned to"
   DEVICES ||--o| FIXES : "latest reading"
+  VEHICLES ||--o| SUGGESTION_BOXES : "one recipient"
+  ACCOUNTS ||--o{ SUGGESTION_BOXES : "accepts"
+  ACCOUNTS ||--o{ SUGGESTIONS : "receives"
   VEHICLES {
     text id PK
     text name
@@ -213,6 +216,23 @@ erDiagram
     text password_hash
     text preferences
   }
+  SUGGESTION_BOXES {
+    text id PK
+    text vehicle_id FK,UK
+    int owner_id FK
+    text office
+    text public_key
+    int invited_at
+  }
+  SUGGESTIONS {
+    text id PK
+    int owner_id FK
+    text box_id
+    text vehicle_id
+    text route_id
+    int sent_at
+    text envelope
+  }
   EVENTS {
     int id PK
     int at
@@ -225,7 +245,7 @@ erDiagram
   }
 ```
 
-[SQLite schema v5](../backend/src/database.ts) uses strict tables, foreign
+[SQLite schema v6](../backend/src/database.ts) uses strict tables, foreign
 keys, WAL and `synchronous=NORMAL`. A power failure can lose recent commits.
 The `settings` row locks a file to one mode. Routes live in the catalogue;
 startup checks all actual `route_id` references and vehicle types. Each nullable assignment is
@@ -235,9 +255,10 @@ the action and subject ID; the dashboard reads the newest 100.
 
 | Principal | State and permitted writes |
 | --- | --- |
-| Guest | Public reads; local bookmarks and language. Nearest-stop coordinates stay on the device. |
+| Guest | Public reads, local bookmarks and language, encrypted suggestions to opted-in vehicles. Nearest-stop coordinates stay on the device. |
 | Rider | Optional username and Argon2id password hash. Own preferences, password and deletion. Selected stop IDs can reveal travel habits. |
-| Operator | Reserved `admin` row; external password. Own preferences plus vehicle, device and assignment changes. |
+| Recipient | A non-operator account can accept invitations. One browser per invitation holds the reading key. Notes stay with the original account through a change of vehicle ownership. |
+| Operator | Reserved `admin` row; external password. Own preferences plus vehicle, device, assignment and invitation changes. No inbox access. |
 | Sender | A random 32-byte token for one device. Hardware key digests persist in SQLite. [Browser pairing](devices.md#pairing-protocol) uses a five-minute single-use code and a temporary key, with digests in in-memory SQLite temporary tables. |
 
 The [session layer](../backend/src/auth.ts) reads the account role on the
@@ -249,6 +270,14 @@ use a quoted `If-Match` revision. Routine telemetry does not change editor
 revisions. Moving or disabling a device, rotating a key or changing a vehicle's
 route clears the previous fix. Use [online backups and offline restores](backup.md)
 and protect every copy.
+
+The [suggestion workflow](suggestions.md) uses a different identity from
+device pairing. A GPS token cannot read notes. The service checks the vehicle,
+route and active suggestion box before recording an encrypted message for
+its owner. A printed link names a particular box and stops working on
+disconnect. Notes contain the original IDs as historical context. Only
+the account reference is a foreign key, so replacing a box cannot move
+delivered notes into its successor.
 
 ## Caching and drawing
 

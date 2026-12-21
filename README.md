@@ -91,6 +91,22 @@ for hardware, reassignment and token rotation.
 readings after explicit activation while the page is visible. Use a private
 live HTTPS installation for a separate phone; keep the loopback demo private.
 
+### Try a private suggestion
+
+1. In a second browser profile, open [the inbox](http://127.0.0.1:3000/inbox)
+   and sign up as a test driver. Share the username with the operator.
+2. In the operator portal, open **Vehicles → Simulated** and select
+   **Suggestions** for `demo-0001`. Invite that username as **Driver**.
+   A company can use **Fleet office** with a separate authorized account.
+3. In the driver's browser, **Refresh → Accept on this device**. On the
+   [vehicle card](http://127.0.0.1:3000/?line=B1&vehicle=demo-0001), choose
+   **Leave a private suggestion** and send a test note. No rider login or
+   location is required.
+4. While parked, the driver can use **Read suggestions** in the same
+   browser. The operator can manage the invitation and print a sign on
+   HTTPS. Only the enrolled browser holds the reading key. See the
+   [setup, privacy and recovery limits](docs/suggestions.md).
+
 ## Build, develop and deploy
 
 ```sh
