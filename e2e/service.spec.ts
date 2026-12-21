@@ -160,6 +160,35 @@ async function hold(page: Page, path: string | RegExp) {
   return release;
 }
 
+test("a late Nepali font leaves the destination readable and tappable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem("aayo:language", "ne"));
+  const font = "**/*devanagari*.woff2";
+  const release = await hold(page, font);
+  const pins = page.locator(".map-pin .pin-name");
+  try {
+    await Promise.all([
+      page.waitForRequest(font),
+      page.goto("/plan?from=sankhu&to=aakashdhara", { waitUntil: "domcontentloaded" }),
+    ]);
+    await expect(pins).toHaveText(["साँखु", "आकाशधारा"]);
+    await expect(pins.last()).toBeInViewport();
+  } finally {
+    release();
+  }
+  // WebKit can resolve document.fonts.ready while a font is still downloading.
+  await page.evaluate(async () => {
+    const face = [...document.fonts].find((font) => font.family.includes("Devanagari"));
+    if (!face) throw Error("Missing Nepali font");
+    await face.loaded;
+  });
+  await expect
+    .poll(() => pins.evaluateAll((els) => els.map((el) => el.scrollWidth - el.clientWidth)))
+    .toEqual([0, 0]);
+  await pins.last().click();
+  await expect(page.getByRole("searchbox", { name: "कहाँ जाँदै हुनुहुन्छ?" })).toBeFocused();
+});
+
 test("home stop, catalogue and GPS load once while the interface downloads", async ({
   page,
   baseURL,

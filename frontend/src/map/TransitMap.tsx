@@ -207,9 +207,11 @@ export function TransitMap(props: Props) {
   const captions = useMemo(() => marked.map((s) => (ne ? s.nameNe : s.name)), [marked, ne]);
   useLayoutEffect(() => {
     if (!captions.length || !size.width) return;
-    // A text range includes the portion hidden by an ellipsis. Measure once
-    // per selection or language change, never during a pan or a GPS update.
+    const watched = new Set<FontFace>();
+    let current = true;
     const measure = () => {
+      if (!current) return;
+      // A text range includes the portion hidden by an ellipsis.
       const range = document.createRange();
       setWidths(
         captions.map((_, i) => {
@@ -219,10 +221,19 @@ export function TransitMap(props: Props) {
           return Math.min(260, Math.ceil(range.getBoundingClientRect().width) + 25);
         }),
       );
+      // WebKit can report "error" and resolve fonts.ready while a face is
+      // still loading. Watch each face once, including any fallback font
+      // that starts downloading after layout switches to the first face.
+      for (const face of document.fonts) {
+        if (face.status === "loaded" || face.status === "unloaded" || watched.has(face)) continue;
+        watched.add(face);
+        void face.loaded.then(measure, measure);
+      }
     };
     measure();
-    document.fonts.addEventListener("loadingdone", measure);
-    return () => document.fonts.removeEventListener("loadingdone", measure);
+    return () => {
+      current = false;
+    };
   }, [captions, size.width, container]);
   const transfers = useMemo(
     () => new Map(journey?.legs.slice(1).map((leg) => [leg.from, leg.line.route.code])),
