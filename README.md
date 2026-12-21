@@ -54,58 +54,66 @@ from the compiled binary.
 
 ### Try a trip
 
-1. Start with a stop. Search **Naya Baneshwar**, select **Where to?** and
-   choose **Koteshwor**. Or open **Plan trip** and select a saved, nearby
-   or mapped stop. **Direct** shows places you can reach in one vehicle.
-   **All stops** includes destinations where you may have to change.
-   If the fastest trip includes a change, tap **Direct** when available
-   to compare rides in one vehicle.
-2. Compare the four lines from [Koteshwor to Tinkune](http://127.0.0.1:3000/plan?from=koteshwor&to=tinkune&direct=true).
-   Check the destination sign and **Where to board**. **Departs** is the
-   estimated time at your stop; **Arrives** is for where you get off.
-   **After turnaround** means a later simulated run. A line stays listed
-   even if there is no fresh GPS estimate in that direction.
-3. Tap an approaching vehicle on the map to see when it leaves your stop.
-   On a planned trip, the card also shows where to get off or change.
-   After the estimated departure, the boarding instruction clears and
-   your destination stays on the card. Tap the same vehicle again to
-   return to the card. Scroll down for the remaining distance, report
-   age and stop list. Choose **Show full route → Reverse direction** for
-   the return trip. **Watch a bus** picks a moving demo vehicle. Search
-   `demo-0001` to follow a particular one.
-4. Open [Sankhu → Aakashdhara](http://127.0.0.1:3000/plan?from=sankhu&to=aakashdhara).
-   The pilot uses B8 to Chabahil and M6 from there. Tap **Chabahil** on
-   the map to open the connecting ride. **Back** keeps both ends of the trip.
-   The planner allows four minutes to change. Once you're ready to board
-   at Chabahil, tap **Rides from here** on the B8 card or beside the change
-   in the trip list. You'll see departures from Chabahil to Aakashdhara
-   even after the first bus has left Sankhu.
-   On a phone, drag the handle up for the list or down for the map.
-   Zoom in to pick another stop along the route.
-   Small dots may have no room for a separate button. You can also hide
-   vehicles under **Map layers** or open a ride from the list.
-5. Open **Routes → Coverage** to see where the lines end. Choose **East →
-   Nagarkot** or **West → Pipalmod** to see departures. The pilot groups
-   outer terminals by direction from Ratna Park. At Pipalmod try **Where
-   to? → All stops → Banepa Tindobato** to plan a trip across the Valley.
-   When a destination search has no match, **Browse route ends** keeps
-   your starting stop.
-6. Know the destination first? In **Plan trip → Where to?**, enter
-   **Naya Baneshwar**. The [list of starting stops](http://127.0.0.1:3000/plan?to=new-baneshwor)
-   shows 39 places with a direct ride. Pick **Babar Mahal** to compare
-   three routes, or tap **Find my nearest stop** to compare direct rides
-   from stops within 5 km. When you use **Nearest stop** on the map and a
-   stop opens automatically, tap the distance beside its name to see
-   alternatives. Distances are straight-line estimates. Check the walking
-   route. Location is optional and rider coordinates stay in the browser.
-   Aayo [loads nearby streets](docs/geography.md#downloads-and-browser-delivery)
-   as you move the map. These requests reveal the area in view to the host.
-7. Bookmark a stop or route. **Saved** works on this device as a guest.
-   **Sign in → Sign up** creates a rider. Copy guest bookmarks explicitly
-   and set a home stop, preferred vehicle type and language in **My account**.
-   The last eight stops selected from search sync across signed-in devices.
-   See [accounts and privacy](docs/accounts.md) to clear activity, change a
-   password or delete an account.
+1. **Choose where to go.** In **Plan trip → Where to?**, enter
+   **Naya Baneshwar**. The [list for New Baneshwor](http://127.0.0.1:3000/plan?to=new-baneshwor)
+   shows 39 places to board a direct ride. Pick **Babar Mahal** to compare
+   three routes. No route code or location permission is needed.
+2. **Check which bus to take.** Open **Where to board** on B12. Look for
+   the Banepa Tindobato sign. After Babar Mahal the next stop is Buddhanagar,
+   then New Baneshwor. **Departs** is the estimate at your stop; **Arrives**
+   is for where you get off. **After turnaround** marks a later simulated run.
+3. **Follow the ride.** Tap a departure or an approaching bus on the map.
+   After departure, **Board at Babar Mahal** clears and **Get off at New
+   Baneshwor** stays on the card. If the guide says **Check departures**,
+   return to the list for a fresh time. Drag the phone panel up for the
+   stops or down for the map.
+4. **Try the return trip.** Choose **Back → Swap stops**, then a B12
+   towards Ratna Park. Open **Vehicles**. The buses that can pick you up
+   appear first, in departure order. Choose another one marked **Board at
+   New Baneshwor**. Its time and marker change. **Get off at Babar Mahal**
+   stays on the card.
+
+The links here open the source demo on port 3000. For Windows, use the
+address printed by `Aayo-Demo.exe` and select the same stops in the app.
+
+#### More trips to try
+
+- **Start at a stop.** Search **Koteshwor** and choose **Where to? →
+  Tinkune** to compare [four direct lines](http://127.0.0.1:3000/plan?from=koteshwor&to=tinkune&direct=true).
+  **Direct** shows places you can reach in one vehicle. **All stops**
+  includes trips with changes. A route stays listed even without a fresh
+  GPS estimate in that direction.
+- **Change vehicles.** For [Sankhu → Aakashdhara](http://127.0.0.1:3000/plan?from=sankhu&to=aakashdhara),
+  take B8 to Chabahil and M6 from there. Tap **Chabahil** on the map to
+  preview the connection. **Back** keeps the whole trip. The planner
+  allows four minutes to change. When ready at Chabahil, select **Rides
+  from here** on the B8 card or in the trip list for current departures.
+  If only **First ride to Chabahil** has times, its estimates and fare
+  cover that ride alone. Confirm onward service before boarding.
+- **Explore the edges.** In **Routes → Coverage**, choose **East →
+  Nagarkot** or **West → Pipalmod**. At Pipalmod try **Where to? → All
+  stops → Banepa Tindobato** to cross the Valley. When a search has no
+  match, **Browse route ends** keeps your starting stop.
+- **Inspect a vehicle.** Tap **Watch a bus** or search `demo-0001`.
+  Scroll for remaining distance, report age and stops. Tap the same
+  marker to return to the card. **Show full route → Reverse direction**
+  shows the whole line the other way. In crowded places zoom in, hide
+  vehicles under **Map layers** or choose a departure from the list.
+
+#### Nearby and saved stops
+
+Tap **Find my nearest stop** to compare direct rides from stops within
+5 km. If **Nearest stop** on the map opens a stop automatically, tap
+the distance by its name for alternatives. Distances are straight-line
+estimates. Check the walking route. Rider coordinates stay in the
+browser. Aayo [loads nearby streets](docs/geography.md#downloads-and-browser-delivery)
+as you move the map. These requests reveal the area in view to the host.
+
+**Saved** keeps bookmarks on this device as a guest. **Sign in → Sign up**
+creates a rider account. You can copy guest bookmarks and set a home stop,
+vehicle type and language in **My account**. The last eight stops selected
+from search sync across signed-in devices. See [accounts and privacy](docs/accounts.md)
+to clear activity, change a password or delete an account.
 
 ### Try the fleet
 
@@ -154,7 +162,8 @@ Allow about 155 minutes.
 3. In the driver's browser, **Refresh → Accept on this device**. On the
    [vehicle card](http://127.0.0.1:3000/?line=B1&vehicle=demo-0001), choose
    **Leave a private suggestion** and send a test note. No rider login or
-   location is required.
+   location is required. If you opened the form during a trip, **Back to
+   vehicle** returns to the selected ride in the same tab.
 4. While parked, the driver can use **Read suggestions** in the same
    browser. The operator can manage the invitation and print a sign on
    HTTPS. Only the enrolled browser holds the reading key. See the

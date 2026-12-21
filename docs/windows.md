@@ -48,30 +48,42 @@ For everyday use, open the operator's trusted HTTPS address on your phone.
 For setup see `docs/deployment.md` inside `source.zip`. `127.0.0.1` points
 to the device you're holding. Never expose the passwordless demo on a network.
 
-- **Rider:** open the map without signing in. Pick a stop, or use **Nearest
-  stop**. Select **Where to?** to see direct rides. **All stops** includes
-  destinations that require a change. To find where to board, choose **Plan
-  trip → Where to?** and enter **Naya Baneshwar** first. Tap **Babar Mahal**
-  in the list to compare three direct routes. Open a B12 departure towards
-  Banepa Tindobato. **Board at Babar Mahal** clears after the estimated
-  departure. **Get off at New Baneshwor** stays until the bus leaves that
-  stop. For the return, tap **Back → Swap stops → Where to board** on B12.
-  Look for the Ratna Park sign and Buddhanagar as the next stop.
-  If the fastest trip includes a change, look for **Direct** to see whether
-  you can stay on one vehicle. Try **Sankhu → Aakashdhara** with **All
-  stops**. Open the B8 bus. When you're ready to board at Chabahil, tap
-  **Rides from here** (**यहाँबाट जाने सवारी**) to see the M6 departures
-  to Aakashdhara. The same button appears beside the change in the trip list.
-  Drag the handle up for more departures and down for the map. Tap
-  **नेपाली** for Nepali. Departures and arrivals use Nepal time even if
-  your phone is set to another time zone.
+Open the map without signing in. Drag the handle up for more departures
+and down for the map. Tap **नेपाली** for Nepali. Times use Nepal time
+even if your phone is set to another time zone.
+
+1. **Find a ride from your stop.** Pick a stop or use **Nearest stop**.
+   Select **Where to?** to see direct rides. **All stops** includes trips
+   that need a change.
+2. **Find where to board.** Choose **Plan trip → Where to?** and enter
+   **Naya Baneshwar** first. Tap **Babar Mahal** to compare three routes.
+   Open a B12 towards Banepa Tindobato. After the estimated departure,
+   the boarding instruction clears. **Get off at New Baneshwor** stays
+   while the bus is still heading there and reporting. An open **Where to
+   board** guide asks you to **Check departures** if the time expires
+   or the signal is lost.
+3. **Compare buses on the way back.** Tap **Back → Swap stops**. Open
+   **Where to board** on B12. Look for the Ratna Park sign and Buddhanagar
+   as the next stop. Close the guide and open a departure. Scroll to
+   **Vehicles**. Choose another bus marked **Board at New Baneshwor**.
+   The name and times change. **Get off at Babar Mahal** stays on the card.
+4. **Change vehicles.** Try **Sankhu → Aakashdhara** with **All stops**.
+   Open the B8 bus. When ready to board at Chabahil, tap **Rides from
+   here** (**यहाँबाट जाने सवारी**) for M6 departures to Aakashdhara.
+   The button also appears beside the change in the trip list. If only
+   **First ride to Chabahil** has times, its estimates and fare cover the
+   first ride alone. Check onward service before boarding.
+
+### Sender and passenger tools
+
 - **Authorized sender:** while parked, scan the operator's sender QR or open
   `/tracker`. Enter the code privately and verify the vehicle and route.
   **Start sharing** makes the position public. Keep the screen on and the
   page visible. Use **Stop sharing** when finished. See `docs/tracker.md`.
 - **Passenger suggestion:** if the driver or office has opted in, use the
   vehicle's **Leave a private suggestion** link or scan the sign inside it.
-  Check the vehicle and recipient before sending. See `docs/suggestions.md`.
+  Check the vehicle and recipient before sending. If you came from a ride,
+  **Back to vehicle** returns to that ride. See `docs/suggestions.md`.
 
 ### Rider guide in Nepali
 
@@ -90,18 +102,27 @@ to the device you're holding. Never expose the passwordless demo on a network.
    B12 को **कहाँ चढ्ने?** थिच्नुहोस्। बनेपा तीनदोबाटो जाने बसमा
    बबरमहलपछि बुद्धनगर आउँछ। त्यसपछि नयाँ बानेश्वरमा ओर्लनुहोस्।
    विवरण बन्द गरेर सूचीबाट गाडी छान्दा नक्सामा त्यसको स्थान देखिन्छ।
+   **प्रस्थान समय फेरि हेर्नुहोस्** देखिएमा सूचीमा फर्केर समय जाँच्नुहोस्।
+   फर्कने बेला **पछाडि** थिचेर दुवै बिसौनी साट्नुहोस्। रत्नपार्क जाने
+   B12 बस छानेर **सवारीहरू** थिच्नुहोस्। **चढ्ने बिसौनी नयाँ बानेश्वर**
+   लेखिएका बसहरूको छुट्ने समय तुलना गर्नुहोस्। तीमध्ये अर्को बस छान्दा
+   पनि **ओर्लने बिसौनी बबरमहल** उही रहन्छ।
 3. **गाडी फेर्नुपरे के गर्ने?** **योजना → सुरु बिसौनी** मा **साँखु**
    छान्नुहोस्। **सबै बिसौनीहरू** थिचेर **आकाशधारा** छान्नुहोस्।
    B8 बस चाबहिलसम्म जान्छ। चाबहिलमा अर्को गाडी चढ्न तयार भएपछि
    **यहाँबाट जाने सवारी** थिच्नुहोस्।
    आकाशधारा जाने M6 माइक्रोबस छान्नुहोस्।
+   सबै गाडीको समय उपलब्ध नभए **चाबहिलसम्मको पहिलो सवारी** देखिन सक्छ।
+   त्यसमा चाबहिलसम्मको समय र भाडा मात्र देखिन्छ। चढ्नुअघि चाबहिलबाट
+   अर्को गाडी पाइन्छ कि पाइँदैन पक्का गर्नुहोस्।
 4. **गाडी कहाँसम्म पुग्छ?** **मार्ग → पहुँच** मा **पूर्व → नगरकोट**
    वा **पश्चिम → पीपलमोड** छान्नुहोस्। नक्सामा सडक अगाडि गए पनि
    गाडी अन्तिम बिसौनीभन्दा पर नजान सक्छ।
 5. **सुझाव कसले पढ्छ?** गाडीको विवरणमा **निजी सुझाव दिनुहोस्**
    देखिएमा गाडीको नाम र सुझाव पाउने व्यक्ति वा कार्यालय जाँच्नुहोस्।
    सुझाव सहमति दिएको चालक वा तोकिएको कार्यालयमध्ये एकै ठाउँमा जान्छ।
-   यो सार्वजनिक हुँदैन। नाम, फोन नम्बर वा ठेगाना नलेख्नुहोस्।
+   यो सार्वजनिक हुँदैन। नाम, फोन नम्बर वा ठेगाना नलेख्नुहोस्। सुझाव
+   पठाएपछि **सवारीमा फर्कनुहोस्** थिचेर छानेको गाडी फेरि हेर्नुहोस्।
 
 ### Try the demo on Android over USB
 

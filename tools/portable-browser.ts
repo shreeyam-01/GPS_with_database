@@ -84,6 +84,29 @@ try {
   await submit("Close");
   console.log("New Baneshwor: 39 direct origins, three routes from Babar Mahal and B12 both ways.");
 
+  // More of the return route lies before New Baneshwor. Several B12s
+  // can still pick us up, so we can switch without relying on a bus due now.
+  const west = panel.getByRole("region", { name: "B12 · Ratna Park" });
+  await west
+    .getByRole("button", { name: /KTM .*Departs .*Arrives/ })
+    .nth(1)
+    .click();
+  await panel.getByText("Board at New Baneshwor", { exact: true }).waitFor();
+  const original = new URL(page.url()).searchParams;
+  assert(original.has("vehicle") && original.has("at"));
+  await panel.getByRole("button", { name: /^Vehicles/ }).click();
+  const options = panel.getByRole("button", { name: /Towards Ratna Park Board at New Baneshwor/ });
+  const replacement = await options.nth(3).locator("strong").innerText();
+  await options.filter({ hasText: replacement }).click();
+  const card = panel.getByRole("region", { name: replacement, exact: true });
+  await card.getByText("Board at New Baneshwor", { exact: true }).waitFor();
+  await card.getByText("Get off at Babar Mahal", { exact: true }).waitFor();
+  const changed = new URL(page.url()).searchParams;
+  assert.notEqual(changed.get("vehicle"), original.get("vehicle"));
+  assert.equal(changed.get("vehicle"), await bus.getAttribute("data-vehicle"));
+  assert(Number(changed.get("at")) > Number(original.get("at")));
+  console.log("Switched B12 buses from New Baneshwor to Babar Mahal and kept both stops.");
+
   // Chromium used to join the two stop names around the arrow, even when
   // Playwright's DOM-based name calculation included a space.
   await page.setViewportSize({ width: 390, height: 844 });
