@@ -244,6 +244,38 @@ async function serve(page: Page, network: Network, snapshot: Snapshot) {
   await page.route("**/api/live", (r) => r.fulfill({ json: snapshot }));
 }
 
+test.describe("Kathmandu time on a phone set to another region", () => {
+  test.use({ locale: "ja-JP", timezoneId: "America/Los_Angeles" });
+
+  test("Nepali boarding and arrival times cross midnight on the same ride", async ({ page }) => {
+    const network: Network = await (await page.request.get("/api/network")).json();
+    network.demo = false;
+    const line = indexNetwork(network).lines.get("B1");
+    if (!line) throw new Error("Missing B1");
+    const stop = line.offsets[line.route.stops.indexOf("babar-mahal")];
+    const time = Date.UTC(2026, 0, 1, 18, 14);
+    await serve(page, network, {
+      networkVersion: network.version,
+      time,
+      vehicles: [{ ...vehicle(line, "night", time, stop), speed: 0 }],
+    });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/plan?from=babar-mahal&to=new-baneshwor&direct=true");
+    const ride = panel(page).getByRole("button", { name: /Valley night/ });
+    await expect(ride).toContainText("Departs 11:59 PM");
+    await expect(ride).toContainText("Arrives 12:02 AM");
+    await button(page, "नेपालीमा हेर्नुहोस्").click();
+    await expect(ride).toContainText("छुट्ने समय ११:५९ अपराह्न");
+    await expect(ride).toContainText("पुग्ने समय १२:०२ पूर्वाह्न");
+    await ride.click();
+    const card = panel(page).locator(".vehicle-card");
+    await expect(card.locator(".boarding-selection")).toContainText("११:५९ अपराह्न");
+    await expect(card.locator(".alight-selection")).toContainText("१२:०२ पूर्वाह्न");
+    await button(page, "Switch to English").click();
+    await expect(card.locator(".alight-selection")).toContainText("12:02 AM");
+  });
+});
+
 test("continue from the interchange after the first bus has left the starting stop", async ({
   page,
 }) => {

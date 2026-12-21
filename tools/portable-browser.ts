@@ -13,6 +13,7 @@ try {
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const panel = page.getByRole("complementary");
   const dialog = page.getByRole("dialog");
+  const nepaliTime = /[०-९]{1,2}:[०-९]{2}\s+(?:पूर्वाह्न|अपराह्न)/;
   const submit = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
   page.on("pageerror", (error) => errors.push(error.name));
   page.on("request", (r) => {
@@ -114,6 +115,8 @@ try {
     .click();
   await panel.getByText("चढ्ने बिसौनी चाबहिल", { exact: true }).waitFor();
   await panel.getByText("ओर्लने बिसौनी आकाशधारा", { exact: true }).waitFor();
+  assert.match(await panel.locator(".boarding-selection").innerText(), nepaliTime);
+  assert.match(await panel.locator(".alight-selection").innerText(), nepaliTime);
   console.log("Rides from here: continued from Chabahil to Aakashdhara in Nepali.");
   await button("Switch to English").click();
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -139,6 +142,10 @@ try {
   await button("Pair device").click();
   await page.getByRole("heading", { name: "Test Bus" }).waitFor();
   await page.getByText(/Ratna Park.*Bhaktapur/).waitFor();
+  await button("नेपाली").click();
+  assert.match(await page.getByText(/पहुँचको अन्तिम समय/).innerText(), nepaliTime);
+  await button("English").click();
+  console.log("Nepali departure, arrival and pairing expiry verified.");
   const stopped = page.waitForResponse("**/api/sender/stop");
   await button("Cancel and disconnect").click();
   assert((await stopped).ok());
