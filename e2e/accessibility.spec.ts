@@ -37,6 +37,12 @@ test("rider screens and stop search pass the automated accessibility checks", as
     await expect(info.getByRole("link", { name, exact: true })).toHaveAttribute("href", url);
   }
   await check(page, "Service information and data credits");
+  await info.getByRole("button", { name: "Route coverage" }).click();
+  const coverage = page.getByRole("dialog", { name: "Route coverage" });
+  await coverage.getByRole("button", { name: "North" }).click();
+  await check(page, "Route coverage and outer terminals");
+  await coverage.getByRole("button", { name: "Close" }).press("Escape");
+  await expect(info.getByRole("button", { name: "Route coverage" })).toBeFocused();
   await info.getByRole("button", { name: "Close" }).click();
   const trigger = page.getByRole("button", { name: /Search stops, routes or vehicles/ });
   await trigger.focus();

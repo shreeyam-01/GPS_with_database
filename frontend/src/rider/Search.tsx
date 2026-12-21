@@ -20,6 +20,7 @@ type Props = {
   onVehicle: (v: TrackedVehicle) => void;
   onLine: (line: Line) => void;
   onLocate: () => void;
+  onCoverage: () => void;
 };
 
 export function Modal({
@@ -131,6 +132,7 @@ export function Search({
   onVehicle,
   onLine,
   onLocate,
+  onCoverage,
 }: Props) {
   const { t } = useLanguage();
   const { index, network } = useNetwork();
@@ -308,6 +310,14 @@ export function Search({
                     "Try a different stop or a nearby landmark. Only stops in this network are listed.",
                     "अर्को बिसौनी वा नजिकको ठाउँ खोज्नुहोस्। यहाँ यही सञ्जालका बिसौनी मात्र छन्।",
                   )}
+              <button
+                type="button"
+                className="quiet mx-auto mt-2"
+                aria-haspopup="dialog"
+                onClick={onCoverage}
+              >
+                {t("Browse route ends", "अन्तिम बिसौनीहरू हेर्नुहोस्")}
+              </button>
             </Empty>
           ))}
       </div>

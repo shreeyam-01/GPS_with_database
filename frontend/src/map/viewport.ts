@@ -55,12 +55,12 @@ function bounds(points: Point[]) {
 }
 
 /** Reserve a strip below the line for map attribution, even on a short preview. */
-export function preview(shape: Point[], size: Size, bay?: Point): Camera {
+export function preview(shape: Point[], size: Size, bay?: Point, padding = 18): Camera {
   const { left, right, top, bottom } = bounds(bay ? [bay] : shape);
   const scale = Math.min(
     bay ? 1.4 : 0.45,
-    Math.max(1, size.width - 36) / Math.max(1, right - left),
-    Math.max(1, size.height - 60) / Math.max(1, bottom - top),
+    Math.max(1, size.width - 2 * padding) / Math.max(1, right - left),
+    Math.max(1, size.height - 24 - 2 * padding) / Math.max(1, bottom - top),
   );
   return { x: (left + right) / 2, y: (top + bottom) / 2 + 12 / scale, scale };
 }

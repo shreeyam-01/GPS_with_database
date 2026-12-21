@@ -18,7 +18,10 @@
    **Where to board** for the next landmark in each direction. Click
    **Where to? → Koteshwor** to find vehicles without using a line code.
    Check the departure and arrival estimates, then open one to follow it.
-5. Choose **Sign in → Try demo operator → Routes**. Open B1 to inspect
+5. Open **Routes → Coverage**. Choose **East → Nagarkot** to check the
+   minibus to Suryabinayak. Try **West → Pipalmod** for a bus to Kalanki.
+   **Plan trip** shows where to change between those routes.
+6. Choose **Sign in → Try demo operator → Routes**. Open B1 to inspect
    the stops, reverse the list and check how many buses are live. Register
    a test vehicle with **Add vehicle**. Choose **Set up GPS → Get pairing
    code**, then open the `/tracker` link on this computer and enter the

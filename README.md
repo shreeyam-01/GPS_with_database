@@ -68,11 +68,15 @@ from the compiled binary.
    list or down for the map. On a crowded route, zoom in or hide vehicles
    under **Map layers** to select more stops. Small dots show stops without
    room for a separate button. The route list includes every stop.
-5. Use **Nearest stop** to select a stop within 5 km. Rider coordinates stay
+5. Open **Routes → Coverage** to see where the lines end. Choose **East →
+   Nagarkot** or **West → Pipalmod** to see departures. The pilot groups
+   outer terminals by direction from Ratna Park. When a destination search
+   has no match, **Browse route ends** keeps your starting stop.
+6. Use **Nearest stop** to select a stop within 5 km. Rider coordinates stay
    in the browser. Distance is straight-line. Location permission is optional.
    Aayo [loads nearby streets](docs/geography.md#downloads-and-browser-delivery)
    as you move the map. These requests reveal the area in view to the host.
-6. Bookmark a stop or route. **Saved** works on this device as a guest.
+7. Bookmark a stop or route. **Saved** works on this device as a guest.
    **Sign in → Sign up** creates a rider. Copy guest bookmarks explicitly
    and set a home stop, preferred vehicle type and language in **My account**.
    The last eight stops selected from search sync across signed-in devices.

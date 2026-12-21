@@ -1165,6 +1165,64 @@
   color: var(--color-accent);
   text-decoration: underline;
 }
+.coverage {
+  padding: 18px var(--pad) 0;
+}
+.coverage h3 {
+  font-size: 18px;
+  font-weight: 680;
+  letter-spacing: -0.025em;
+}
+.coverage p,
+.coverage legend {
+  font-size: 13px;
+  color: #465a76;
+  line-height: 1.55;
+}
+.coverage p {
+  margin: 5px 0 13px;
+}
+.coverage .route-preview {
+  height: clamp(192px, 30dvh, 260px);
+  background: #edf0f1;
+}
+.coverage canvas {
+  opacity: 0.7;
+}
+.coverage text {
+  font-size: 11px;
+  font-weight: 650;
+  stroke: white;
+  stroke-linejoin: round;
+  stroke-width: 3px;
+  paint-order: stroke fill;
+  fill: #152439;
+}
+.coverage fieldset {
+  display: flex;
+  gap: 5px;
+  margin-top: 15px;
+}
+.coverage legend {
+  font-weight: 590;
+  margin-bottom: 7px;
+}
+.coverage button {
+  flex: 1;
+  border-radius: 10px;
+  background: var(--color-soft);
+  color: #40536d;
+  font-size: 13px;
+  min-height: 40px;
+  font-weight: 600;
+}
+.coverage button:where(:hover) {
+  background: #e3edfd;
+}
+.coverage button:where([aria-pressed="true"]) {
+  background: var(--color-ink);
+  color: white;
+}
 .service-notice {
   flex: none;
   background: var(--color-ink);

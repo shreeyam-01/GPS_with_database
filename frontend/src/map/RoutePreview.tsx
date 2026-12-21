@@ -1,20 +1,22 @@
 import type { Point } from "@aayo/transit";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStreets } from "./useStreets";
-import { preview, screen } from "./viewport";
+import { preview, type Size, screen, type XY } from "./viewport";
 import "./preview.css";
 
-/** Fixed north-up inset. Frame a corridor, or show one operator-supplied bay. */
-export function RoutePreview({
+/** Fixed north-up street inset, with space for map attribution. */
+export function MapPreview({
   shape,
-  color,
   bay,
+  padding,
   label,
+  children,
 }: {
   shape: Point[];
-  color: string;
   bay?: Point;
+  padding?: number;
   label: string;
+  children: (project: (point: Point) => XY, size: Size) => ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -27,37 +29,61 @@ export function RoutePreview({
     resize.observe(ref.current);
     return () => resize.disconnect();
   }, []);
-  const view = useMemo(() => preview(shape, size, bay), [shape, size, bay]);
+  const view = useMemo(() => preview(shape, size, bay, padding), [shape, size, bay, padding]);
   const streets = useStreets(view, size);
-  const points = shape.map((p) => screen(p, view, size));
-  const ends = bay ? [screen(bay, view, size)] : [points[0], points[points.length - 1]];
   return (
     <div className="route-preview" ref={ref}>
       <canvas ref={streets.ref} style={{ transform: streets.transform }} />
       <svg width="100%" height="100%" role="img" aria-label={label}>
         <title>{label}</title>
-        <polyline
-          points={points.map(({ x, y }) => `${x},${y}`).join(" ")}
-          stroke={color}
-          strokeWidth="4"
-          strokeLinejoin="round"
-          fill="none"
-        />
-        {ends.map((p, i) => (
-          <circle
-            key={i ? "end" : "start"}
-            cx={p.x}
-            cy={p.y}
-            r={bay ? 9 : 6}
-            fill={i ? "#152439" : color}
-            stroke="white"
-            strokeWidth="3"
-          />
-        ))}
+        {children((p) => screen(p, view, size), size)}
       </svg>
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
         © OpenStreetMap contributors
       </a>
     </div>
+  );
+}
+
+export function RoutePreview({
+  shape,
+  color,
+  bay,
+  label,
+}: {
+  shape: Point[];
+  color: string;
+  bay?: Point;
+  label: string;
+}) {
+  const ends = bay ? [bay] : [shape[0], shape[shape.length - 1]];
+  return (
+    <MapPreview shape={shape} bay={bay} label={label}>
+      {(project) => (
+        <>
+          <polyline
+            points={shape
+              .map(project)
+              .map(({ x, y }) => `${x},${y}`)
+              .join(" ")}
+            stroke={color}
+            strokeWidth="4"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          {ends.map(project).map((p, i) => (
+            <circle
+              key={i ? "end" : "start"}
+              cx={p.x}
+              cy={p.y}
+              r={bay ? 9 : 6}
+              fill={i ? "#152439" : color}
+              stroke="white"
+              strokeWidth="3"
+            />
+          ))}
+        </>
+      )}
+    </MapPreview>
   );
 }

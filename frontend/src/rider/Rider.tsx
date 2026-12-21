@@ -40,6 +40,7 @@ import {
 import { TransitMap } from "../map/TransitMap";
 import { inMap } from "../map/viewport";
 import { useAccount } from "./account";
+import { Coverage } from "./Coverage";
 import { Empty, type Filter, ModeFilter, RouteRow, StopRow, useSaved } from "./common";
 import { LineDetails } from "./LineDetails";
 import { useLanguage } from "./language";
@@ -85,6 +86,8 @@ export function Rider() {
   const { user } = session ?? {};
   const [search, setSearch] = useState<SearchFor | null>(null);
   const [info, setInfo] = useState(false);
+  const [coverage, setCoverage] = useState<{ target: SearchFor; filter: Filter }>();
+  const [outside, setOutside] = useState<SearchFor>();
   const [animate, setAnimate] = useState(true);
   const allowMotion = useSyncExternalStore(
     subscribeMotion,
@@ -209,12 +212,18 @@ export function Rider() {
       locationRequest.current++;
       setLocating(false);
       setNotice("");
+      setOutside(undefined);
       panel.current?.scrollTo(0, 0);
     }
   }, [focusKey]);
   useEffect(() => {
     const target = (event: KeyboardEvent) => {
-      if (search || info || (event.target instanceof Element && event.target.closest("dialog")))
+      if (
+        search ||
+        info ||
+        coverage ||
+        (event.target instanceof Element && event.target.closest("dialog"))
+      )
         return;
       if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault();
@@ -224,12 +233,12 @@ export function Rider() {
     };
     window.addEventListener("keydown", target);
     return () => window.removeEventListener("keydown", target);
-  }, [search, info, searchTarget]);
+  }, [search, info, coverage, searchTarget]);
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || outside) return;
     const timer = window.setTimeout(() => setNotice(""), 6000);
     return () => window.clearTimeout(timer);
-  }, [notice]);
+  }, [notice, outside]);
   function chooseTab(to: Tab) {
     setSheet(to === "/" ? "normal" : "full");
     setFilter(undefined);
@@ -277,6 +286,7 @@ export function Rider() {
   }
   function locate(target: SearchFor = "any") {
     setSearch(null);
+    setOutside(undefined);
     if (!navigator.geolocation) {
       setNotice(t("Location requires a secure browser connection.", "सुरक्षित ब्राउजर जडान आवश्यक छ।"));
       return;
@@ -294,12 +304,9 @@ export function Rider() {
           metres(point, a.point) < metres(point, b.point) ? a : b,
         );
         if (metres(point, nearest.point) > 5000) {
-          setNotice(
-            t(
-              "No stop within 5 km. Search the Kathmandu Valley map instead.",
-              "५ किमिभित्र बिसौनी छैन। खोजी गर्नुहोस्।",
-            ),
-          );
+          setLocation(undefined);
+          setOutside(target);
+          setNotice(t("No stop within 5 km.", "५ किमिभित्र बिसौनी छैन।"));
           return;
         }
         setLocation(point);
@@ -432,7 +439,7 @@ export function Rider() {
         <div className="map-frame" inert={covered} aria-hidden={covered}>
           <TransitMap
             clock={feed.clock}
-            animate={animate && allowMotion && !covered && !info && !search}
+            animate={animate && allowMotion && !covered && !info && !search && !coverage}
             lines={lines}
             vehicles={visible}
             stop={tab === "/" && !line ? stop : undefined}
@@ -564,7 +571,15 @@ export function Rider() {
               <>
                 <div className="page-title">
                   <h1>{t("Routes", "मार्गहरू")}</h1>
-                  <span>{lines.length}</span>
+                  <span className="mr-auto">{lines.length}</span>
+                  <button
+                    type="button"
+                    className="quiet"
+                    aria-haspopup="dialog"
+                    onClick={() => setCoverage({ target: "any", filter })}
+                  >
+                    <Compass /> {t("Coverage", "पहुँच")}
+                  </button>
                 </div>
                 <ModeFilter value={filter} onChange={setFilter} />
                 {lines.map((l) => (
@@ -708,15 +723,30 @@ export function Rider() {
                         "सवारीको विवरण उपलब्ध छैन। मार्ग हेर्न सकिन्छ।",
                       ))}
           </span>
+          {notice && outside && !saveError && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setCoverage({ target: outside, filter: "all" })}
+            >
+              {t("Route coverage", "मार्गको पहुँच")}
+            </button>
+          )}
           {showOutage && (
             <button type="button" onClick={() => feed.retry()}>
               {t("Retry", "पुनः")}
             </button>
           )}
-          {(saveError || showOutage) && (
+          {(saveError || showOutage || (notice && outside)) && (
             <button
               type="button"
-              onClick={saveError ? dismissError : () => setDismissed(true)}
+              onClick={
+                saveError
+                  ? dismissError
+                  : showOutage
+                    ? () => setDismissed(true)
+                    : () => setNotice("")
+              }
               aria-label={t("Dismiss", "बन्द")}
             >
               <X />
@@ -740,6 +770,7 @@ export function Rider() {
           }}
           onVehicle={(v) => showVehicle(v)}
           onLocate={() => locate(search)}
+          onCoverage={() => setCoverage({ target: search, filter: "all" })}
         />
       )}
       {info && (
@@ -792,6 +823,14 @@ export function Rider() {
                     "मार्ग, बिसौनी र भाडा सञ्चालकले उपलब्ध गराएका हुन्। चढ्ने ठाउँ पक्का गर्नुहोस्।",
                   )}
             </p>
+            <button
+              type="button"
+              className="quiet"
+              aria-haspopup="dialog"
+              onClick={() => setCoverage({ target: searchTarget, filter: "all" })}
+            >
+              <Compass /> {t("Route coverage", "मार्गको पहुँच")}
+            </button>
             <p>
               {t(
                 "Times are in Nepal time (NPT). Arrival estimates use current speed, route distance and typical stop times.",
@@ -860,6 +899,21 @@ export function Rider() {
             )}
           </div>
         </Modal>
+      )}
+      {coverage && (
+        <Coverage
+          key={`${network.version}:${coverage.filter}`}
+          filter={network.routes.some((r) => r.mode === coverage.filter) ? coverage.filter : "all"}
+          otherStop={coverage.target === "from" ? to : coverage.target === "to" ? from : undefined}
+          close={() => setCoverage(undefined)}
+          pick={(s) => {
+            setCoverage(undefined);
+            setInfo(false);
+            setNotice("");
+            chooseStop(s, coverage.target);
+            setFilter(coverage.filter);
+          }}
+        />
       )}
     </div>
   );

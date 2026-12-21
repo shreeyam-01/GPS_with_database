@@ -93,6 +93,19 @@ stop. There is no implied service between corridors or beyond their
 terminals. The eastern examples continue past Sanga towards Banepa in
 Kavrepalanchok and up to Nagarkot, without covering the wider district.
 
+Open **Routes → Coverage** for the paths and 42 distinct terminals. The
+vehicle type filter also applies to this map. **All** lists terminal names
+alphabetically. The pilot's compass groups them by direction from Ratna
+Park, farthest first by straight-line distance. It is a way to browse the
+network, independent of the direction a vehicle is travelling. Selecting a
+terminal opens its departure board. This works before any GPS reports arrive.
+
+**Browse route ends** after an unsuccessful search keeps the other end of
+a planned trip and labels direct options. For example, from New Baneshwor,
+trying `Dhulikhel` and opening **East** offers Banepa Tindobato on B12.
+Arranging travel beyond the terminal is up to the rider. The map and list
+come from the loaded catalogue; operator catalogues omit the pilot compass.
+
 There are 113 areas shared by at least two lines. Each of the following
 corridors connects directly to one of the first 14 lines, even when a
 closer interchange is available. For example, to get from New Baneshwor
