@@ -56,6 +56,22 @@ export function useGestures(size: Size, change: (fn: (view: Camera) => Camera) =
     return () => el.removeEventListener("wheel", wheel);
   }, [change, size]);
 
+  useEffect(() => {
+    // A GPS update can remove the button holding pointer capture. A release
+    // over another control then bypasses the map's own pointerup handler.
+    const finishOutside = (event: globalThis.PointerEvent) => {
+      if (!points.current.delete(event.pointerId)) return;
+      moved.current = true;
+      if (points.current.size === 0) setDragging(false);
+    };
+    window.addEventListener("pointerup", finishOutside);
+    window.addEventListener("pointercancel", finishOutside);
+    return () => {
+      window.removeEventListener("pointerup", finishOutside);
+      window.removeEventListener("pointercancel", finishOutside);
+    };
+  }, [moved]);
+
   const down = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     if (points.current.size >= 2) return;

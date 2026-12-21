@@ -69,6 +69,39 @@ test("a crowded phone map exposes clear stop targets with vehicles hidden or aft
   await expect(page.getByRole("heading", { name: "Bhadrakali" })).toBeVisible();
 });
 
+test("losing a held vehicle during a GPS refresh releases the map when the pointer lifts outside it", async ({
+  page,
+  hasTouch,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.install();
+  const data = await network(page);
+  let available = true;
+  await page.route("**/api/live", (route) => {
+    const json = report(data, { point: [85.32052, 27.69855], distance: 1173 });
+    if (!available) json.vehicles = [];
+    return route.fulfill({ json });
+  });
+  await page.goto("/");
+  const bus = page.getByRole("button", { name: "B1 · Valley One" });
+  const pin = page.getByRole("button", { name: "Ratna Park", exact: true });
+  const top = () => pin.evaluate((el) => el.getBoundingClientRect().top);
+  const before = await top();
+  await bus.hover();
+  await page.mouse.down();
+  available = false;
+  await page.clock.fastForward(5100);
+  await expect(bus).toHaveCount(0);
+  await page.mouse.move(195, 89);
+  await page.mouse.up();
+  // Hovering over the map again with the button up must not pan it.
+  await page.mouse.move(195, 240);
+  await expect.poll(top).toBeCloseTo(before, 0);
+  if (hasTouch) await pin.tap();
+  else await pin.click();
+  await expect(page).toHaveURL(/stop=ratna-park/);
+});
+
 test("a departing bus leaves the whole stop button usable from its first frame", async ({
   page,
 }) => {
