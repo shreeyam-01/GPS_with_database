@@ -9,9 +9,11 @@ import {
   Square,
 } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { useLanguage } from "../rider/language";
+import { nepalClock, useLanguage } from "../rider/language";
 import { type Access, type Assignment, connect, release } from "./pairing";
 import { createSender, messages, type Status } from "./sender";
+
+const clock = nepalClock("second");
 
 function Vehicle({ assignment }: { assignment: Assignment }) {
   const { t, mode, name, time } = useLanguage();
@@ -49,7 +51,8 @@ function Vehicle({ assignment }: { assignment: Assignment }) {
 }
 
 export default function Tracker() {
-  const { t, toggle } = useLanguage();
+  const { t, toggle, ne } = useLanguage();
+  const time = ne ? clock.ne : clock.en;
   const id = useRef<HTMLInputElement>(null);
   const key = useRef<HTMLInputElement>(null);
   const access = useRef<Access | null>(null);
@@ -224,10 +227,7 @@ export default function Tracker() {
             {(active || last) && (
               <div className="flex flex-wrap items-center gap-2 text-muted">
                 <Clock3 aria-hidden />
-                {t("Last accepted", "अन्तिम स्वीकृति")}:{" "}
-                {last
-                  ? `${new Date(last).toLocaleTimeString(t("en-US", "ne-NP"), { timeZone: "Asia/Kathmandu" })} NPT`
-                  : "—"}
+                {t("Last accepted", "अन्तिम स्वीकृति")}: {last ? `${time(last)} NPT` : "—"}
               </div>
             )}
             {!assignment && supported && (

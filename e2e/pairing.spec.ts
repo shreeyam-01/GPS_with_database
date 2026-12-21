@@ -53,6 +53,8 @@ test("register on a fixed route, cancel a code and pair a separate phone before 
     baseURL,
     viewport: { width: 320, height: 568 },
     hasTouch: true,
+    locale: "ja-JP",
+    timezoneId: "Asia/Tokyo",
   });
   const phone = await phoneContext.newPage();
   const dialog = page.getByRole("dialog");
@@ -143,6 +145,9 @@ test("register on a fixed route, cancel a code and pair a separate phone before 
     await expect(phone.getByText(/रत्नपार्क.*भक्तपुर/)).toBeVisible();
     await accessibility(phone);
     expect(await sensor()).toEqual([0, 0]);
+    // Freeze the phone only. The live endpoint still requires a fresh fix.
+    const now = new Date();
+    await phone.clock.setFixedTime(now);
     await button(phone, "पठाउन सुरु गर्नुहोस्").click();
     const stop = button(phone, "पठाउन रोक्नुहोस्");
     await expect(stop).toBeInViewport({ ratio: 1 });
@@ -161,6 +166,12 @@ test("register on a fixed route, cancel a code and pair a separate phone before 
     expect(await fix.request().headerValue("cookie")).toBeNull();
     await expect.poll(location).toMatchObject({ routeId: "B1", id: vehicleId, speed: 18 });
     await expect(phone.getByRole("status")).toHaveText("स्थान स्वीकार गरियो");
+    const accepted = now.toLocaleTimeString("en-US", { timeZone: "Asia/Kathmandu" });
+    const nepali = accepted
+      .replace(/\d/g, (digit) => "०१२३४५६७८९"[Number(digit)])
+      .replace("AM", "पूर्वाह्न")
+      .replace("PM", "अपराह्न");
+    await expect(phone.getByText(`अन्तिम स्वीकृति: ${nepali} NPT`)).toBeVisible();
     await accessibility(phone);
     const revoke = phone.waitForResponse("**/api/sender/stop");
     await hidden(phone);
@@ -184,6 +195,7 @@ test("register on a fixed route, cancel a code and pair a separate phone before 
     }
     await submit("Done");
     await button(phone, "English").click();
+    await expect(phone.getByText(`Last accepted: ${accepted} NPT`)).toBeVisible();
     await enter(phone, activeCode);
     await expect(phone.getByRole("status")).toContainText("used code");
     expect(await sensor()).toEqual([1, 1]);

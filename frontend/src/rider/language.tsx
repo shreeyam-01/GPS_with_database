@@ -9,19 +9,25 @@ const modes = {
   tempo: ["Tempo", "टेम्पो"],
 } as const;
 
-const clock: Intl.DateTimeFormatOptions = {
-  timeZone: "Asia/Kathmandu",
-  hour: "numeric",
-  minute: "2-digit",
-  hourCycle: "h12",
-};
-const english = new Intl.DateTimeFormat("en-US", clock);
-// Some browsers omit Nepali locale data. Fall back to a known day period
-// and keep Devanagari digits even when the phone uses another language.
-const nepali = new Intl.DateTimeFormat(["ne-NP", "en-US"], { ...clock, numberingSystem: "deva" });
-function nepaliTime(at: number) {
-  return nepali.format(at).replace("AM", "पूर्वाह्न").replace("PM", "अपराह्न");
+export function nepalClock(precision: "minute" | "second") {
+  const clock: Intl.DateTimeFormatOptions = {
+    timeZone: "Asia/Kathmandu",
+    hour: "numeric",
+    minute: "2-digit",
+    second: precision === "second" ? "2-digit" : undefined,
+    hourCycle: "h12",
+  };
+  const english = new Intl.DateTimeFormat("en-US", clock);
+  // Some browsers omit Nepali locale data. Fall back to a known day period
+  // and keep Devanagari digits even when the phone uses another language.
+  const nepali = new Intl.DateTimeFormat(["ne-NP", "en-US"], { ...clock, numberingSystem: "deva" });
+  return {
+    en: english.format,
+    ne: (at: number) => nepali.format(at).replace("AM", "पूर्वाह्न").replace("PM", "अपराह्न"),
+  };
 }
+
+const clock = nepalClock("minute");
 
 function language(ne: boolean, toggle: () => void) {
   const t = (en: string, np: string) => (ne ? np : en);
@@ -37,7 +43,7 @@ function language(ne: boolean, toggle: () => void) {
         code ? `${stop.nameNe} · ${code} मा बदल्नुहोस्` : `${stop.nameNe}मा बदल्नुहोस्`,
       ),
     mode: (mode: Mode) => modes[mode][ne ? 1 : 0],
-    time: ne ? nepaliTime : english.format,
+    time: ne ? clock.ne : clock.en,
     min: (n: number) => t(`${n} min`, `${n} मिनेट`),
     distance: (m: number) =>
       m < 1000 ? `${Math.round(m)} ${t("m", "मि")}` : `${(m / 1000).toFixed(1)} ${t("km", "किमि")}`,
