@@ -75,8 +75,12 @@ from the compiled binary.
 4. Open [Sankhu → Aakashdhara](http://127.0.0.1:3000/plan?from=sankhu&to=aakashdhara).
    The pilot uses B8 to Chabahil and M6 from there. Tap **Chabahil** on
    the map to open the connecting ride. **Back** keeps both ends of the trip.
-   Each change allows four minutes. On a phone, drag the handle up for the
-   list or down for the map. Zoom in to pick another stop along the route.
+   The planner allows four minutes to change. Once you're ready to board
+   at Chabahil, tap **Rides from here** on the B8 card or beside the change
+   in the trip list. You'll see departures from Chabahil to Aakashdhara
+   even after the first bus has left Sankhu.
+   On a phone, drag the handle up for the list or down for the map.
+   Zoom in to pick another stop along the route.
    Small dots may have no room for a separate button. You can also hide
    vehicles under **Map layers** or open a ride from the list.
 5. Open **Routes → Coverage** to see where the lines end. Choose **East →

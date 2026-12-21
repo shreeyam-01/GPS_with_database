@@ -54,8 +54,11 @@ to the device you're holding. Never expose the passwordless demo on a network.
   departure. **Get off at New Baneshwor** stays until the bus leaves that
   stop. For the return, tap **Back → Swap stops → Where to board** on B12.
   Look for the Ratna Park sign and Buddhanagar as the next stop.
-  If the fastest trip includes a change, look for **Direct** to see whether
-  you can stay on one vehicle.
+   If the fastest trip includes a change, look for **Direct** to see whether
+   you can stay on one vehicle. Try **Sankhu → Aakashdhara** with **All
+   stops**. Open the B8 bus. When you're ready to board at Chabahil, tap
+   **Rides from here** (**यहाँबाट जाने सवारी**) to see the M6 departures
+   to Aakashdhara. The same button appears beside the change in the trip list.
   Drag the handle up for more departures and down for the map. Tap
   **नेपाली** for Nepali.
 - **Authorized sender:** while parked, scan the operator's sender QR or open

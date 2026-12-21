@@ -199,7 +199,15 @@ flowchart TD
    connecting vehicle departs. Use each vehicle's own estimated speed.
    Later runs still appear in the list. A timed trip can have no current
    markers, for example when both vehicles must first turn around.
-6. **Degrade gracefully.** Without a complete timed path, run the search on
+6. **Continue at a change.** [Opening a leg](../frontend/src/rider/Rider.tsx)
+   keeps its boarding stop, alighting stop and direction in the URL even
+   when no vehicle has an estimate. **Back** recalculates from the original
+   origin. A bus leaving a stop cannot establish whether the rider boarded.
+   Tapping **Rides from here** starts a new search from the named interchange,
+   keeping the destination and discarding the previous vehicle, time and
+   option. The rider can use it after the first vehicle passes the change,
+   turns or loses signal. Later changes still require 240 s each.
+7. **Degrade gracefully.** Without a complete timed path, run the search on
    route geometry and nominal speeds, include transfer allowances and label
    the result as excluding waits. A disconnected pair has no itinerary.
    Stop boards list the directions that lack estimates separately, using the

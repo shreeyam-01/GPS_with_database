@@ -103,6 +103,18 @@ try {
   await session.detach();
   await button("चाबहिल · M6 मा बदल्नुहोस्").press("Enter");
   await panel.getByText("ओर्लने बिसौनी आकाशधारा", { exact: true }).waitFor();
+  await button("पछाडि").click();
+  await panel.getByRole("button", { name: /^B8 .*KTM / }).click();
+  await button("यहाँबाट जाने सवारी · चाबहिल").click();
+  await page.waitForURL("/plan?from=chabahil&to=aakashdhara");
+  const onward = panel.getByRole("region", { name: "M6 · आकाशधारा" });
+  await onward
+    .getByRole("button", { name: /KTM .*छुट्ने समय/ })
+    .nth(1)
+    .click();
+  await panel.getByText("चढ्ने बिसौनी चाबहिल", { exact: true }).waitFor();
+  await panel.getByText("ओर्लने बिसौनी आकाशधारा", { exact: true }).waitFor();
+  console.log("Rides from here: continued from Chabahil to Aakashdhara in Nepali.");
   await button("Switch to English").click();
   await page.setViewportSize({ width: 1280, height: 720 });
   console.log("Bilingual transfer names and the connection at Chabahil verified.");
