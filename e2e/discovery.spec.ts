@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   along,
   type Direction,
+  EXPIRE_MS,
   FRESH_MS,
   indexNetwork,
   type Line,
@@ -657,6 +658,64 @@ test("a planned change survives a terminal turn and loss of the vehicle signal",
   await expect(page).toHaveURL("/plan?from=chabahil&to=aakashdhara");
   await expect(trip.getByRole("region", { name: "M6 · आकाशधारा" })).toBeVisible();
   await expect(trip.locator(".direct-ride")).toHaveCount(0);
+});
+
+test("another S6 can serve Telkot while the selected minibus has lost GPS", async ({ page }) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const line = indexNetwork(network).lines.get("S6");
+  if (!line) throw new Error("Missing Nagarkot minibus");
+  const telkot = line.offsets[line.route.stops.indexOf("telkot")];
+  const time = Date.now();
+  const snapshot: Snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [vehicle(line, "33", time, telkot - 740)],
+  };
+  await serve(page, network, snapshot);
+  const trip = panel(page);
+  const card = trip.locator(".vehicle-card");
+  const marker = page.locator(".map-bus.active");
+  await page.goto("/plan?from=telkot&to=nagarkot&direct=true");
+  await trip.getByRole("button", { name: /Valley 33 Departs/ }).click();
+  const original = page.url();
+  await expect(card).toContainText("Board at Telkot");
+  await expect(card).toContainText("Get off at Nagarkot");
+
+  snapshot.time = time + FRESH_MS + 1;
+  await page.clock.fastForward(5100);
+  await expect(card).toContainText("Signal delayed");
+  await expect(card).not.toContainText(/Board at|Get off at/);
+  await expect(marker).toHaveAttribute("data-vehicle", "33");
+  await expect(trip.locator(".timeline-row .eta")).toHaveCount(0);
+  snapshot.time = time + EXPIRE_MS + 1;
+  snapshot.vehicles = [];
+  await page.clock.fastForward(5100);
+  const missing = trip.getByText("Vehicle signal unavailable");
+  await expect(missing).toBeVisible();
+  await expect(marker).toHaveCount(0);
+
+  // The other minibus can restore times on the route, but it cannot
+  // supply a boarding instruction or a position for the missing one.
+  snapshot.time += 35_000;
+  snapshot.vehicles = [vehicle(line, "513", snapshot.time, telkot - 1900)];
+  await page.clock.fastForward(5100);
+  const route = trip.getByRole("list", { name: "Next departure at each stop" });
+  await expect(route.getByRole("button", { name: /Telkot/ })).toContainText("8 min");
+  await expect(missing).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(marker).toHaveCount(0);
+
+  snapshot.time += 5000;
+  snapshot.vehicles.push(vehicle(line, "33", snapshot.time, telkot + 720));
+  await page.clock.fastForward(5100);
+  await expect(card).toContainText("Get off at Nagarkot");
+  await expect(card).not.toContainText("Board at");
+  await expect(marker).toHaveAttribute("data-vehicle", "33");
+  await expect(trip.locator(".timeline-row.next")).toContainText("Nagarkot");
+  await expect(page).toHaveURL(original);
+  await button(trip, "Back").click();
+  await expect(trip.locator(".direct-ride .row-text strong")).toHaveText(["Valley 513"]);
 });
 
 test("two close changes on a short phone open the right routes without GPS", async ({ page }) => {
