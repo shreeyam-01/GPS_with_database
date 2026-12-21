@@ -168,6 +168,80 @@ async function serve(page: Page, network: Network, snapshot: Snapshot) {
   await page.route("**/api/live", (r) => r.fulfill({ json: snapshot }));
 }
 
+test("the direct map includes another line approaching the same stop and keeps its boarding details", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const index = indexNetwork(network);
+  const bus = index.lines.get("B1");
+  const airport = index.lines.get("B4");
+  if (!bus || !airport) throw new Error("Missing pilot connection");
+  const time = Date.now();
+  const a = bus.offsets[bus.route.stops.indexOf("koteshwor")];
+  const b = airport.offsets[airport.route.stops.indexOf("koteshwor")];
+  await serve(page, network, {
+    networkVersion: network.version,
+    time,
+    vehicles: [
+      vehicle(bus, "near", time, a + 470, -1),
+      vehicle(airport, "other", time, b - 570),
+      vehicle(airport, "past", time, b + 200),
+      vehicle(airport, "opposite", time, b + 400, -1),
+    ],
+  });
+  await page.goto("/plan?from=koteshwor&to=tinkune&direct=true");
+  await expect(panel(page).getByRole("status")).toContainText("B1 · Valley near");
+  const map = page.getByRole("region", { name: "Transit map" });
+  await expect(page.locator(".map-count")).toContainText("2 approaching");
+  await expect(button(map, "B1 · Valley near")).toBeInViewport();
+  await expect(map.locator(".map-bus")).toHaveCount(2);
+  await button(map, "B4 · Valley other").click();
+  await expect(panel(page).getByRole("heading", { name: "Tribhuvan Airport" })).toBeVisible();
+  const card = panel(page).locator(".vehicle-card");
+  await expect(card).toContainText("Board at Koteshwor");
+  await expect(card).toContainText("Get off at Tinkune");
+  await button(panel(page), "Back").click();
+  await expect(page).toHaveURL("/plan?from=koteshwor&to=tinkune&direct=true");
+  await page.setViewportSize({ width: 320, height: 568 });
+  if (await button(panel(page), "Show map").isVisible())
+    await button(panel(page), "Show map").click();
+  for (const stop of ["Koteshwor", "Tinkune"]) {
+    const label = button(map, stop).getByText(stop);
+    await expect(label).toBeVisible();
+    await label.click({ trial: true });
+  }
+});
+
+test("a connecting vehicle that leaves too soon is absent from the journey map", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  network.routes = network.routes.filter((route) => ["B1", "B4"].includes(route.id));
+  const index = indexNetwork(network);
+  const bus = index.lines.get("B1");
+  const airport = index.lines.get("B4");
+  if (!bus || !airport) throw new Error("Missing pilot connection");
+  const time = Date.now();
+  const start = bus.offsets[bus.route.stops.indexOf("new-baneshwor")];
+  const change = airport.offsets[airport.route.stops.indexOf("tinkune")];
+  await serve(page, network, {
+    networkVersion: network.version,
+    time,
+    vehicles: [
+      vehicle(bus, "first", time, start - 80),
+      vehicle(airport, "early", time, change - 150),
+      vehicle(airport, "connection", time, change - 4100),
+    ],
+  });
+  await page.goto("/plan?from=new-baneshwor&to=tribhuvan-airport");
+  await expect(panel(page)).toContainText("Change at Tinkune");
+  await expect(panel(page)).toContainText("Valley connection");
+  await expect(page.locator(".map-count")).toContainText("2 approaching");
+  await expect(button(page, "B4 · Valley early")).toHaveCount(0);
+});
+
 test("show only approaching GPS vehicles; retain both a bus and an untimed tempo after expiry", async ({
   page,
 }) => {

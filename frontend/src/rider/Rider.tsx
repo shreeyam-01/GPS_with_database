@@ -40,6 +40,7 @@ import {
 import { TransitMap } from "../map/TransitMap";
 import { inMap } from "../map/viewport";
 import { useAccount } from "./account";
+import { approaches } from "./approaches";
 import { Coverage } from "./Coverage";
 import { Empty, type Filter, ModeFilter, RouteRow, StopRow, useSaved } from "./common";
 import { LineDetails } from "./LineDetails";
@@ -171,21 +172,28 @@ export function Rider() {
   );
   const counts = new Map<string, number>();
   for (const v of feed.fresh) counts.set(v.routeId, (counts.get(v.routeId) ?? 0) + 1);
+  const approaching = useMemo(
+    () => (journey ? approaches(journey, direct, feed.board) : undefined),
+    [journey, direct, feed.board],
+  );
   const visible = useMemo(() => {
     if (picking) return [];
-    if (journey) {
-      const approaching = new Set<string>();
-      for (const leg of journey.legs) {
-        for (const entry of feed.board.get(leg.from.id) ?? []) {
-          if (entry.line === leg.line && entry.direction === leg.direction && !entry.afterTurn)
-            approaching.add(entry.vehicle.id);
-        }
-      }
-      return feed.fresh.filter((v) => approaching.has(v.id) && inMap(v.point));
-    }
+    if (approaching)
+      return Array.from(approaching.values(), ({ entry }) => entry.vehicle).filter((v) =>
+        inMap(v.point),
+      );
     const included = new Set(line ? [line.route.id] : lines.map((l) => l.route.id));
     return feed.fresh.filter((v) => included.has(v.routeId) && inMap(v.point));
-  }, [line, lines, picking, journey, feed.fresh, feed.board]);
+  }, [line, lines, picking, approaching, feed.fresh]);
+  function mapCount() {
+    if (picking) return t("Pick a stop", "बिसौनी छान्नुहोस्");
+    if (feed.loading) return t("Connecting…", "जोडिँदै…");
+    if (journey) return t(`${visible.length} approaching`, `${visible.length} सवारी आउँदै`);
+    return t(
+      visible.length === 1 ? "1 vehicle" : `${visible.length} vehicles`,
+      `${visible.length} सवारी`,
+    );
+  }
   const savedStops = network.stops.filter((s) => favorites.saved.has(`stop:${s.id}`));
   const savedLines = lines.filter((l) => favorites.saved.has(`line:${l.route.id}`));
   const importable =
@@ -470,35 +478,20 @@ export function Rider() {
             focusKey={focusKey}
             location={location?.point}
             journey={journey}
+            direct={journey?.legs.length === 1 ? direct : undefined}
             picking={picking}
             origin={line ? undefined : from}
             destination={line ? undefined : to}
             onStop={tapStop}
             onVehicle={(v) => {
-              const leg = journey?.legs.find(
-                (l) => l.line.route.id === v.routeId && l.direction === v.direction,
-              );
-              const entry =
-                leg &&
-                feed.board
-                  .get(leg.from.id)
-                  ?.find(
-                    (a) => a.vehicle.id === v.id && a.direction === leg.direction && !a.afterTurn,
-                  );
-              showVehicle(v, entry, entry ? leg?.to : undefined);
+              const ride = approaching?.get(v.id);
+              showVehicle(v, ride?.entry, ride?.to);
             }}
             onLocate={() => locate(tab === "/plan" && !line ? "from" : "any")}
           />
           <div className="map-count" data-map-overlay>
             {picking ? <MapPin /> : <BusFront />}
-            {picking
-              ? t("Pick a stop", "बिसौनी छान्नुहोस्")
-              : feed.loading
-                ? t("Connecting…", "जोडिँदै…")
-                : t(
-                    visible.length === 1 ? "1 vehicle" : `${visible.length} vehicles`,
-                    `${visible.length} सवारी`,
-                  )}
+            {mapCount()}
             <span />
             <Clock3 />
             {time(feed.now)} NPT

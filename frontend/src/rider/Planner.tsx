@@ -232,12 +232,12 @@ export function Planner({
           <p className="panel-note">
             {single
               ? t(
-                  "Check the destination sign. Each route shows time on board. Tap a vehicle for its position and stops.",
-                  "गन्तव्यको बोर्ड हेर्नुहोस्। हरेक मार्गमा सवारीभित्र लाग्ने समय देखाइएको छ। स्थान र बिसौनी हेर्न सवारी थिच्नुहोस्।",
+                  "Check the destination sign. The map shows approaching vehicles. Tap any departure for its position and stops.",
+                  "गन्तव्यको बोर्ड हेर्नुहोस्। नक्सामा आउँदै गरेका सवारी देखिन्छन्। स्थान र बिसौनी हेर्न प्रस्थान समय थिच्नुहोस्।",
                 )
               : t(
-                  "Times refer to stop areas. Changing sides or finding the right bay may take longer.",
-                  "समय बिसौनी क्षेत्रको हो। सडक पार गर्न वा चढ्ने ठाउँ भेट्न थप समय लाग्न सक्छ।",
+                  "The map shows approaching vehicles you can catch on this trip. Allow extra time to cross the road or find the right bay.",
+                  "नक्सामा यो यात्रामा चढ्न मिल्ने र आउँदै गरेका सवारी देखिन्छन्। सडक पार गर्न वा चढ्ने ठाउँ भेट्न थप समय राख्नुहोस्।",
                 )}
           </p>
         </>

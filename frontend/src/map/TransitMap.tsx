@@ -1,4 +1,4 @@
-import type { Journey, Line, Point, Stop, TrackedVehicle } from "@aayo/transit";
+import type { DirectRoute, Journey, Line, Point, Stop, TrackedVehicle } from "@aayo/transit";
 import { Check, Crosshair, Focus, Layers, LocateFixed, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { icons } from "../rider/common";
@@ -6,6 +6,7 @@ import { useLanguage } from "../rider/language";
 import { useNetwork } from "../rider/network";
 import { paintLabels, path, placeStopNames, setup } from "./geography";
 import { useGestures } from "./gestures";
+import { fitDirect, linePortion } from "./journey";
 import { type Box, pinLabels, type SymbolPoint, type Viewport, visible } from "./markers";
 import { type Clock, demoAt, follow, serverNow } from "./motion";
 import { useStreets } from "./useStreets";
@@ -23,6 +24,7 @@ type Props = {
   reverse?: boolean;
   vehicle?: TrackedVehicle;
   journey?: Journey;
+  direct?: DirectRoute[];
   picking?: boolean;
   origin?: Stop;
   destination?: Stop;
@@ -35,21 +37,6 @@ type Props = {
 
 function translate({ x, y }: XY) {
   return `translate(${Math.round(x)}px,${Math.round(y)}px)`;
-}
-
-function linePortion(journey: Journey) {
-  return journey.legs.map((leg) => {
-    const { route } = leg.line;
-    // The API decodes stops and geometry as separate coordinate arrays.
-    const vertex = (stop: Stop) =>
-      leg.line.vertices.indexOf(leg.line.offsets[route.stops.indexOf(stop.id)]);
-    const from = vertex(leg.from);
-    const to = vertex(leg.to);
-    return {
-      line: leg.line,
-      points: route.shape.slice(Math.min(from, to), Math.max(from, to) + 1),
-    };
-  });
 }
 
 function useViewport() {
@@ -98,6 +85,7 @@ export function TransitMap(props: Props) {
     vehicle,
     location,
     journey,
+    direct,
     picking,
     origin,
     destination,
@@ -121,8 +109,9 @@ export function TransitMap(props: Props) {
   const [open, setOpen] = useState(false);
   const controls = useRef<HTMLDivElement>(null);
   const layerButton = useRef<HTMLButtonElement>(null);
+  const [widths, setWidths] = useState<number[]>([]);
   const paths = useMemo(() => {
-    if (journey) return linePortion(journey);
+    if (journey) return journey.legs.map(linePortion);
     return (line ? [line] : lines).map((item) => ({ line: item, points: item.route.shape }));
   }, [journey, line, lines]);
   const auto = useMemo(() => {
@@ -132,6 +121,7 @@ export function TransitMap(props: Props) {
       const unit = clock && index.demo ? demoAt(line, vehicle, serverNow(clock)) : vehicle;
       return follow(unit, size, previous);
     }
+    if (direct?.length) return fitDirect(paths[0].points, direct, size, widths);
     if (line || journey)
       return fit(
         paths.flatMap((p) => p.points),
@@ -151,7 +141,21 @@ export function TransitMap(props: Props) {
       paths.flatMap((p) => p.points),
       size,
     );
-  }, [vehicle, line, journey, origin, destination, stop, size, paths, frameKey, index.demo, clock]);
+  }, [
+    vehicle,
+    line,
+    journey,
+    direct,
+    origin,
+    destination,
+    stop,
+    size,
+    widths,
+    paths,
+    frameKey,
+    index.demo,
+    clock,
+  ]);
   useLayoutEffect(() => {
     frame.current = vehicle ? { key: frameKey, size, view: auto } : undefined;
   }, [vehicle, frameKey, size, auto]);
@@ -187,7 +191,6 @@ export function TransitMap(props: Props) {
   }, [line, vehicle, reverse, stop, origin, destination]);
   const pins = useMemo(() => marked.map((s) => screen(s.point, view, size)), [marked, view, size]);
   const captions = useMemo(() => marked.map((s) => (ne ? s.nameNe : s.name)), [marked, ne]);
-  const [widths, setWidths] = useState<number[]>([]);
   useLayoutEffect(() => {
     if (!captions.length || !size.width) return;
     // A text range includes the portion hidden by an ellipsis. Measure once
@@ -247,10 +250,15 @@ export function TransitMap(props: Props) {
     captions: labelsForPins,
     symbols,
   });
-  const shapes = useMemo(
-    () => paths.map(({ line, points }) => ({ shape: path([points]), color: line.route.color })),
-    [paths],
-  );
+  const shapes = useMemo(() => {
+    // Draw the recommended ride last so shared stretches keep its colour.
+    const alternatives = direct?.filter((r) => r.line !== paths[0].line).map(linePortion) ?? [];
+    return [...alternatives, ...paths].map(({ line, points }, i) => ({
+      shape: path([points]),
+      color: line.route.color,
+      highlight: selected && i >= alternatives.length,
+    }));
+  }, [paths, direct, selected]);
   const stopNames = useMemo(
     () =>
       (line || picking) && showStops
@@ -263,13 +271,13 @@ export function TransitMap(props: Props) {
     const ctx = setup(overlay.current, size, view);
     if (!ctx) return;
     if (layers.routes) {
-      for (const { shape, color } of shapes) {
-        ctx.globalAlpha = selected ? 1 : 0.48;
+      for (const { shape, color, highlight } of shapes) {
+        ctx.globalAlpha = highlight ? 1 : 0.48;
         ctx.strokeStyle = "#fff";
-        ctx.lineWidth = (selected ? 8 : 4.8) / view.scale;
+        ctx.lineWidth = (highlight ? 8 : 4.8) / view.scale;
         ctx.stroke(shape);
         ctx.strokeStyle = color;
-        ctx.lineWidth = (selected ? 5 : 2.6) / view.scale;
+        ctx.lineWidth = (highlight ? 5 : 2.6) / view.scale;
         ctx.stroke(shape);
       }
     }

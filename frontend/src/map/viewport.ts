@@ -65,7 +65,12 @@ export function preview(shape: Point[], size: Size, bay?: Point, padding = 18): 
   return { x: (left + right) / 2, y: (top + bottom) / 2 + 12 / scale, scale };
 }
 
-export function fit(points: Point[], size: Size, preferred = 0.17, labels = false): Camera {
+export function fit(
+  points: Point[],
+  size: Size & { minTop?: number },
+  preferred = 0.17,
+  labels = false,
+): Camera {
   if (!points.length) return constrain({ x: 0, y: 0, scale: preferred }, size);
   const { left, right, top, bottom } = bounds(points);
   // Leave room for the right-hand tools and the 24px terminal buttons.
@@ -75,7 +80,10 @@ export function fit(points: Point[], size: Size, preferred = 0.17, labels = fals
   // On a short map with no search overlay, shift the route up to leave
   // room for the lower terminal's name above the 24px attribution link.
   const sideBySide = labels && size.clearTop && size.height < 350;
-  const topInset = sideBySide ? 58 : labels ? (size.height < 350 ? 85 : 126) : padding;
+  const topInset = Math.max(
+    size.minTop ?? 0,
+    sideBySide ? 58 : labels ? (size.height < 350 ? 85 : 126) : padding,
+  );
   const bottomInset = sideBySide ? 82 : labels ? clamp(size.height * 0.19, 55, 65) : padding;
   // Only raise the zoom ceiling for a selected path shorter than 150 screen
   // pixels. Keep the usual framing for longer routes and respect both insets.

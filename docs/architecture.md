@@ -161,15 +161,21 @@ flowchart TD
    calculate its arrival using the same segment and dwell times as the
    planner. The first vehicle to arrive can depart later. The UI identifies
    it even when it falls outside the first two departures. A simulated run
-   after a turn carries its own label. The map shows vehicles approaching
-   the selected boarding point on their current run.
+   after a turn carries its own label. The [journey map](../frontend/src/rider/approaches.ts)
+   includes vehicles approaching the boarding point on **any** direct line
+   serving both stops. Tapping a marker retains that vehicle's boarding
+   direction and the rider's destination.
 5. **Plan.** Start at the chosen stop and relax downstream arrivals one
    boarding at a time. Keep an improvement only when it reaches a stop earlier.
    Changing vehicles requires a shared stop ID and 240 s. Equal-speed simulated
    services need only the earliest feasible unit per line and direction.
    Evaluate GPS units individually because a faster vehicle can overtake
    another. Offer the fastest arrival first and retain alternatives that
-   require fewer changes. Sum flat NPR fares once per leg.
+   require fewer changes. Sum flat NPR fares once per leg. On a trip with
+   changes, show an approaching connection only if its current run leaves
+   at or after the previous leg's estimated arrival plus the transfer time.
+   Later runs still appear in the list. A timed trip can have no current
+   markers, for example when both vehicles must first turn around.
 6. **Degrade gracefully.** Without a complete timed path, run the search on
    route geometry and nominal speeds, include transfer allowances and label
    the result as excluding waits. A disconnected pair has no itinerary.
@@ -327,6 +333,12 @@ delivered notes into its successor.
   A `ResizeObserver` measures the controls. The browser measures English or
   Nepali terminal names when the selection, language, width or font changes.
   Panning and GPS updates reuse those measurements.
+- The [direct trip view](../frontend/src/map/journey.ts) highlights the
+  recommended ride over the other direct lines. It tries to include up to
+  1 km of road before boarding on each approach. If the stop names would
+  overlap, it tries half that distance and then the ride alone. Fitting
+  uses the route geometry, so a moving bus does not pull the camera away
+  from the stops. The count includes eligible vehicles outside the view.
 - [Vehicle motion](../frontend/src/map/motion.ts) follows the bends in the
   route. Simulator units move for up to 15 s from a fix using the schedule
   and stop waits. A real sender needs two consecutive forward fixes within
