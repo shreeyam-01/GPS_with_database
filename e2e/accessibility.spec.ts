@@ -78,6 +78,17 @@ test("rider screens and stop search pass the automated accessibility checks", as
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await check(page, title);
   }
+  await page.goto("/?line=B1&vehicle=demo-0001");
+  const nepali = page.getByRole("button", { name: "नेपालीमा हेर्नुहोस्" });
+  await expect(nepali).toHaveAttribute("lang", "ne");
+  await expect(nepali).toHaveText("नेपाली");
+  await nepali.click();
+  await expect(page.getByRole("heading", { name: /भक्तपुर|रत्नपार्क/ })).toBeVisible();
+  const english = page.getByRole("button", { name: "Switch to English" });
+  await expect(english).toHaveAttribute("lang", "en");
+  await expect(english).toHaveText("English");
+  await expect(page.locator(".vehicle-card")).toContainText("KTM 0001");
+  await check(page, "Selected vehicle in Nepali");
 });
 
 test("shared login, fleet, account and mounted sender are accessible before entry", async ({
@@ -102,6 +113,9 @@ test("shared login, fleet, account and mounted sender are accessible before entr
   await page.goto("/account");
   await expect(page.getByLabel("Home stop")).toBeVisible();
   await check(page, "Account settings");
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /My account/ })).toBeVisible();
+  await check(page, "Signed-in map header and departures");
   await page.goto("/tracker");
   await expect(page.getByRole("heading", { name: "Vehicle GPS sender" })).toBeVisible();
   await check(page, "Mounted sender");

@@ -386,7 +386,7 @@ export function Rider() {
         <button
           type="button"
           className="brand"
-          aria-label={t("Aayo home", "आयो गृहपृष्ठ")}
+          aria-label={t("Aayo home", "Aayo गृहपृष्ठ")}
           onClick={() => {
             setFilter(undefined);
             setSheet("normal");
@@ -437,10 +437,11 @@ export function Rider() {
             type="button"
             className="switch-language"
             onClick={toggle}
+            lang={ne ? "en" : "ne"}
             aria-label={ne ? "Switch to English" : "नेपालीमा हेर्नुहोस्"}
           >
             <Languages />
-            {ne ? "EN" : "ने"}
+            {t("नेपाली", "English")}
           </button>
           {user?.role === "admin" && (
             <Link
@@ -456,7 +457,9 @@ export function Rider() {
             to={user ? "/account" : "/login"}
             search={next === "/" ? {} : { next }}
             className="profile-link"
-            aria-label={user ? t("My account", "मेरो खाता") : t("Sign in", "साइन इन")}
+            aria-label={
+              user ? `${user.username} · ${t("My account", "मेरो खाता")}` : t("Sign in", "साइन इन")
+            }
             title={user?.username ?? t("Sign in", "साइन इन")}
           >
             <UserRound />

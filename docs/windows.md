@@ -44,7 +44,7 @@ to the device you're holding. Never expose the passwordless demo on a network.
 
 - **Rider:** open the map without signing in. Pick a stop, or use **Nearest
   stop**. Select **Where to?** to see direct rides. Drag the handle up for
-  more departures and down for the map. Tap **ने** for Nepali.
+  more departures and down for the map. Tap **नेपाली** for Nepali.
 - **Authorized sender:** while parked, scan the operator's sender QR or open
   `/tracker`. Enter the code privately and verify the vehicle and route.
   **Start sharing** makes the position public. Keep the screen on and the
