@@ -130,8 +130,8 @@ The [smoke check](../tools/live-smoke.ts) exercises one vehicle, operator
 and rider permissions, pairing and revocation. The [rehearsal](../tools/rehearse.ts)
 then starts its own compiled **live** server. Its built-in simulator is off.
 The client uses the pilot schedules to generate coordinates, like a set of
-external GPS units. Both commands take no arguments. They generate temporary
-credentials, connect directly to `127.0.0.1` and use new databases under
+external GPS units. Both commands generate temporary credentials, connect
+directly to `127.0.0.1` and use new databases under
 `.artifacts/`. They ignore deployment settings and remove the run directory
 on completion or a handled interrupt.
 
@@ -140,9 +140,10 @@ on completion or a handled interrupt.
 2. Send an initial fix per vehicle, then six cycles of 50 groups at 200 ms
    intervals. At each cycle boundary check the compressed public snapshot
    against the accepted reports, including the assignment, time, position,
-   speed and heading. Check for fresh estimates and four direct services
-   from Koteshwor to Tinkune. Each vehicle must move more than a metre from
-   its initial position during the drive.
+   speed and heading. Compare the matched direction and distance along the
+   road with the test sender's schedule, allowing 5 cm for rounding. Check
+   for fresh estimates and four direct services from Koteshwor to Tinkune.
+   Each vehicle must move more than a metre from its initial position.
 3. Take an [online backup](backup.md) after cycle three. Keep reporting.
    Restart on the original file, then restore the backup into a new one.
    Compare each recovered feed to its own saved readings. The old operator
@@ -152,6 +153,35 @@ Expect **4,770 accepted readings** in a successful run. This check runs over
 local HTTP. Use a private [HTTPS deployment](deployment.md) to exercise
 phones across devices. A field trial still needs permission, verified route
 data and measurements from real hardware.
+
+### Follow every vehicle to both terminals
+
+For a longer check after the same build, keep the computer awake and run:
+
+```sh
+bun run rehearse --full
+```
+
+Allow **155 minutes** plus setup and recovery. This covers the longest
+round trip in the pilot, S9, with a little time to spare. Leave the build
+in place until the check finishes. Progress appears after the first cycle
+and every five minutes. Ctrl+C interrupts the drive and removes its test
+database. The command accepts no server address or database path.
+
+The client sends 930 ten-second cycles. Every vehicle must turn at both
+terminals and stop at each scheduled boarding point in each direction.
+For example, a bus waiting halfway along its route counts once in each
+direction, even if the receiver reports several times during the wait.
+The terminal where a run ends counts as the start of the return trip.
+Across the pilot, this gives **11,076 vehicle, stop and direction
+combinations**. The backup runs three cycles before the end so its
+positions are still visible on restoration. Expect **494,490 accepted
+reports** including initial positions, restart and restore.
+
+This is an elapsed-time check with ideal locations. Suspending the
+computer or delaying a batch long enough to miss a stop can fail it.
+See [matching on a bend](architecture.md#distinguishing-nearby-stretches-of-road)
+for how the service handles less precise readings.
 
 ## Check the journeys
 

@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { DEFAULT_DEMO_FLEET } from "../backend/src/config";
 import { type Simulated, sample, simulate } from "../backend/src/simulator";
 import {
+  type Direction,
   departures,
   directRoutes,
   FRESH_MS,
@@ -10,6 +11,7 @@ import {
   metres,
   type Snapshot,
   type Telemetry,
+  type TrackedVehicle,
   type TransitIndex,
 } from "../packages/transit/src";
 import { check, isolated, live, type RequestApi, signIn } from "./live-server";
@@ -19,7 +21,6 @@ import { check, isolated, live, type RequestApi, signIn } from "./live-server";
 const count = DEFAULT_DEMO_FLEET;
 const groups = 50;
 const stepMs = 200;
-const rounds = 6;
 type Reports = Map<string, Telemetry>;
 
 async function batches(units: Simulated[], run: (unit: Simulated) => Promise<void>) {
@@ -66,11 +67,46 @@ async function send(request: RequestApi, units: Simulated[], reports: Reports) {
   });
 }
 
+type Coverage = {
+  previous: Map<string, Direction>;
+  turns: Set<string>;
+  boardings: Set<string>;
+};
+
+// Live devices receive no schedule data. Check the public match against
+// the sender's original schedule, including at bends and terminal turns.
+function checkPosition(unit: Simulated, row: TrackedVehicle, coverage?: Coverage) {
+  const { cycle, segments, line } = unit.schedule;
+  const time = (row.recordedAt / 1000 + unit.offset) % cycle;
+  const leg = segments.find((s) => time < s.end);
+  check(leg, "Missing scheduled leg");
+  const fraction = (time - leg.start) / (leg.end - leg.start);
+  const expected = leg.from + (leg.to - leg.from) * fraction;
+  check(
+    row.direction === leg.direction && Math.abs(row.distance - expected) < 0.05,
+    `Wrong direction or distance on ${row.routeId} for ${row.id}`,
+  );
+  if (!coverage) return;
+  const previous = coverage.previous.get(row.id);
+  coverage.previous.set(row.id, row.direction);
+  if (previous && previous !== row.direction) {
+    check(
+      row.speed === 0 && (leg.from === 0 || leg.from === line.length),
+      `Missed a terminal wait on ${row.routeId} for ${row.id}`,
+    );
+    coverage.turns.add(`${row.id}:${row.direction}`);
+  }
+  if (row.speed === 0 && leg.from === leg.to) {
+    coverage.boardings.add(`${row.id}:${row.direction}:${leg.from}`);
+  }
+}
+
 async function verify(
   request: RequestApi,
   index: TransitIndex,
   units: Simulated[],
   reports: Reports,
+  coverage?: Coverage,
 ) {
   const response = await request("/api/live", 200, undefined, { "Accept-Encoding": "gzip" });
   check(response.headers.get("Content-Encoding") === "gzip", "Uncompressed snapshot");
@@ -78,7 +114,8 @@ async function verify(
   check(snapshot.networkVersion === index.version, "Unexpected network version");
   const byId = new Map(snapshot.vehicles.map((v) => [v.id, v]));
   check(snapshot.vehicles.length === count && byId.size === count, "Incomplete public fleet");
-  for (const { vehicle } of units) {
+  for (const unit of units) {
+    const { vehicle } = unit;
     const fix = reports.get(vehicle.id);
     const row = byId.get(vehicle.id);
     check(
@@ -96,6 +133,7 @@ async function verify(
         !("departAt" in row || "deviceId" in row || "token" in row),
       "Public position or assignment differs from the last accepted report",
     );
+    checkPosition(unit, row, coverage);
   }
   return snapshot;
 }
@@ -108,7 +146,9 @@ function snapshotFile(action: "backup" | "restore", from: string, to: string) {
   check(child.success, `SQLite ${action} failed`);
 }
 
-await isolated("rehearsal", async (dir) => {
+async function rehearse(dir: string, full: boolean) {
+  // 155 minutes covers the longest pilot circuit (S9) plus a margin.
+  const rounds = full ? 930 : 6;
   const backup = join(dir, "backup.sqlite");
   const restored = join(dir, "restored");
   const reports: Reports = new Map();
@@ -117,8 +157,11 @@ await isolated("rehearsal", async (dir) => {
     check(network.source === "pilot", "Expected the bundled pilot");
     const index = indexNetwork(network);
     const { units, session } = await provision(request, index);
+    const coverage: Coverage = { previous: new Map(), turns: new Set(), boardings: new Set() };
+    const expected = units.reduce((n, u) => n + 2 * (u.schedule.line.stops.length - 1), 0);
+    if (full) console.log(`Full drive: 155 minutes, ${expected} scheduled boarding positions.`);
     await send(request, units, reports);
-    const first = await verify(request, index, units, reports);
+    const first = await verify(request, index, units, reports, coverage);
     const initial = new Map(first.vehicles.map((v) => [v.id, v.point]));
     const moved = new Set<string>();
     const buckets = Array.from({ length: groups }, () => [] as Simulated[]);
@@ -132,7 +175,7 @@ await isolated("rehearsal", async (dir) => {
         due = Math.max(due + stepMs, performance.now() + stepMs / 2);
         await send(request, bucket, reports);
       }
-      const { time, vehicles } = await verify(request, index, units, reports);
+      const { time, vehicles } = await verify(request, index, units, reports, coverage);
       for (const row of vehicles) {
         const point = initial.get(row.id);
         if (point && metres(point, row.point) > 1) moved.add(row.id);
@@ -145,15 +188,27 @@ await isolated("rehearsal", async (dir) => {
         options.length === 4 && options.some((option) => option.rides.length),
         "Expected four direct services and a timed departure at Koteshwor",
       );
-      console.log(`Cycle ${round}/${rounds}: ${moved.size} vehicles have moved over one metre.`);
-      if (round === rounds / 2) {
+      if (!full) {
+        console.log(`Cycle ${round}/${rounds}: ${moved.size} vehicles have moved over one metre.`);
+      } else if (round === 1 || round % 30 === 0) {
+        console.log(
+          `Cycle ${round}/${rounds}: ${coverage.boardings.size}/${expected} boarding positions.`,
+        );
+      }
+      // The restored feed must still be inside the five-minute expiry window.
+      if (round === rounds - 3) {
         snapshotFile("backup", join(dir, "live.sqlite"), backup);
         for (const [id, fix] of reports) saved.set(id, fix);
         console.log("Online backup verified. Continuing to send GPS reports.");
       }
     }
     check(moved.size === count, "Some vehicles never moved");
-    console.log(`Oldest reading at the six cycle boundaries: ${oldest} ms.`);
+    if (full) {
+      check(coverage.turns.size === count * 2, "Missing a turn at one or more terminals");
+      check(coverage.boardings.size === expected, "Missing one or more scheduled stops");
+      console.log(`All ${count} vehicles turned at both ends and served every scheduled stop.`);
+    }
+    console.log(`Oldest reading at cycle boundaries: ${oldest} ms.`);
     return { units, session, index };
   });
 
@@ -179,4 +234,6 @@ await isolated("rehearsal", async (dir) => {
     );
   }
   console.log(`Passed: ${count * (rounds + 3)} accepted reports. No external service was used.`);
-});
+}
+
+await isolated("rehearsal", rehearse, "--full");

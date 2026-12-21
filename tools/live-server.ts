@@ -17,7 +17,11 @@ let interrupted = false;
 
 /** Keep each check private, including on Ctrl+C. Never print raw exceptions,
  * request bodies, headers, database contents or child output. */
-export async function isolated(name: string, task: (dir: string) => Promise<void>) {
+export async function isolated(
+  name: string,
+  task: (dir: string, enabled: boolean) => Promise<void>,
+  option?: string,
+) {
   const parent = resolve(".artifacts", name, new Date().toISOString().slice(0, 10));
   mkdirSync(parent, { recursive: true });
   const dir = mkdtempSync(join(parent, "run-"));
@@ -27,8 +31,12 @@ export async function isolated(name: string, task: (dir: string) => Promise<void
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   try {
-    check(Bun.argv.length === 2, `${name} takes no arguments. It runs only on loopback.`);
-    await task(dir);
+    const enabled = option !== undefined && Bun.argv.length === 3 && Bun.argv[2] === option;
+    check(
+      Bun.argv.length === 2 || enabled,
+      `${name} ${option ? `accepts only ${option}` : "takes no arguments"}. It runs only on loopback.`,
+    );
+    await task(dir, enabled);
     check(!interrupted, "Interrupted.");
   } catch (error) {
     console.error(

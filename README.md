@@ -139,6 +139,9 @@ registers 530 test senders, drives them along all 40 routes and checks the
 public feed, a restart and an online backup restored to a new file. It
 starts its own compiled live server on this computer and removes the test
 databases on exit. It requires no deployment, credentials or GPS receiver.
+To [follow every vehicle to both terminals](docs/simulation.md#follow-every-vehicle-to-both-terminals)
+and check every scheduled stop, run `bun run rehearse --full` instead.
+Allow about 155 minutes.
 
 ### Try a private suggestion
 
