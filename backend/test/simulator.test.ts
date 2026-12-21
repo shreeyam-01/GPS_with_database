@@ -207,7 +207,7 @@ test("only a report sent through authenticated HTTP puts a simulated vehicle on 
   try {
     expect(store.snapshot(Date.now()).vehicles).toHaveLength(0);
     await Promise.all(units.map((u) => transmit(server.url.origin, u, time)));
-    const response = await fetch(`${server.url.origin}/api/live`);
+    const response = await fetch(`${server.url.origin}/api/live`, { proxy: false });
     const snapshot = (await response.json()) as Snapshot;
     expect(snapshot.vehicles).toHaveLength(14);
     const departure = time + (TURN_SECONDS - 10) * 1000;

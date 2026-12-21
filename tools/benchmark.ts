@@ -15,6 +15,7 @@ async function request(url: string, signal: AbortSignal) {
   const response = await fetch(url, {
     headers: { "Accept-Encoding": "gzip" },
     redirect: "error",
+    proxy: false,
     decompress: false,
     signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]),
   });

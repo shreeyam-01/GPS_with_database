@@ -51,6 +51,8 @@ async function serve(filename = ":memory:", catalogue = network) {
     ) {
       const response = await fetch(new URL(`/api/${path}`, server.url), {
         method,
+        proxy: false,
+        verbose: false,
         headers: {
           Origin: config.origin,
           Cookie: cookie,

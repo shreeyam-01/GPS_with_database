@@ -101,6 +101,9 @@ export async function transmit(url: string, unit: Simulated, time = Date.now()) 
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${unit.token}` },
     body: JSON.stringify(sample(unit, time)),
+    // Demo reports always go to this process, even on a PC with HTTP_PROXY.
+    proxy: false,
+    verbose: false,
     redirect: "error",
     signal: AbortSignal.timeout(4000),
   });

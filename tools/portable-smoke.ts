@@ -21,6 +21,8 @@ async function run() {
       DB_PATH: "unexpected.sqlite",
       NETWORK_PATH: "missing.json",
       WEB_ROOT: "missing",
+      HTTP_PROXY: "http://127.0.0.1:2",
+      NO_PROXY: "",
       ...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot } : {}),
     },
     stdout: "pipe",
@@ -41,6 +43,7 @@ async function run() {
     async function get(path: string) {
       const res = await fetch(`${origin}${path}`, {
         redirect: "error",
+        proxy: false,
         signal: AbortSignal.timeout(5000),
       });
       assert.equal(res.status, 200, path);
@@ -55,6 +58,9 @@ async function run() {
     assert(first.vehicles.every((v) => v.simulated && !v.offRoute));
     const session = await fetch(`${origin}/api/session`, {
       method: "POST",
+      proxy: false,
+      verbose: false,
+      redirect: "error",
       headers: { Origin: origin, "Content-Type": "application/json" },
       body: JSON.stringify({ username: "admin", password: "" }),
     });
