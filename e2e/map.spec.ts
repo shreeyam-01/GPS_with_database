@@ -121,9 +121,14 @@ test("a short zoom across a tile boundary reuses the map until the gesture settl
       }),
     );
   });
-  await expect(base).toHaveAttribute("style", /scale\(/);
+  await expect(base).toHaveAttribute("style", /scale\(1\./);
   expect(await scale()).toBe(before);
-  await page.clock.runFor(200);
+  // Resizing the vehicle count while zooming should leave the street buffer intact.
+  await page.getByRole("button", { name: "नेपालीमा हेर्नुहोस्" }).click();
+  await expect(page.locator(".map-count")).toContainText("सवारी");
+  await page.clock.runFor(60);
+  expect(await scale()).toBe(before);
+  await page.clock.runFor(140);
   await expect.poll(scale).toBeGreaterThan(before);
   await expect(base).not.toHaveAttribute("style", /scale\(/);
 });

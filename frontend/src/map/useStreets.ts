@@ -29,32 +29,35 @@ function useRoads(tiles: Tile[] | undefined, view: Camera, area: Size) {
 
 /** Query and paint the same buffered area. A short gesture can cross a tile
  * boundary without exposing any pixels outside the existing canvas. */
-function useStreetBuffer(view: Camera, size: Size) {
-  const pad = Math.min(128, Math.ceil(size.width * 0.16));
+function useStreetBuffer({ x, y, scale }: Camera, { width, height }: Size) {
+  // A font swap or a new vehicle count can resize an overlay. Only a change
+  // to the map itself should invalidate the buffer or restart its timer.
+  const view = useMemo(() => ({ x, y, scale }), [x, y, scale]);
+  const pad = Math.min(128, Math.ceil(width * 0.16));
   const area = useMemo(
-    () => ({ width: size.width + 2 * pad, height: size.height + 2 * pad }),
-    [size, pad],
+    () => ({ width: width + 2 * pad, height: height + 2 * pad }),
+    [width, height, pad],
   );
-  const [buffer, setBuffer] = useState({ view, size });
-  const ratio = view.scale / buffer.view.scale;
-  const dx = size.width / 2 - (area.width * ratio) / 2 + (buffer.view.x - view.x) * view.scale;
-  const dy = size.height / 2 - (area.height * ratio) / 2 + (buffer.view.y - view.y) * view.scale;
+  const [buffer, setBuffer] = useState({ view, area });
+  const ratio = scale / buffer.view.scale;
+  const dx = width / 2 - (area.width * ratio) / 2 + (buffer.view.x - x) * scale;
+  const dy = height / 2 - (area.height * ratio) / 2 + (buffer.view.y - y) * scale;
   const covered =
-    buffer.size === size &&
+    buffer.area === area &&
     ratio < 1.32 &&
     dx <= 0 &&
     dy <= 0 &&
-    dx + area.width * ratio >= size.width &&
-    dy + area.height * ratio >= size.height;
+    dx + area.width * ratio >= width &&
+    dy + area.height * ratio >= height;
   useLayoutEffect(() => {
     if (!covered) {
-      setBuffer({ view, size });
+      setBuffer({ view, area });
     } else if (ratio !== 1) {
       // Redraw at full resolution once a wheel or pinch gesture settles.
-      const idle = window.setTimeout(() => setBuffer({ view, size }), 130);
+      const idle = window.setTimeout(() => setBuffer({ view, area }), 130);
       return () => window.clearTimeout(idle);
     }
-  }, [covered, ratio, view, size]);
+  }, [covered, ratio, view, area]);
   const transform =
     covered && view !== buffer.view
       ? `translate(${dx}px,${dy}px) scale(${ratio})`
