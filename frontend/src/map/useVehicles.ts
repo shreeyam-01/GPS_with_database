@@ -97,13 +97,13 @@ export function useVehicles({
       selected,
       selected && motion(selected),
     );
-    const movements = freeMotions(
+    const { movements, reserved } = freeMotions(
       result.markers,
       result.occupied,
       (unit) => (unit === selected ? undefined : motion(unit)),
       size,
     );
-    return { ...result, movements };
+    return { ...result, occupied: reserved, movements };
   }, [
     clock,
     animate,

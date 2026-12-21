@@ -129,3 +129,51 @@ test("a GPS marker waits for a second reading, moves between fixes and stops on 
   expect(await movements()).toBe(0);
   await expect(page.locator(".ride-progress")).toHaveCount(0);
 });
+
+test("another moving bus stays clear of the tappable stop name while following B1", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const network: Network = await (await page.request.get("/api/network")).json();
+  const line = indexNetwork(network).lines.get("B1");
+  if (!line) throw new Error("B1 missing");
+  const time = Date.now();
+  const stop = line.offsets[line.route.stops.indexOf("lokanthali")];
+  const vehicles = [470, -121.5].map((delta, i) => ({
+    id: `bus-${i}`,
+    routeId: "B1",
+    name: `Bus ${i}`,
+    distance: stop + delta,
+    speed: line.route.speed,
+    direction: i ? 1 : -1,
+    recordedAt: time,
+    ...along(line, stop + delta),
+    offRoute: false,
+    simulated: true,
+  }));
+  await page.route("**/api/live", (r) =>
+    r.fulfill({ json: { time, networkVersion: network.version, vehicles } }),
+  );
+  await page.goto("/?line=B1&vehicle=bus-0");
+  const label = page.getByRole("button", { name: "Stop: Lokanthali" }).locator("span");
+  await page.evaluate(() => document.fonts.ready);
+  await expect(label).toBeInViewport();
+  const other = page.locator('[data-vehicle="bus-1"]');
+  await expect(other).toBeInViewport();
+  const clear = await other.evaluate((bus) => {
+    const motion = bus.getAnimations()[0];
+    const name = document.querySelector('[title="Lokanthali"] .stop-caption');
+    if (!motion || !name) return false;
+    motion.pause();
+    const a = name.getBoundingClientRect();
+    return [0, 2500, 3750, 4999].every((ms) => {
+      motion.currentTime = ms;
+      const b = bus.getBoundingClientRect();
+      return b.left >= a.right || b.right <= a.left || b.top >= a.bottom || b.bottom <= a.top;
+    });
+  });
+  expect(clear).toBe(true);
+  await label.click();
+  await expect(page).toHaveURL("/?stop=lokanthali");
+});

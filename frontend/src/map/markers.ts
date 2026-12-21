@@ -116,7 +116,9 @@ export function freeMotions(
     reserved.push(path);
     movements.set(vehicle.id, move);
   }
-  return movements;
+  // Stop captions and street labels are placed after this pass. They must
+  // avoid the entire movement of every bus, including unselected vehicles.
+  return { movements, reserved };
 }
 
 function inside({ x, y, w, h }: Box, size: Size) {
@@ -190,7 +192,7 @@ export function place(
     if (!visible(xy, size, 21)) continue;
     const box = square(xy, 20);
     if (!clear(box, occupied)) {
-      if (pins.length === 2) hidden ??= { vehicle, xy };
+      if (pins.length && !markers.length) hidden ??= { vehicle, xy };
       continue;
     }
     if (
@@ -208,8 +210,8 @@ export function place(
     if (markers.length === 1 && pins.length === 2) stops.some(addStop);
     if (markers.length >= 48) break;
   }
-  // A short shuttle can have its entire fleet at a terminal. Offset one
-  // symbol only if all were suppressed, and tether it to the actual fix.
+  // At a busy stop the pin and name can cover every nearby vehicle.
+  // Offset just one symbol in that case and tether it to its actual fix.
   if (!markers.length && hidden) {
     const { vehicle, xy: anchor } = hidden;
     let nearest: XY | undefined;

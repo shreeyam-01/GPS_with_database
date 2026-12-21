@@ -64,12 +64,16 @@ test("vehicle motion avoids stops at the old position and between two clear endp
   const after = place([moving], view, size, [], [], []);
   const plan = (unit: TrackedVehicle) => straight([bus], unit);
   const starts = freeMotions(after.markers, after.occupied, plan, size);
-  expect(starts.get(bus.id)?.frames[0]).toMatchObject(center);
+  expect(starts.movements.get(bus.id)?.frames[0]).toMatchObject(center);
+  const path = starts.reserved.at(-1);
+  if (!path) throw new Error("Missing space reserved for the moving vehicle");
+  expect(path.x - path.w).toBeCloseTo(center.x - 20);
+  expect(path.x + path.w).toBeCloseTo(after.markers[0].box.x + 20);
   for (const dx of [0, 50]) {
     const stop = symbol("crossing", dx, 0);
     const frame = place([moving], view, size, [], [], [stop]);
     expect(frame.stopButtons.has(stop.stop)).toBe(true);
-    expect(freeMotions(frame.markers, frame.occupied, plan, size).size).toBe(0);
+    expect(freeMotions(frame.markers, frame.occupied, plan, size).movements.size).toBe(0);
   }
 });
 
@@ -109,7 +113,8 @@ test("two moving vehicle buttons cannot sweep across each other", () => {
       ),
     size,
   );
-  expect([...starts.keys()]).toEqual([bus.id]);
+  expect([...starts.movements.keys()]).toEqual([bus.id]);
+  expect(starts.reserved).toHaveLength(3);
   expect(after.occupied).toHaveLength(2);
 });
 
@@ -127,7 +132,7 @@ test("the whole bend and moving name stay clear of selectable stops and controls
   // Without a followed vehicle the stop is available and the move is skipped.
   const other = place([bus], view, size, [], [], [bend]);
   expect(other.stopButtons.has(bend.stop)).toBe(true);
-  expect(freeMotions(other.markers, other.occupied, () => motion, size).size).toBe(0);
+  expect(freeMotions(other.markers, other.occupied, () => motion, size).movements.size).toBe(0);
 });
 
 test("the first visible vehicle leaves room for a transfer before a second vehicle", () => {
@@ -182,6 +187,18 @@ test("a shuttle at the terminal stays tethered to its fix only when all vehicles
   expect(visible.markers).toHaveLength(1);
   expect(visible.markers[0].vehicle).toBe(other);
   expect(visible.markers[0].anchor).toBeUndefined();
+});
+
+test("a stop pin cannot hide the only nearby arrival on a narrow phone", () => {
+  const phone = { width: 320, height: 251, controls: [{ x: 160, y: 35, w: 147, h: 23 }] };
+  const view = fit([bus.point], phone, 0.118);
+  const pin = screen(bus.point, view, phone);
+  const labels = pinLabels([pin], [120], phone);
+  const { pinButtons, markers } = place([bus], view, phone, [pin], labels, []);
+  expect(pinButtons).toEqual([true]);
+  expect(markers).toHaveLength(1);
+  expect(markers[0].anchor).toEqual(pin);
+  expect(Math.hypot(markers[0].box.x - pin.x, markers[0].box.y - pin.y)).toBe(40);
 });
 
 test("short phone layouts share a row between terminal names without clipping either", () => {
