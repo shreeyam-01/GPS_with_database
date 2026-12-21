@@ -39,7 +39,10 @@ Keep the operator password and deployment configuration separately.
    expire on restart. Review password changes, account deletions and device
    revocations made since the snapshot; the restore rolls them back.
 
-The CLI preserves schemas v1 through v4. The server migrates older versions on first startup.
+The CLI preserves schemas v1 through v5. The server migrates older versions on first startup.
+Start the new server with **the same route catalogue** when upgrading: it
+records each existing vehicle's type from its assigned route. Back up before
+upgrading. For rollback use a pre-upgrade snapshot with the older server.
 Both commands check the staged database's schema against Aayo, mode, SQLite
 integrity and foreign keys. Custom schema changes and unknown versions are
 rejected. Use trusted backups: these checks cannot authenticate the file or

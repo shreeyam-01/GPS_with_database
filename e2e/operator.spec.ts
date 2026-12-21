@@ -115,6 +115,8 @@ test("operator publishes a GPS fix, moves the tracker and retires its credential
     }
     // An edit in another tab must not be overwritten by an older open form.
     await button(`Edit vehicle ${second.id}`).click();
+    await expect(dialog.getByLabel("Vehicle type")).toBeDisabled();
+    await expect(dialog.getByLabel("Route").locator('option[value="T1"]')).toHaveCount(0);
     const fleet: Fleet = await (await page.request.get("/api/admin/fleet")).json();
     const revision = fleet.vehicles.find((v) => v.id === second.id)?.revision;
     second.name = `Renamed ${run}`;

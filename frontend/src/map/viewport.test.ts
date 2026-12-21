@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Point } from "@aayo/transit";
 import { routes } from "@aayo/transit/network";
-import { constrain, fit, inMap, scaleBar, screen, world, zoom } from "./viewport";
+import { constrain, fit, inMap, preview, scaleBar, screen, world, zoom } from "./viewport";
 
 const size = { width: 390, height: 380 };
 const stop: Point = [85.31622, 27.70615];
@@ -42,6 +42,24 @@ test("distance bar stays in metres at street zoom and in km at valley zoom", () 
   expect(scaleBar(0.118)).toEqual({ label: "500 m", width: 59 });
   expect(scaleBar(0.014)).toEqual({ label: "5 km", width: 70 });
   expect(scaleBar(0.014, 60)).toEqual({ label: "2 km", width: 28 });
+});
+
+test("route previews keep both terminals and bends clear of the credit link", () => {
+  for (const frame of [
+    { width: 220, height: 132 },
+    { width: 318, height: 165 },
+    { width: 482, height: 204 },
+  ]) {
+    for (const { shape } of routes) {
+      const view = preview(shape, frame);
+      const path = shape.map((point) => screen(point, view, frame));
+      expect(
+        path.every(({ x, y }) => x > 17 && x < frame.width - 17 && y > 17 && y < frame.height - 41),
+      ).toBe(true);
+    }
+    const bay = preview(routes[0].shape, frame, stop);
+    expect(screen(stop, bay, frame).y).toBeCloseTo(frame.height / 2 - 12, 6);
+  }
 });
 
 test("a selected fix is visible up to each map edge, with wider GPS bounds kept distinct", () => {

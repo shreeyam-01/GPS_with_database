@@ -5,6 +5,7 @@ import {
   type FleetVehicle,
   FRESH_MS,
   type Line,
+  type Mode,
   project,
   type Snapshot,
   type Telemetry,
@@ -107,16 +108,25 @@ export class FleetStore {
         version: Bun.hash(JSON.stringify(line.route.shape)).toString(16),
       });
     }
-    for (const { routeId } of db
-      .query<{ routeId: string }, []>(
-        "SELECT DISTINCT route_id AS routeId FROM vehicles WHERE simulated=0",
-      )
-      .all()) {
-      this.requireLine(routeId);
-    }
     // A replacement catalogue may keep a line ID but change its shape or order.
     // Only rematch changed shapes: the last heading alone is unreliable at rest.
     db.transaction(() => {
+      const assignments = db
+        .query<{ routeId: string; mode: Mode | null }, []>(
+          "SELECT DISTINCT route_id AS routeId,mode FROM vehicles WHERE simulated=0",
+        )
+        .all();
+      for (const { routeId, mode } of assignments) {
+        const { route } = this.requireLine(routeId).line;
+        if (mode === null) {
+          db.run("UPDATE vehicles SET mode=? WHERE route_id=? AND simulated=0 AND mode IS NULL", [
+            route.mode,
+            routeId,
+          ]);
+        } else if (mode !== route.mode) {
+          throw new Error(`Route ${routeId} must keep its ${mode} vehicle type while assigned.`);
+        }
+      }
       const rows = db
         .query<
           {
@@ -203,20 +213,24 @@ export class FleetStore {
 
   saveVehicle(vehicle: Vehicle, creating: boolean, now: number, expected?: string) {
     const { id, name, routeId } = vehicle;
-    this.requireLine(routeId);
+    const { mode } = this.requireLine(routeId).line.route;
     this.change(creating ? "Vehicle added" : "Vehicle updated", id, now, () => {
       if (creating) {
         this.assertEditable("vehicles", id, true);
         this.db.run(
-          "INSERT INTO vehicles(id,name,route_id,revision) VALUES(?,?,?,lower(hex(randomblob(16))))",
-          [id, name, routeId],
+          "INSERT INTO vehicles(id,name,route_id,mode,revision) VALUES(?,?,?,?,lower(hex(randomblob(16))))",
+          [id, name, routeId, mode],
         );
       } else {
         this.checkRevision("vehicles", id, expected);
-        const changed = this.db
-          .query("SELECT 1 FROM vehicles WHERE id=? AND route_id<>?")
-          .get(id, routeId);
-        if (changed) {
+        const current = this.db
+          .query<{ mode: Mode; routeId: string }, [string]>(
+            "SELECT mode,route_id AS routeId FROM vehicles WHERE id=?",
+          )
+          .get(id);
+        if (current?.mode !== mode)
+          throw new Problem(422, "Choose a route for the same vehicle type.");
+        if (current.routeId !== routeId) {
           this.db.run(
             "DELETE FROM fixes WHERE device_id=(SELECT id FROM devices WHERE vehicle_id=?)",
             [id],
@@ -336,15 +350,15 @@ export class FleetStore {
         this.db.run("DELETE FROM devices WHERE simulated=1");
         this.db.run("DELETE FROM vehicles WHERE simulated=1");
         const vehicle = this.db.query(
-          "INSERT INTO vehicles(id,name,route_id,simulated) VALUES (?,?,?,1)",
+          "INSERT INTO vehicles(id,name,route_id,mode,simulated) VALUES (?,?,?,?,1)",
         );
         const device = this.db.query(
           "INSERT INTO devices(id,token_hash,vehicle_id,assigned_at,simulated) VALUES (?,?,?,0,1)",
         );
         for (const unit of units) {
           const { id, name, routeId } = unit.vehicle;
-          this.requireLine(routeId);
-          vehicle.run(id, name, routeId);
+          const { mode } = this.requireLine(routeId).line.route;
+          vehicle.run(id, name, routeId, mode);
           device.run(unit.deviceId, digest(unit.token), id);
         }
       })

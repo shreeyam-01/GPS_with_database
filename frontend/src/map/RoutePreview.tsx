@@ -1,7 +1,7 @@
 import type { Point } from "@aayo/transit";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStreets } from "./useStreets";
-import { fit, screen } from "./viewport";
+import { preview, screen } from "./viewport";
 import "./preview.css";
 
 /** Fixed north-up inset. Frame a corridor, or show one operator-supplied bay. */
@@ -27,11 +27,7 @@ export function RoutePreview({
     resize.observe(ref.current);
     return () => resize.disconnect();
   }, []);
-  const view = useMemo(() => {
-    // Fit uses padding for interactive controls. This inset has only attribution.
-    const padded = { width: size.width + 70, height: size.height + 60 };
-    return fit(bay ? [bay] : shape, padded, bay ? 1.4 : 0.45);
-  }, [shape, size, bay]);
+  const view = useMemo(() => preview(shape, size, bay), [shape, size, bay]);
   const streets = useStreets(view, size);
   const points = shape.map((p) => screen(p, view, size));
   const ends = bay ? [screen(bay, view, size)] : [points[0], points[points.length - 1]];

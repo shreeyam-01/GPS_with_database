@@ -73,6 +73,12 @@ test("shared login, fleet, account and mounted sender are accessible before entr
   await login.click();
   await expect(page.getByRole("heading", { name: "Fleet overview" })).toBeVisible();
   await check(page, "Fleet");
+  await page.getByRole("button", { name: "Routes", exact: true }).click();
+  await page.getByRole("button", { name: /^B1 Ratna Park/ }).click();
+  await page.getByRole("dialog").getByRole("img").waitFor();
+  await check(page, "Operator route");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Vehicles", exact: true }).click();
   await page.getByRole("button", { name: "Add vehicle" }).click();
   await expect(page.getByRole("dialog").getByLabel("Vehicle ID")).toBeVisible();
   await check(page, "New vehicle");

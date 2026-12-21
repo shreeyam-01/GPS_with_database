@@ -40,24 +40,26 @@ function cli(...args: string[]) {
   throw new Error(result.stderr.toString());
 }
 
-function revertToV2(db: Database) {
-  db.exec(`ALTER TABLE fixes DROP COLUMN shape_version;
-    ALTER TABLE vehicles DROP COLUMN revision;
-    ALTER TABLE devices DROP COLUMN revision;
-    PRAGMA user_version=2;`);
+function revert(db: Database, version: 1 | 2 | 3 | 4 | 5) {
+  if (version < 5) db.exec("ALTER TABLE vehicles DROP COLUMN mode");
+  if (version < 4) db.exec("ALTER TABLE fixes DROP COLUMN shape_version");
+  if (version < 3)
+    db.exec(`ALTER TABLE vehicles DROP COLUMN revision;
+    ALTER TABLE devices DROP COLUMN revision;`);
+  if (version < 2) db.exec("DROP TABLE accounts");
+  db.exec(`PRAGMA user_version=${version}`);
 }
 
-test.each([2, 3, 4] as const)(
+test.each([2, 3, 4, 5] as const)(
   "online v%i snapshot includes committed WAL rows only and restores independently",
   (version) => {
     using live = openDatabase(source, false);
-    if (version === 2) revertToV2(live);
-    if (version === 3)
-      live.exec("ALTER TABLE fixes DROP COLUMN shape_version; PRAGMA user_version=3");
+    revert(live, version);
     live.exec(`PRAGMA wal_checkpoint(TRUNCATE);
     INSERT INTO vehicles(id,name,route_id) VALUES ('bus','Bus','B1');
     INSERT INTO accounts(username,password_hash) VALUES ('rider','hash');`);
     if (version >= 3) live.exec("UPDATE vehicles SET revision='original'");
+    if (version >= 5) live.exec("UPDATE vehicles SET mode='bus'");
     live.exec("BEGIN IMMEDIATE; DELETE FROM vehicles;");
     expect(statSync(`${source}-wal`).size).toBeGreaterThan(0);
     expect(cli("backup", source, backup)).toContain(`live schema v${version}`);
@@ -75,21 +77,23 @@ test.each([2, 3, 4] as const)(
     if (version >= 3) expect(revision).toBe("original");
     else expect(revision).toMatch(/^[a-f0-9]{32}$/);
     expect(db.query("SELECT id FROM vehicles").get()).toEqual({ id: "bus" });
+    expect(db.query("SELECT mode FROM vehicles").get()).toEqual({
+      mode: version === 5 ? "bus" : null,
+    });
     expect(db.query("SELECT id FROM accounts WHERE username='rider'").get()).toEqual({ id: 2 });
   },
 );
 
 test("demo v1 stays v1 until server startup, with mode enforced both ways", () => {
   using db = openDatabase(source, true);
-  revertToV2(db);
-  db.exec("DROP TABLE accounts; PRAGMA user_version=1");
+  revert(db, 1);
   expect(() => cli("backup", source, backup)).toThrow("mode");
   expect(cli("backup", source, backup, "--demo")).toContain("demo schema v1");
   expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 1 });
   expect(() => cli("restore", backup, restored)).toThrow("mode");
   expect(cli("restore", backup, restored, "--demo")).toContain("demo schema v1");
   using migrated = openDatabase(restored, true);
-  expect(migrated.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+  expect(migrated.query("PRAGMA user_version").get()).toEqual({ user_version: 5 });
 });
 
 test("refuses existing destinations, dangling links and sidecar collisions", () => {

@@ -148,6 +148,7 @@ test("v1 upgrades preserve fleet data, preferences survive restart and cookies e
   const filename = join(dir, "live.sqlite");
   const v1 = openDatabase(filename, false);
   v1.exec(`DROP TABLE accounts;
+    ALTER TABLE vehicles DROP COLUMN mode;
     ALTER TABLE fixes DROP COLUMN shape_version;
     ALTER TABLE vehicles DROP COLUMN revision;
     ALTER TABLE devices DROP COLUMN revision;
@@ -155,7 +156,7 @@ test("v1 upgrades preserve fleet data, preferences survive restart and cookies e
     INSERT INTO vehicles(id,name,route_id) VALUES ('bus','Bus','B1');`);
   v1.close();
   const first = await serve(filename);
-  expect(first.db.query("SELECT id FROM vehicles").get()).toEqual({ id: "bus" });
+  expect(first.db.query("SELECT id,mode FROM vehicles").get()).toEqual({ id: "bus", mode: "bus" });
   const rider = { username: "Rider-2", password: issueToken() };
   const browser = first.client();
   const { request } = browser;

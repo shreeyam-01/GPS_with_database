@@ -39,7 +39,7 @@ export function constrain(view: Camera, size: Size): Camera {
   };
 }
 
-export function fit(points: Point[], size: Size, preferred = 0.17, labels = false): Camera {
+function bounds(points: Point[]) {
   let left = Infinity,
     right = -Infinity,
     top = Infinity,
@@ -51,7 +51,23 @@ export function fit(points: Point[], size: Size, preferred = 0.17, labels = fals
     top = Math.min(top, y);
     bottom = Math.max(bottom, y);
   }
+  return { left, right, top, bottom };
+}
+
+/** Reserve a strip below the line for map attribution, even on a short preview. */
+export function preview(shape: Point[], size: Size, bay?: Point): Camera {
+  const { left, right, top, bottom } = bounds(bay ? [bay] : shape);
+  const scale = Math.min(
+    bay ? 1.4 : 0.45,
+    Math.max(1, size.width - 36) / Math.max(1, right - left),
+    Math.max(1, size.height - 60) / Math.max(1, bottom - top),
+  );
+  return { x: (left + right) / 2, y: (top + bottom) / 2 + 12 / scale, scale };
+}
+
+export function fit(points: Point[], size: Size, preferred = 0.17, labels = false): Camera {
   if (!points.length) return constrain({ x: 0, y: 0, scale: preferred }, size);
+  const { left, right, top, bottom } = bounds(points);
   // Leave room for the right-hand tools and the 24px terminal buttons.
   const padding = size.width < 650 ? (labels ? 84 : 62) : 96;
   // The search bar or count covers the first 65 px. Pin labels sit 53 px above

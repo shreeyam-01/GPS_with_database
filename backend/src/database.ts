@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 const schema = `
   CREATE TABLE settings (
     singleton INTEGER PRIMARY KEY CHECK (singleton=1),
@@ -89,8 +89,12 @@ export function openDatabase(filename: string, demo: boolean) {
       }
       if ((current?.user_version ?? 0) < 4) {
         // A legacy fix with no recorded geometry needs a single rematch.
+        db.exec("ALTER TABLE fixes ADD COLUMN shape_version TEXT NOT NULL DEFAULT ''");
+      }
+      if ((current?.user_version ?? 0) < 5) {
+        // Only the fleet store has the operator catalogue to classify older vehicles.
         db.exec(`
-          ALTER TABLE fixes ADD COLUMN shape_version TEXT NOT NULL DEFAULT '';
+          ALTER TABLE vehicles ADD COLUMN mode TEXT CHECK(mode IN ('bus','micro','minibus','tempo'));
           PRAGMA user_version=${SCHEMA_VERSION};
         `);
       }

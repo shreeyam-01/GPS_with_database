@@ -42,6 +42,12 @@ test("the default fleet has unique identities and uses all service types", async
   expect(new Set(units.map((u) => u.deviceId)).size).toBe(config.size);
   expect(new Set(units.map((u) => u.token)).size).toBe(config.size);
   expect(new Set(units.map((u) => u.vehicle.routeId)).size).toBe(routes.length);
+  const restarted = simulate(network, 600);
+  for (const [i, unit] of units.entries()) {
+    expect(restarted[i].vehicle).toEqual(unit.vehicle);
+    expect(restarted[i].schedule.line.route.id).toBe(unit.vehicle.routeId);
+    expect(restarted[i].token === unit.token).toBe(false);
+  }
   expect((await settings({ SIM_FLEET: "600" }, true)).size).toBe(600);
   expect((await settings({ SIM_FLEET: "0" }, true)).size).toBe(0);
 });

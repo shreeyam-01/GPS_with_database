@@ -97,3 +97,49 @@ test("refresh keeps the current page and clamps it when the fleet shrinks", asyn
     await expect(page.getByRole("listitem")).toHaveCount(count === 14 ? 2 : Math.min(count, 12));
   }
 });
+
+test("an operator checks each direction before registering on a fixed route", async ({ page }) => {
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Try demo operator" }).click();
+  const routes = page.getByRole("button", { name: "Routes", exact: true });
+  await routes.click();
+  const search = page.getByRole("searchbox", { name: "Search routes" });
+  await search.fill("Naya Baneshwar");
+  const line = page.getByRole("button", { name: /^B1 Ratna Park .* Bhaktapur/ });
+  await expect(line).toContainText("25 assigned");
+  await expect(page.getByRole("listitem")).toHaveCount(1);
+  await page.getByLabel("Vehicle type").selectOption("tempo");
+  await expect(page.getByText("No matches")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await search.fill("नयाँ बानेश्वर");
+  await line.click();
+  const details = page.getByRole("dialog", { name: "Route B1" });
+  await expect(details.getByRole("img")).toBeVisible();
+  await expect(details.getByRole("heading", { name: "Towards Bhaktapur" })).toBeVisible();
+  await expect(details.getByRole("listitem").first()).toContainText("Ratna Park");
+  await details.getByRole("button", { name: "Reverse stop order" }).click();
+  await expect(details.getByRole("listitem").first()).toContainText("Bhaktapur");
+  await details.getByRole("button", { name: "Vehicles (25)" }).click();
+  await expect(page.getByText("1–12 of 25")).toBeVisible();
+  await expect(page.getByText(/Route B1 only/)).toBeVisible();
+  await expect(page.locator(".aa-route")).toHaveCount(12);
+  for (const item of await page.locator(".aa-route").allTextContents())
+    expect(item).toContain("B1 ·");
+  await page.getByRole("button", { name: "Show all routes" }).click();
+  await expect(page.getByText("1–12 of 600")).toBeVisible();
+  await routes.click();
+  await page.getByLabel("Vehicle type").selectOption("micro");
+  await page.getByRole("button", { name: /^M1 Ratna Park/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Add vehicle" }).click();
+  const editor = page.getByRole("dialog", { name: "Add vehicle" });
+  const fixed = editor.getByRole("combobox", { name: "Route", exact: true });
+  await expect(fixed).toHaveValue("M1");
+  await expect(editor.getByLabel("Vehicle type")).toHaveValue("micro");
+  await expect(editor.getByRole("img")).toBeVisible();
+  await editor.getByLabel("Vehicle type").selectOption("tempo");
+  await expect(fixed).toHaveValue("");
+  await expect(fixed.locator("option")).toHaveCount(3);
+  await fixed.selectOption("T1");
+  await expect(editor).toContainText("Lagankhel");
+  await editor.getByRole("button", { name: "Cancel" }).click();
+});

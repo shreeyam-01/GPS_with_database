@@ -202,6 +202,11 @@ test("startup refuses a retired in-use route and reprojects a fix when its shape
   expect(() => new FleetStore(db, validateCatalogue(pilot, false))).toThrow(
     "Unknown route: river-bus",
   );
+  data.routes[0].mode = "tempo";
+  expect(() => new FleetStore(db, validateCatalogue(data, false))).toThrow(
+    "keep its bus vehicle type",
+  );
+  data.routes[0].mode = "bus";
   data.routes[0].stops.reverse();
   data.routes[0].shape.reverse();
   const restart = new FleetStore(db, validateCatalogue(data, false));

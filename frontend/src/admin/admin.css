@@ -265,6 +265,139 @@
   & .aa-tools button {
     flex: 1 1 100%;
   }
+  & .aa-lines button {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 16px var(--pad);
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    text-align: left;
+    white-space: normal;
+    outline-offset: -4px;
+  }
+  & .aa-count {
+    font-size: 12px;
+    color: var(--muted);
+    margin-left: 54px;
+  }
+  & .aa-lines :where(button) > svg {
+    color: var(--muted);
+    grid-area: 1 / 2 / span 2;
+  }
+  & .aa-summary {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    line-height: 1.4;
+  }
+  & .aa-summary small {
+    margin-top: 3px;
+  }
+  & .aa-code {
+    font-weight: 700;
+    font-size: 13px;
+    display: inline-grid;
+    place-items: center;
+    color: white;
+    min-height: 34px;
+    text-align: center;
+    border-radius: 9px;
+    padding: 3px;
+  }
+  & .aa-preview {
+    display: grid;
+    gap: 12px;
+  }
+  & .route-preview svg {
+    width: 100%;
+    height: 100%;
+  }
+  & .route-preview a {
+    min-height: 26px;
+    padding: 4px 7px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  & .aa-preview .route-preview {
+    height: 132px;
+  }
+  & .aa-dialog.aa-line-dialog {
+    width: min(540px, 100% - 24px);
+  }
+  & .aa-line-heading,
+  & .aa-line-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  & .aa-line-heading h2 {
+    margin: 0;
+  }
+  & .aa-line-bar {
+    position: sticky;
+    z-index: 1;
+    top: calc(-1 * clamp(18px, 4vw, 28px));
+    background: white;
+    padding-block: 10px;
+    margin-block: -10px;
+  }
+  & .aa-line-bar a {
+    color: var(--blue);
+    margin-left: auto;
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+  & .aa-line-heading h3 {
+    font-size: 16px;
+    font-weight: 650;
+  }
+  & .aa-line-heading button {
+    background: var(--paper);
+    color: var(--blue);
+  }
+  & .aa-line-dialog .aa-summary {
+    margin-block: 14px;
+  }
+  & .aa-line-actions {
+    flex-wrap: wrap;
+    margin-block: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+    color: var(--blue);
+  }
+  & .aa-line-actions button {
+    padding-inline: 10px;
+    flex-grow: 1;
+  }
+  & .aa-stop-order li {
+    display: flex;
+    gap: 12px;
+    padding-top: 12px;
+  }
+  & .aa-stop-order :where(li) > span {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--paper);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  & .aa-stop-order :where(li:first-child, li:last-child) > span {
+    background: var(--ink);
+    color: white;
+  }
+  & .aa-stop-order p {
+    margin-top: 6px;
+    font-size: 13px;
+  }
   & .aa-search {
     width: 100%;
     position: relative;
@@ -438,8 +571,17 @@
   }
   & .aa-footer {
     justify-content: flex-end;
+    flex-wrap: wrap;
     padding-top: 16px;
     border-top: 1px solid var(--line);
+  }
+  @media (min-height: 520px) {
+    & .aa-dialog fieldset > .aa-footer {
+      position: sticky;
+      bottom: 0;
+      background: white;
+      box-shadow: 0 30px 0 white;
+    }
   }
   & .aa-token > code {
     padding: 12px;
@@ -455,9 +597,16 @@
     display: none;
   }
 
+  @media (max-width: 439px) {
+    & .aa-tabs svg {
+      display: none;
+    }
+  }
   @media (max-width: 365px) {
+    & .aa-line-bar h2 {
+      font-size: 19px;
+    }
     & .aa-bar svg,
-    & .aa-tabs svg,
     & .aa-stats svg {
       display: none;
     }
@@ -512,6 +661,18 @@
     & .aa-tools button {
       flex: none;
       margin-left: auto;
+    }
+    & .aa-lines button {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+    & .aa-lines button > svg {
+      grid-area: auto;
+    }
+    & .aa-count {
+      margin-left: 0;
+    }
+    & .aa-line-dialog .route-preview {
+      height: 204px;
     }
     & .aa-event {
       grid-template-columns: 1fr 1fr auto;

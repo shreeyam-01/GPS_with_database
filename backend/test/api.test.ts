@@ -331,6 +331,23 @@ describe("foreground sender pairing", () => {
 });
 
 describe("fleet and telemetry", () => {
+  test("reports cannot choose a line and an operator can only reroute within a vehicle type", async () => {
+    const { store, login, admin, report, fleet, status } = fixture();
+    const token = register(store);
+    await login();
+    const withRoute = { routeId: "T1", speedKmph: 16 };
+    expect((await report(token, withRoute)).status).toBe(422);
+    expect((await report(token)).status).toBe(202);
+    const before = await fleet();
+    const change = (routeId: string) =>
+      admin(`vehicles/${bus.id}`, "PUT", { name: bus.name, routeId });
+    for (const other of ["T1", "M1", "S1"]) expect((await change(other)).status).toBe(422);
+    expect(await fleet()).toEqual(before);
+    expect((await status()).vehicles[0].routeId).toBe("B1");
+    expect((await change("B2")).status).toBe(200);
+    expect((await status()).vehicles).toEqual([]);
+    expect((await fleet()).vehicles[0].routeId).toBe("B2");
+  });
   test("a stale edit cannot undo a reroute, erase a new fix or retire a replacement device", async () => {
     const { login, admin, request, fleet, report, status, tick } = fixture();
     await login();

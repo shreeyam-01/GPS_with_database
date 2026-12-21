@@ -1,6 +1,7 @@
 import type { Line, Stop, TrackedVehicle } from "@aayo/transit";
 import { LocateFixed, Search as Magnifier, SearchX, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { normalizeQuery } from "../search";
 import { useAccount } from "./account";
 import { Empty, LoadingVehicles, RouteRow, StopRow, VehicleRow } from "./common";
 import { useLanguage } from "./language";
@@ -51,12 +52,6 @@ export function Modal({
     </dialog>
   );
 }
-
-const normalize = (value: string) =>
-  value
-    .toLowerCase()
-    .normalize("NFC")
-    .replace(/[\s._-]|\u200c|\u200d/g, "");
 
 // A full operator catalogue can have 2,000 stops. Render the first screen
 // promptly and extend the unfiltered list as the reader approaches its end.
@@ -113,7 +108,7 @@ function Results<T>({
 }
 
 function rank(text: string, query: string) {
-  const name = normalize(text);
+  const name = normalizeQuery(text);
   return name === query ? 0 : name.startsWith(query) ? 1 : name.includes(query) ? 2 : 3;
 }
 
@@ -139,7 +134,7 @@ export function Search({
   const { index, network } = useNetwork();
   const { preferences, update } = useAccount();
   const [query, setQuery] = useState("");
-  const q = normalize(query);
+  const q = normalizeQuery(query);
   const any = target === "any";
   const title = any
     ? t("Search stops, routes or vehicles", "बिसौनी, मार्ग वा सवारी खोज्नुहोस्")

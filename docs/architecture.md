@@ -181,6 +181,7 @@ erDiagram
     text id PK
     text name
     text route_id
+    text mode
     int simulated
     text revision
   }
@@ -224,10 +225,10 @@ erDiagram
   }
 ```
 
-[SQLite schema v4](../backend/src/database.ts) uses strict tables, foreign
+[SQLite schema v5](../backend/src/database.ts) uses strict tables, foreign
 keys, WAL and `synchronous=NORMAL`. A power failure can lose recent commits.
 The `settings` row locks a file to one mode. Routes live in the catalogue;
-startup checks all actual `route_id` references. Each nullable assignment is
+startup checks all actual `route_id` references and vehicle types. Each nullable assignment is
 unique and each device has at most one fix. The server normally removes
 fixes older than 24 h within one minute. The last 500 fleet changes retain
 the action and subject ID; the dashboard reads the newest 100.

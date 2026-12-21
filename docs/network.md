@@ -191,7 +191,10 @@ A minimal example using two pilot points:
 **Changing service.** Back up the database, old catalogue and configuration.
 Keep IDs stable. To retire a route, first publish a transition catalogue
 containing both routes, then move vehicles in the portal. Startup fails if a
-registered vehicle still references an absent line. The server reprojects
+registered vehicle still references an absent line or if the replacement
+line has a different vehicle type. The v5 upgrade records the type from
+each vehicle's current route, so keep the catalogue unchanged on the first
+start after upgrading. The server reprojects
 retained fixes from their coordinates and heading when the route shape changes
 or a legacy fix lacks a shape version. Otherwise it keeps the direction inferred
 from earlier movement, even at rest. A catalogue version in each snapshot tells open rider tabs to refresh

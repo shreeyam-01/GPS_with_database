@@ -13,9 +13,14 @@ devices; a sender needs only its own device ID and token.
 2. Sign in at `/admin` as `admin` with the configured `ADMIN_PASSWORD`.
    Choose **Actual** if the switch appears. Simulated rows are read-only;
    records created in the local demo stay in its database.
-3. **Vehicles → Add vehicle**: enter a stable ID (e.g. `bus-21`), a public
-   name (e.g. `Valley Bus 21`) and the route. Check both termini and mode.
-   Avoid personal details. The mode follows the route.
+3. **Routes**: search for a stop in English or Nepali, filter by type and
+   open a route. Check its two termini, path and stop order. **Add vehicle**
+   preselects that route. You can also use **Vehicles → Add vehicle** and
+   select the route there. Enter a stable ID (e.g. `bus-21`) and a public
+   name (e.g. `Valley Bus 21`).
+   Avoid personal details. The initial route fixes the vehicle type. A bus
+   can move from B1 to B2 after confirmation. It cannot move onto a tempo
+   route. The GPS sender cannot choose a route.
 4. **Devices → Add device**: give the physical unit its own ID (e.g. `gps-21`)
    and select the vehicle. New devices are enabled. For a spare, choose
    **Unassigned**; later use the pencil beside the device to assign it.

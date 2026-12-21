@@ -2,9 +2,11 @@ import type { Device, Fleet, FleetVehicle, Network } from "@aayo/transit";
 import { Check, Copy, KeyRound, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RecordChanged, request, SessionExpired } from "./api";
+import { VehicleRoute } from "./Routes";
 
 export type Edit =
-  { kind: "vehicle"; vehicle?: FleetVehicle } | { kind: "device"; device?: Device };
+  | { kind: "vehicle"; vehicle?: FleetVehicle; routeId?: string }
+  | { kind: "device"; device?: Device };
 type Action = "save" | "rotate" | "delete";
 type Props = {
   edit: Edit;
@@ -22,7 +24,9 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
   const existing = vehicle ?? device;
   const [id, setId] = useState(existing?.id ?? "");
   const [name, setName] = useState(vehicle?.name ?? "");
-  const [routeId, setRoute] = useState(vehicle?.routeId ?? "");
+  const [routeId, setRoute] = useState(
+    vehicle?.routeId ?? (edit.kind === "vehicle" ? edit.routeId : "") ?? "",
+  );
   const [vehicleId, setVehicle] = useState(device?.vehicleId ?? "");
   const [enabled, setEnabled] = useState(device?.enabled ?? true);
   const [confirm, setConfirm] = useState<Action>();
@@ -33,7 +37,6 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const assigned = vehicle && fleet.devices.find((d) => d.vehicleId === vehicle.id);
-  const stops = new Map(network.stops.map((s) => [s.id, s.name]));
   const taken = new Set(fleet.devices.filter((d) => d.id !== device?.id).map((d) => d.vehicleId));
   const reassigned = device && (device.vehicleId ?? "") !== vehicleId;
   const disable = device?.enabled && !enabled;
@@ -166,8 +169,10 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
                     {disable && <p>This device will stop accepting GPS updates.</p>}
                     {reroute && (
                       <p>
-                        Move this vehicle to {network.routes.find((r) => r.id === routeId)?.code}?
-                        Its mode follows the new route.
+                        Move this vehicle from{" "}
+                        {network.routes.find((r) => r.id === vehicle.routeId)?.code} to{" "}
+                        {network.routes.find((r) => r.id === routeId)?.code}? This clears its last
+                        fix and ends any browser pairing.
                       </p>
                     )}
                   </>
@@ -211,23 +216,7 @@ export function Editor({ edit, fleet, network, close, onExpired, onConflict, sav
                         onChange={(e) => setName(e.target.value)}
                       />
                     </label>
-                    <label>
-                      Route
-                      <select
-                        aria-label="Route"
-                        required
-                        value={routeId}
-                        onChange={(e) => setRoute(e.target.value)}
-                      >
-                        <option value="">Choose a route</option>
-                        {network.routes.map((route) => (
-                          <option key={route.id} value={route.id}>
-                            {route.code} · {stops.get(route.stops[0])} –{" "}
-                            {stops.get(route.stops[route.stops.length - 1])} · {route.mode}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <VehicleRoute routeId={routeId} setRoute={setRoute} locked={!!vehicle} />
                     {assigned && (
                       <p>
                         Unassign device <strong>{assigned.id}</strong> before deleting this vehicle.
