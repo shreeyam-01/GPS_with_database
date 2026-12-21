@@ -64,9 +64,17 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.5.0
+      - name: Extract the source archive that ships with the demo
+        shell: pwsh
+        run: |
+          git archive --format=zip --prefix=Aayo/ -o "$env:RUNNER_TEMP/source.zip" HEAD
+          if ($LASTEXITCODE) { throw 'Could not archive source' }
+          Expand-Archive "$env:RUNNER_TEMP/source.zip" -DestinationPath "$env:RUNNER_TEMP/source"
       - run: bun install --frozen-lockfile
+        working-directory: ${{ runner.temp }}/source/Aayo
       - name: Build the standalone demo twice on the same runner
         shell: pwsh
+        working-directory: ${{ runner.temp }}/source/Aayo
         run: |
           bun run build:portable
           if ($LASTEXITCODE) { throw 'First portable build failed' }
@@ -78,8 +86,10 @@ jobs:
           }
           "Both Windows builds matched: $first"
       - run: bun run smoke:portable --browser
+        working-directory: ${{ runner.temp }}/source/Aayo
       - name: Collect the tested executable, source and notices
         shell: pwsh
+        working-directory: ${{ runner.temp }}/source/Aayo
         run: |
           New-Item -ItemType Directory -Path dist/review | Out-Null
           Copy-Item dist/Aayo-Demo.exe dist/review/
@@ -91,14 +101,13 @@ jobs:
           if ((Get-FileHash dist/review/Bun-LICENSE.md).Hash -ne '16f24303cf09bbea532339982d76693e126fc8baa86238279419fa86926eb1ff') {
             throw 'Unexpected Bun notices'
           }
-          git archive --format=zip --prefix=Aayo/ -o dist/review/source.zip HEAD
-          if ($LASTEXITCODE) { throw 'Could not archive source' }
+          Copy-Item "$env:RUNNER_TEMP/source.zip" dist/review/
           $sha = (Get-FileHash dist/review/Aayo-Demo.exe).Hash
           "$sha  Aayo-Demo.exe" | Tee-Object -FilePath dist/review/SHA256.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         with:
           name: Aayo-Windows-x64
-          path: dist/review/
+          path: ${{ runner.temp }}/source/Aayo/dist/review/
           if-no-files-found: error
           retention-days: 14

@@ -85,8 +85,9 @@ The Windows USB driver, cable and physical phone still need a hands-on test.
 
 ## Verify or rebuild
 
-The workflow builds the demo twice on one runner, checks that both files
-match and prints the SHA-256 of `Aayo-Demo.exe`. Compare it with
+The workflow extracts the enclosed `source.zip`, builds the demo twice
+on one runner, checks that both files match and prints the SHA-256 of
+`Aayo-Demo.exe`. Compare it with
 `Get-FileHash .\Aayo-Demo.exe` in PowerShell. Use the checksum from the run
 that produced your download. Artifacts expire after 14 days.
 For a local build extract `source.zip`, open the `Aayo` folder in a terminal

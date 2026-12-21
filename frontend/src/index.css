@@ -1,4 +1,7 @@
-@import "tailwindcss";
+/* An extracted source archive has no Git metadata. Keep dependencies and
+   previous build output out of the utility scan there too. */
+@import "tailwindcss" source(".");
+@source "../index.html";
 
 @font-face {
   font-family: "Inter Variable";
