@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Stop, TrackedVehicle } from "@aayo/transit";
-import { animationStarts, pinLabels, place, type Viewport } from "./markers";
+import { freeMotions, pinLabels, place, type Viewport } from "./markers";
+import type { Motion } from "./motion";
 import { fit, screen } from "./viewport";
 
 const size: Viewport = { width: 390, height: 376, controls: [] };
@@ -18,6 +19,18 @@ const bus: TrackedVehicle = {
 };
 const view = fit([bus.point], size);
 const center = screen(bus.point, view, size);
+
+function straight(from: TrackedVehicle[], to: TrackedVehicle): Motion {
+  const before = from.find((v) => v.id === to.id);
+  if (!before) throw new Error("Missing start");
+  return {
+    duration: 650,
+    frames: [
+      { ...screen(before.point, view, size), offset: 0 },
+      { ...screen(to.point, view, size), offset: 1 },
+    ],
+  };
+}
 
 function symbol(name: string, dx: number, dy: number) {
   const stop: Stop = { id: name, name, nameNe: name, point: bus.point };
@@ -47,16 +60,16 @@ test("a 24px stop target can meet the sheet edge but cannot overlap it", () => {
 });
 
 test("vehicle motion avoids stops at the old position and between two clear endpoints", () => {
-  const before = place([bus], view, size, [], [], []);
   const moving: TrackedVehicle = { ...bus, point: [85.32222, 27.70615] };
   const after = place([moving], view, size, [], [], []);
-  const starts = animationStarts(before.markers, after.markers, after.occupied);
-  expect(starts.get(bus.id)).toEqual(before.markers[0].box);
+  const plan = (unit: TrackedVehicle) => straight([bus], unit);
+  const starts = freeMotions(after.markers, after.occupied, plan, size);
+  expect(starts.get(bus.id)?.frames[0]).toMatchObject(center);
   for (const dx of [0, 50]) {
     const stop = symbol("crossing", dx, 0);
     const frame = place([moving], view, size, [], [], [stop]);
     expect(frame.stopButtons.has(stop.stop)).toBe(true);
-    expect(animationStarts(before.markers, frame.markers, frame.occupied).size).toBe(0);
+    expect(freeMotions(frame.markers, frame.occupied, plan, size).size).toBe(0);
   }
 });
 
@@ -86,9 +99,35 @@ test("two moving vehicle buttons cannot sweep across each other", () => {
   );
   expect(before.markers).toHaveLength(2);
   expect(after.markers).toHaveLength(2);
-  const starts = animationStarts(before.markers, after.markers, after.occupied);
+  const starts = freeMotions(
+    after.markers,
+    after.occupied,
+    (v) =>
+      straight(
+        before.markers.map((m) => m.vehicle),
+        v,
+      ),
+    size,
+  );
   expect([...starts.keys()]).toEqual([bus.id]);
   expect(after.occupied).toHaveLength(2);
+});
+
+test("the whole bend and moving name stay clear of selectable stops and controls", () => {
+  const motion = straight([bus], { ...bus, point: [85.32022, 27.70615] });
+  motion.frames.splice(1, 0, { offset: 0.5, x: center.x + 30, y: center.y - 55 });
+  const bend = symbol("at bend", 30, -55);
+  const label = symbol("under moving label", 132, 42);
+  const layout = place([], view, size, [], [], [bend, label], bus, motion);
+  expect(layout.markers[0].motion).toBe(motion);
+  expect(layout.markers[0].tag).toBe("below");
+  expect(layout.stopButtons.size).toBe(0);
+  const barrier = { ...size, controls: [{ ...bend.xy, w: 15, h: 15 }] };
+  expect(place([], view, barrier, [], [], [], bus, motion).markers[0].motion).toBeUndefined();
+  // Without a followed vehicle the stop is available and the move is skipped.
+  const other = place([bus], view, size, [], [], [bend]);
+  expect(other.stopButtons.has(bend.stop)).toBe(true);
+  expect(freeMotions(other.markers, other.occupied, () => motion, size).size).toBe(0);
 });
 
 test("the first visible vehicle leaves room for a transfer before a second vehicle", () => {

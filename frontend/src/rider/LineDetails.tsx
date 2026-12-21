@@ -12,18 +12,24 @@ import {
   BusFront,
   ChevronRight,
   MapPinOff,
+  Pause,
+  Play,
   Radio,
   TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
 import { inMap } from "../map/viewport";
-import { Badge, Empty, type Favorites, LoadingVehicles, Save, VehicleRow } from "./common";
+import { BoardingHelp } from "./BoardingHelp";
+import { Badge, Empty, type Favorites, icons, LoadingVehicles, Save, VehicleRow } from "./common";
 import { useLanguage } from "./language";
 import type { Selection } from "./navigation";
 import { type Feed, useNetwork } from "./network";
 import { laterRide } from "./scheduled";
+import { VehicleProgress } from "./VehicleProgress";
 
 type Props = {
+  animate: boolean;
+  toggleMotion?: () => void;
   line: Line;
   feed: Feed;
   vehicle?: TrackedVehicle;
@@ -37,6 +43,8 @@ type Props = {
 };
 
 export function LineDetails({
+  animate,
+  toggleMotion,
   line,
   feed,
   vehicle,
@@ -51,9 +59,11 @@ export function LineDetails({
   const { t, mode, name, money, when, time } = useLanguage();
   const { network } = useNetwork();
   const [list, setList] = useState(false);
+  const [earlier, setEarlier] = useState(false);
   const scheduled = laterRide(selection, vehicle, feed.board, feed.now);
   const direction = scheduled?.direction ?? vehicle?.direction ?? (selection.reverse ? -1 : 1);
   const route = line.route;
+  const Icon = icons[route.mode];
   const stops = direction === 1 ? line.stops : [...line.stops].reverse();
   const units = feed.fresh.filter((v) => v.routeId === route.id);
   const age = vehicle ? Math.max(0, feed.now - vehicle.recordedAt) : 0;
@@ -66,6 +76,16 @@ export function LineDetails({
     selection.reverse !== (vehicle.direction === -1);
   const predictions = scheduled?.timeline ?? (vehicle ? upcoming(line, vehicle, feed.now) : []);
   const next = scheduled ? undefined : predictions[0]?.stop.id;
+  const passedCount = next ? stops.findIndex((s) => s.id === next) : 0;
+  const boardAt =
+    selection.boarding && !ended && !stale && !vehicle?.offRoute
+      ? stops.find(
+          (s) =>
+            s.id === selection.boarding &&
+            s !== stops.at(-1) &&
+            predictions.some((p) => p.stop === s),
+        )
+      : undefined;
   const times = new Map(predictions.map((p) => [p.stop.id, p.at]));
   if (!vehicle) {
     for (const stop of stops) {
@@ -84,7 +104,7 @@ export function LineDetails({
         : t("Next departure at each stop", "हरेक बिसौनीबाट अर्को प्रस्थान");
   return (
     <>
-      <div className="detail-bar">
+      <div className={`detail-bar${vehicle ? " tracking-bar" : ""}`}>
         <button type="button" onClick={back} className="quiet">
           <ArrowLeft />
           {t("Back", "पछाडि")}
@@ -109,15 +129,11 @@ export function LineDetails({
           <ArrowLeftRight />
         </button>
       </div>
-      <p className="line-meta">
-        {mode(route.mode)} <span>·</span> {t(`${stops.length} stops`, `${stops.length} बिसौनी`)}{" "}
-        <span>·</span> {(line.length / 1000).toFixed(1)} km <span>·</span> {money(route.fare)}
-      </p>
       {vehicle && (
         <div className="vehicle-card">
           <div className="flex items-center justify-between gap-2">
             <strong className="flex min-w-0 items-center gap-2">
-              <BusFront />
+              <Icon />
               <span className="truncate">{vehicle.name}</span>
             </strong>
             <span className="flex shrink-0 items-center gap-1.5">
@@ -125,11 +141,6 @@ export function LineDetails({
               {t(`${Math.floor(age / 1000)}s ago`, `${Math.floor(age / 1000)} सेकेन्ड अघि`)}
             </span>
           </div>
-          <p className="break-all">
-            {t("Vehicle ID", "सवारी आईडी")}: {vehicle.id}
-            {network.demo &&
-              ` · ${vehicle.simulated ? t("Simulated", "सिमुलेसन") : t("GPS device", "जीपीएस उपकरण")}`}
-          </p>
           {!inMap(vehicle.point) && (
             <p className="warning" role="status">
               {t(
@@ -163,9 +174,12 @@ export function LineDetails({
               </button>
             </>
           ) : next ? (
-            <p>
-              {Math.round(vehicle.speed)} km/h · {t("Next", "अर्को")} {name(predictions[0].stop)}
-            </p>
+            <VehicleProgress
+              clock={feed.clock}
+              line={line}
+              vehicle={vehicle}
+              next={predictions[0].stop}
+            />
           ) : (
             <p>{t("No upcoming stops", "आगामी बिसौनी छैन")}</p>
           )}
@@ -177,12 +191,35 @@ export function LineDetails({
               )}
             </p>
           )}
-          <button type="button" className="quiet" onClick={() => showLine(direction === -1)}>
-            {t("Show full route", "पूरै मार्ग हेर्नुहोस्")}
-            <ChevronRight />
-          </button>
+          <p className="break-all">
+            {t("Vehicle ID", "सवारी आईडी")}: {vehicle.id}
+            {network.demo &&
+              ` · ${vehicle.simulated ? t("Simulated", "सिमुलेसन") : t("GPS device", "जीपीएस उपकरण")}`}
+          </p>
+          {boardAt && (
+            <div className="boarding-selection">
+              <span>{name(boardAt)}</span>
+              <BoardingHelp line={line} direction={direction} stop={boardAt} />
+            </div>
+          )}
+          <div className="vehicle-links">
+            <button type="button" className="quiet" onClick={() => showLine(direction === -1)}>
+              {t("Show full route", "पूरै मार्ग हेर्नुहोस्")}
+              <ChevronRight />
+            </button>
+            {toggleMotion && !stale && !vehicle.offRoute && (
+              <button type="button" className="quiet" onClick={toggleMotion}>
+                {animate ? <Pause /> : <Play />}
+                {animate ? t("Pause motion", "चाल रोक्नुहोस्") : t("Resume motion", "चाल देखाउनुहोस्")}
+              </button>
+            )}
+          </div>
         </div>
       )}
+      <p className="line-meta">
+        {mode(route.mode)} <span>·</span> {t(`${stops.length} stops`, `${stops.length} बिसौनी`)}{" "}
+        <span>·</span> {(line.length / 1000).toFixed(1)} km <span>·</span> {money(route.fare)}
+      </p>
       {missing && !feed.loading && (
         <Empty icon={MapPinOff} title={t("Vehicle signal unavailable", "सवारीको स्थान उपलब्ध छैन")}>
           {t("Choose another vehicle on this route.", "अर्को सवारी छान्नुहोस्।")}
@@ -198,6 +235,18 @@ export function LineDetails({
         </button>
       </div>
       {!list && <h2 className="section-label">{timelineLabel}</h2>}
+      {!list && passedCount > 1 && (
+        <button
+          type="button"
+          className="quiet earlier-stops"
+          aria-expanded={earlier}
+          onClick={() => setEarlier(!earlier)}
+        >
+          {earlier
+            ? t("Hide earlier stops", "अघिका बिसौनी लुकाउनुहोस्")
+            : t(`Show ${passedCount} earlier stops`, `अघिका ${passedCount} बिसौनी हेर्नुहोस्`)}
+        </button>
+      )}
       {list ? (
         feed.loading ? (
           <LoadingVehicles />
@@ -220,6 +269,7 @@ export function LineDetails({
       ) : (
         <ol className="timeline" aria-label={timelineLabel}>
           {stops.map((s, i) => {
+            if (!earlier && passedCount > 1 && i < passedCount) return null;
             const at = times.get(s.id);
             const passed = vehicle && !stale && !vehicle.offRoute && at === undefined;
             return (

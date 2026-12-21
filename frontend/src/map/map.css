@@ -60,6 +60,10 @@
 .map-buttons .locate {
   color: var(--color-accent);
 }
+.map-buttons [data-follow] {
+  background: #155bea;
+  color: white;
+}
 .map-tool :where(button + button) {
   position: relative;
 }
@@ -108,6 +112,9 @@
 .map-buttons .tool:hover,
 .layer-options button:hover {
   background: #f3f6fc;
+}
+.map-buttons .tool[data-follow]:hover {
+  background: #104ebd;
 }
 .map-credit {
   position: absolute;
@@ -185,14 +192,14 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  filter: drop-shadow(0 0 1px #fff);
+  filter: drop-shadow(0 0 1.5px white) drop-shadow(0 1px 1px #18293c33);
 }
 .vehicle-arrow::before {
   content: "";
   position: absolute;
-  top: -4px;
+  top: -6px;
   left: 13px;
-  border-bottom: 9px solid currentColor;
+  border-bottom: 10px solid currentColor;
   border-right: 6px solid transparent;
   border-left: 6px solid transparent;
 }
@@ -205,7 +212,15 @@
   transform: scale(1.23);
 }
 .map-bus.active .vehicle-icon {
-  outline: 6px solid #155bea30;
+  outline: 7px solid #155bea30;
+  box-shadow: 0 3px 9px #11284a5c;
+}
+.map-bus.active .vehicle-arrow::before {
+  top: -13px;
+  border-bottom: 13px solid var(--color-ink);
+  border-inline-width: 8px;
+  margin-left: -2px;
+  filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px white);
 }
 .vehicle-tag,
 .map-pin span {
@@ -220,14 +235,14 @@
   font-size: 12.5px;
 }
 .vehicle-tag {
-  top: 46px;
+  top: 53px;
   max-width: 190px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .vehicle-tag.above {
   top: auto;
-  bottom: 46px;
+  bottom: 53px;
 }
 .map-pin {
   position: absolute;

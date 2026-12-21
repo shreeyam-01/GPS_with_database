@@ -7,7 +7,12 @@ bun run demo
 ```
 
 Open <http://127.0.0.1:3000/>. The **Simulation** badge identifies demo
-mode. Search `demo-0001`, open its stop list and watch the reading change.
+mode. At Ratna Park select **Watch a bus**. The name follows the marker;
+compare the moving arrow with the roads and watch the distance to the next
+stop decrease. To find the same bus later, search its ID, e.g. `demo-0001`.
+Swipe the details down for more map space or up to see the stop sequence.
+Panning or zooming takes manual control. The crosshair recentres the vehicle
+and resumes following it. **Show full route** shows both terminals.
 Use **Sign in → Try demo operator → Simulated** to inspect the fleet. The
 demo operator shortcut appears only when `ADMIN_PASSWORD` is unset or empty.
 Keep this service on loopback, away from public proxies and tunnels.
@@ -71,6 +76,22 @@ refuses to open a demo database.
    A fresh simulated reading supports later cycles. Ordinary device
    readings only support forecasts through the current terminal. Both
    lose predictions after 45 seconds or when off route.
+
+### What moves on screen
+
+The map keeps the street still until the selected vehicle nears an edge.
+Simulator symbols follow road vertices between reports using the known speed
+and dwell. They advance at most 15 seconds from the last fix, stop at a
+terminal and await a new reading before turning around. If the feed fails,
+the map falls back to the last received fix. The reported age always refers
+to that fix. The display calculation never supplies the ETA engine.
+
+For an actual GPS sender, a short transition connects **two received
+positions**. Aayo skips animation after a gap over 20 seconds, a reversal,
+an implausible jump or a detour. A crowded map can update a marker in place
+to keep stop buttons usable. **Pause motion**, the **Simulation** or
+**GPS feed** information panel and the device's reduced-motion setting
+disable smooth transitions; data refreshes continue.
 
 ## Check the journeys
 

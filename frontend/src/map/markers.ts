@@ -1,4 +1,5 @@
 import type { Stop, TrackedVehicle } from "@aayo/transit";
+import type { Motion } from "./motion";
 import { type Camera, type Size, screen, type XY } from "./viewport";
 
 // Centre and half-extents in CSS pixels. Only vehicle transforms round to
@@ -73,34 +74,58 @@ export function pinLabels(pins: XY[], widths: number[], size: Viewport) {
   return best.slice(0, pins.length);
 }
 
-type Marker = { vehicle: TrackedVehicle; box: Box; anchor?: XY; tag?: "above" | "below" };
+type Marker = {
+  vehicle: TrackedVehicle;
+  box: Box;
+  anchor?: XY;
+  tag?: "above" | "below";
+  motion?: Motion;
+};
+
+function swept({ frames }: Motion) {
+  const x = frames.map((f) => f.x);
+  const y = frames.map((f) => f.y);
+  const left = Math.min(...x);
+  const top = Math.min(...y);
+  const width = Math.max(...x) - left;
+  const height = Math.max(...y) - top;
+  return { x: left + width / 2, y: top + height / 2, w: 20 + width / 2, h: 20 + height / 2 };
+}
 
 /** A stop can become clickable the moment a bus departs. Only animate if the
  * entire area swept by the button is free, including other vehicles in motion. */
-export function animationStarts(previous: Marker[], markers: Marker[], occupied: Box[]) {
-  const starts = new Map<string, XY>();
+export function freeMotions(
+  markers: Marker[],
+  occupied: Box[],
+  plan: (unit: TrackedVehicle) => Motion | undefined,
+  size: Size,
+) {
+  const movements = new Map<string, Motion>();
   const reserved = [...occupied];
-  for (const { vehicle, box, anchor, tag } of markers) {
-    const before = previous.find((m) => m.vehicle.id === vehicle.id);
-    if (!before || before.anchor || anchor || before.tag || tag) continue;
-    const { x, y } = before.box;
-    if (x === box.x && y === box.y) continue;
-    const path = {
-      x: (x + box.x) / 2,
-      y: (y + box.y) / 2,
-      w: box.w + Math.abs(x - box.x) / 2,
-      h: box.h + Math.abs(y - box.y) / 2,
-    };
-    if (!clear(path, reserved, box)) continue;
+  for (const { vehicle, box, anchor, tag, motion } of markers) {
+    // A followed vehicle and its name have priority over other targets.
+    if (motion) {
+      movements.set(vehicle.id, motion);
+      continue;
+    }
+    if (anchor || tag) continue;
+    const move = plan(vehicle);
+    if (!move) continue;
+    const path = swept(move);
+    if (!inside(path, size) || !clear(path, reserved, box)) continue;
     reserved.push(path);
-    starts.set(vehicle.id, before.box);
+    movements.set(vehicle.id, move);
   }
-  return starts;
+  return movements;
 }
 
-function vehicleTag({ x, y }: XY, size: Size, occupied: Box[]) {
+function inside({ x, y, w, h }: Box, size: Size) {
+  return x >= w && y >= h && x + w <= size.width && y + h <= size.height;
+}
+
+function vehicleTag({ x, y, w, h }: Box, size: Size, occupied: Box[]) {
   for (const side of ["below", "above"] as const) {
-    const box = { x, y: y + (side === "below" ? 42 : -42), w: 96, h: 17 };
+    const box = { x, y: y + (side === "below" ? 49 : -49), w: 96 + w - 20, h: 17 + h - 20 };
     if (x < box.w || x > size.width - box.w || box.y < box.h || box.y > size.height - box.h)
       continue;
     if (!clear(box, occupied)) continue;
@@ -133,6 +158,7 @@ export function place(
   labels: (Caption | undefined)[],
   stops: SymbolPoint[],
   selected?: TrackedVehicle,
+  priority?: Motion,
 ) {
   const occupied = [...size.controls];
   // Panning can put a selected point behind a control. Keep its dot on
@@ -171,9 +197,12 @@ export function place(
       markers.some(({ box: p }) => Math.abs(xy.x - p.x) < gap && Math.abs(xy.y - p.y) < gap * 0.8)
     )
       continue;
-    const tag = vehicle === selected ? vehicleTag(xy, size, occupied) : undefined;
-    markers.push({ vehicle, box, tag });
-    occupied.push(box);
+    const trail = vehicle === selected && priority ? swept(priority) : undefined;
+    const moving = trail && clear(trail, occupied) && inside(trail, size);
+    const reserved = moving ? trail : box;
+    const tag = vehicle === selected ? vehicleTag(reserved, size, occupied) : undefined;
+    markers.push({ vehicle, box, tag, motion: moving ? priority : undefined });
+    occupied.push(reserved);
     // On short corridors, keep room for one intermediate stop or transfer
     // before additional vehicles fill the gap between the terminals.
     if (markers.length === 1 && pins.length === 2) stops.some(addStop);

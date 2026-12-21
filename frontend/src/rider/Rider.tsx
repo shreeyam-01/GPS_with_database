@@ -26,7 +26,15 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type PointerEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { TransitMap } from "../map/TransitMap";
 import { inMap } from "../map/viewport";
 import { useAccount } from "./account";
@@ -51,6 +59,15 @@ type Sheet = "compact" | "normal" | "full";
 
 // Match the bottom sheet layout. Short landscape screens keep a side panel.
 const overlay = window.matchMedia("(max-width: 519px), (max-width: 760px) and (min-height: 521px)");
+const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+function subscribeMotion(update: () => void) {
+  motion.addEventListener("change", update);
+  document.addEventListener("visibilitychange", update);
+  return () => {
+    motion.removeEventListener("change", update);
+    document.removeEventListener("visibilitychange", update);
+  };
+}
 
 export function Rider() {
   const { network, index } = useNetwork();
@@ -66,6 +83,11 @@ export function Rider() {
   const { user } = session ?? {};
   const [search, setSearch] = useState<SearchFor | null>(null);
   const [info, setInfo] = useState(false);
+  const [animate, setAnimate] = useState(true);
+  const allowMotion = useSyncExternalStore(
+    subscribeMotion,
+    () => motion.matches && !document.hidden,
+  );
   const [sheet, setSheet] = useState<Sheet>("normal");
   const [stacked, setStacked] = useState(overlay.matches);
   const covered = stacked && sheet === "full";
@@ -374,6 +396,8 @@ export function Rider() {
         </button>
         <div className="map-frame" inert={covered} aria-hidden={covered}>
           <TransitMap
+            clock={feed.clock}
+            animate={animate && allowMotion && !covered && !info && !search}
             lines={lines}
             vehicles={visible}
             stop={tab === "/" && !line ? stop : undefined}
@@ -431,8 +455,10 @@ export function Rider() {
           <div className="panel-body" ref={panel} tabIndex={-1}>
             {line ? (
               <LineDetails
-                key={line.route.id}
+                key={`${line.route.id}:${selection.vehicle ?? ""}`}
                 line={line}
+                animate={animate}
+                toggleMotion={allowMotion ? () => setAnimate(!animate) : undefined}
                 feed={feed}
                 favorites={favorites}
                 selection={selection}
@@ -469,6 +495,7 @@ export function Rider() {
                 setFilter={setFilter}
                 favorites={favorites}
                 open={(a) => showVehicle(a.vehicle, a)}
+                watch={showVehicle}
                 openRoute={(id, direction) => {
                   setSheet("normal");
                   go("/", { stop: stop.id, line: id, reverse: direction === -1 });
@@ -708,6 +735,28 @@ export function Rider() {
                 "हरेक पाँच सेकेन्डमा स्थान अद्यावधिक गरिन्छ। ४५ सेकेन्डसम्म विवरण नआए समय देखाइँदैन। थप बिसौनी र सवारी छान्न नक्सा ठूलो बनाउनुहोस्।",
               )}
             </p>
+            <p>
+              {network.demo
+                ? t(
+                    "Moving simulator markers follow the route between reports for up to 15 seconds. The age shown is the last report.",
+                    "सिमुलेसनका सवारी पछिल्लो विवरणपछि १५ सेकेन्डसम्म मार्गमा अघि बढ्छन्। समयले पछिल्लो विवरणको उमेर देखाउँछ।",
+                  )
+                : t(
+                    "GPS markers move between reported positions. The age shown is the last report.",
+                    "जीपीएस चिन्ह प्राप्त स्थानहरूबीच सर्छन्। समयले पछिल्लो विवरणको उमेर देखाउँछ।",
+                  )}
+            </p>
+            <label className="motion-option">
+              <input
+                type="checkbox"
+                checked={animate && allowMotion}
+                disabled={!allowMotion}
+                onChange={(e) => setAnimate(e.target.checked)}
+              />
+              {allowMotion
+                ? t("Animate vehicle movement", "सवारीको चाल देखाउनुहोस्")
+                : t("Motion reduced by device settings", "उपकरणको सेटिङले चाल घटाएको छ")}
+            </label>
             <p>
               {t(
                 "Your coordinates stay on this device when you use Nearest stop. Aayo loads streets for the area in view.",

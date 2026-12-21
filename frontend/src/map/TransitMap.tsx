@@ -4,22 +4,18 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { icons } from "../rider/common";
 import { useLanguage } from "../rider/language";
 import { useNetwork } from "../rider/network";
-import { paintLabels, path, setup } from "./geography";
+import { paintLabels, paintStopNames, path, setup } from "./geography";
 import { useGestures } from "./gestures";
-import {
-  animationStarts,
-  type Box,
-  pinLabels,
-  place,
-  type SymbolPoint,
-  type Viewport,
-  visible,
-} from "./markers";
+import { type Box, pinLabels, type SymbolPoint, type Viewport, visible } from "./markers";
+import { type Clock, demoAt, follow, serverNow } from "./motion";
 import { useStreets } from "./useStreets";
+import { useVehicles } from "./useVehicles";
 import { type Camera, constrain, fit, scaleBar, screen, type XY, zoom } from "./viewport";
 import "./map.css";
 
 type Props = {
+  clock?: Clock;
+  animate: boolean;
   lines: Line[];
   vehicles: TrackedVehicle[];
   stop?: Stop;
@@ -107,11 +103,16 @@ export function TransitMap(props: Props) {
     focusKey,
     vehicles,
     lines,
+    clock,
+    animate,
   } = props;
   const { name, ne, t } = useLanguage();
   const { index } = useNetwork();
   const { size, container } = useViewport();
   const [custom, setCustom] = useState<{ key: string; view: Camera } | null>(null);
+  const frame = useRef<{ key: string; size: Viewport; view: Camera } | undefined>(undefined);
+  const [reset, setReset] = useState(0);
+  const frameKey = `${focusKey}:${reset}`;
   const [layers, setLayers] = useState({ vehicles: true, stops: true, routes: true });
   const [open, setOpen] = useState(false);
   const controls = useRef<HTMLDivElement>(null);
@@ -121,7 +122,12 @@ export function TransitMap(props: Props) {
     return (line ? [line] : lines).map((item) => ({ line: item, points: item.route.shape }));
   }, [journey, line, lines]);
   const auto = useMemo(() => {
-    if (vehicle) return fit([vehicle.point], size, 0.28);
+    if (vehicle && line) {
+      const last = frame.current;
+      const previous = last?.key === frameKey && last.size === size ? last.view : undefined;
+      const unit = clock && index.demo ? demoAt(line, vehicle, serverNow(clock)) : vehicle;
+      return follow(unit, size, previous);
+    }
     if (line || journey)
       return fit(
         paths.flatMap((p) => p.points),
@@ -141,7 +147,10 @@ export function TransitMap(props: Props) {
       paths.flatMap((p) => p.points),
       size,
     );
-  }, [vehicle, line, journey, origin, destination, stop, size, paths]);
+  }, [vehicle, line, journey, origin, destination, stop, size, paths, frameKey, index.demo, clock]);
+  useLayoutEffect(() => {
+    frame.current = vehicle ? { key: frameKey, size, view: auto } : undefined;
+  }, [vehicle, frameKey, size, auto]);
   const view = useMemo(
     () => (custom?.key === focusKey ? constrain(custom.view, size) : auto),
     [auto, custom, size, focusKey],
@@ -218,41 +227,21 @@ export function TransitMap(props: Props) {
     }
     return results;
   }, [layers.stops, stops, view, size, marked, line]);
-  const { markers, pinButtons, stopButtons, occupied } = useMemo(
-    () => place(layers.vehicles ? vehicles : [], view, size, pins, labelsForPins, symbols, vehicle),
-    [layers.vehicles, vehicles, view, size, pins, labelsForPins, symbols, vehicle],
-  );
-  const last = useRef({ view, size, markers });
-  useLayoutEffect(() => {
-    const previous = last.current;
-    last.current = { view, size, markers };
-    if (
-      dragging ||
-      previous.size !== size ||
-      previous.view.scale !== view.scale ||
-      previous.view.x !== view.x ||
-      previous.view.y !== view.y ||
-      !window.matchMedia("(prefers-reduced-motion: no-preference)").matches
-    )
-      return;
-    const starts = animationStarts(previous.markers, markers, occupied);
-    if (!starts.size) return;
-    const animations: Animation[] = [];
-    for (const button of container.current?.querySelectorAll<HTMLElement>("[data-vehicle]") ?? []) {
-      const from = starts.get(button.dataset.vehicle ?? "");
-      if (!from) continue;
-      animations.push(
-        button.animate([{ transform: translate(from) }, { transform: button.style.transform }], {
-          duration: 650,
-          easing: "ease-out",
-        }),
-      );
-    }
-    // A new fix, resize or gesture invalidates the previously clear paths.
-    return () => {
-      for (const animation of animations) animation.cancel();
-    };
-  }, [dragging, view, size, markers, occupied, container]);
+  const { markers, pinButtons, stopButtons, occupied } = useVehicles({
+    container,
+    clock,
+    animate,
+    dragging,
+    enabled: layers.vehicles,
+    index,
+    vehicles,
+    vehicle,
+    view,
+    size,
+    pins,
+    captions: labelsForPins,
+    symbols,
+  });
   const shapes = useMemo(
     () => paths.map(({ line, points }) => ({ shape: path([points]), color: line.route.color })),
     [paths],
@@ -291,7 +280,11 @@ export function TransitMap(props: Props) {
         ctx.stroke();
       }
     }
-    paintLabels(ctx, size, view, labels, occupied);
+    const reserved =
+      line && layers.stops
+        ? paintStopNames(ctx, size, symbols, stopButtons, occupied, ne)
+        : occupied;
+    paintLabels(ctx, size, view, labels, reserved);
   }, [
     shapes,
     selected,
@@ -304,6 +297,7 @@ export function TransitMap(props: Props) {
     layers.stops,
     labels,
     occupied,
+    ne,
   ]);
 
   useEffect(() => {
@@ -483,7 +477,11 @@ export function TransitMap(props: Props) {
           type="button"
           title={t("Recenter", "केन्द्रमा ल्याउनुहोस्")}
           aria-label={t("Recenter", "केन्द्रमा ल्याउनुहोस्")}
-          onClick={() => setCustom(null)}
+          onClick={() => {
+            setCustom(null);
+            setReset((v) => v + 1);
+          }}
+          data-follow={vehicle && custom?.key !== focusKey ? "" : undefined}
         >
           {vehicle ? <Crosshair /> : <Focus />}
         </button>

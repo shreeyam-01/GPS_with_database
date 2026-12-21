@@ -1,6 +1,6 @@
-import type { Point } from "@aayo/transit";
+import type { Point, Stop } from "@aayo/transit";
 import { decode, type Label, type Valley, valleyPaths } from "./coordinates";
-import type { Box } from "./markers";
+import type { Box, SymbolPoint } from "./markers";
 import { CELL_METRES, type Tile, visibleArea } from "./tiles";
 import { type Camera, type Size, world, type XY } from "./viewport";
 
@@ -152,6 +152,50 @@ export function paintBase(
   for (const cell of g.secondary) if (visible(cell)) roads(cell.shape, 2.9);
   roads(g.primary, 4.7);
   roads(g.major, 6.7);
+}
+
+/** Place names directly beside the stops on a selected line. Leave room
+ * for other stops, controls and the swept footprint of the followed bus. */
+export function paintStopNames(
+  ctx: CanvasRenderingContext2D,
+  size: Size,
+  symbols: SymbolPoint[],
+  stops: ReadonlyMap<Stop, XY>,
+  occupied: Box[],
+  ne: boolean,
+) {
+  const boxes = [...occupied];
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `670 ${ne ? 13 : 12}px "Inter Variable", "Noto Sans Devanagari Variable", sans-serif`;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "white";
+  ctx.fillStyle = "#243d61";
+  for (const { xy, stop } of symbols) {
+    if (!stops.has(stop)) continue;
+    const text = ne ? stop.nameNe : stop.name;
+    const w = ctx.measureText(text).width / 2 + 5;
+    const h = 12;
+    for (const [dx, dy] of [
+      [0, -30],
+      [0, 30],
+      [w + 19, 0],
+      [-w - 19, 0],
+    ]) {
+      const x = xy.x + dx;
+      const y = xy.y + dy;
+      if (x < w || x > size.width - w || y < h || y > size.height - h) continue;
+      if (boxes.some((b) => Math.abs(b.x - x) < w + b.w && Math.abs(b.y - y) < h + b.h)) continue;
+      boxes.push({ x, y, w, h });
+      ctx.strokeText(text, x, y);
+      ctx.fillText(text, x, y);
+      break;
+    }
+  }
+  return boxes;
 }
 
 export function paintLabels(

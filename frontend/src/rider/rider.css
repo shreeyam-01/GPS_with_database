@@ -477,9 +477,29 @@
   border-color: var(--color-ink);
 }
 .board-head {
-  padding: 19px var(--pad) 5px;
+  padding: 12px var(--pad) 2px;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  min-height: 49px;
+}
+.watch-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 20px;
+  background: #eaf2ff;
+  color: #114fc9;
+  font-size: 12px;
+  font-weight: 640;
+}
+.watch-unit:hover {
+  background: #dceaff;
+}
+.watch-unit .lucide {
+  width: 16px;
+  height: 16px;
 }
 .board-head h2 {
   font-size: 16px;
@@ -695,7 +715,7 @@
   padding: 0 2px;
 }
 .vehicle-card {
-  margin: 0 var(--pad) 14px;
+  margin: 14px var(--pad) 0;
   padding: 15px 16px 7px;
   background: #eef4ff;
   border-radius: 15px;
@@ -719,6 +739,72 @@
 }
 .vehicle-card .quiet {
   margin-top: 4px;
+  color: #104dbd;
+  font-size: 12.5px;
+}
+.ride-progress {
+  margin: 11px 0 6px;
+  font-size: 13px;
+  font-weight: 545;
+}
+.ride-progress > :first-child,
+.vehicle-links,
+.boarding-selection {
+  display: flex;
+  gap: 0 9px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ride-progress > :where(:first-child) > span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.ride-rail {
+  height: 5px;
+  margin: 10px 4px 14px;
+  background: #d1dfef;
+  border-radius: 5px;
+}
+.ride-rail > div {
+  position: relative;
+  border-radius: inherit;
+  height: 100%;
+}
+.ride-rail span {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  height: 12px;
+  width: 12px;
+  transform: translate(50%, -50%);
+  border-radius: 50%;
+  border: 3px solid;
+  background: white;
+}
+.boarding-selection {
+  padding-top: 6px;
+  color: #374f6c;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.earlier-stops {
+  margin-inline: var(--pad);
+}
+.motion-option {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 42px;
+  font-weight: 580;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.motion-option input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-accent);
 }
 .rider .warning {
   color: #984610;
@@ -1229,6 +1315,19 @@
   }
   .detail-bar {
     padding-bottom: 7px;
+  }
+  .tracking-bar {
+    padding-bottom: 2px;
+  }
+  .vehicle-card {
+    margin-top: 10px;
+    padding: 12px 14px 6px;
+  }
+  .vehicle-card p {
+    font-size: 12px;
+  }
+  .ride-progress {
+    margin-top: 7px;
   }
   .rider-modal {
     margin: 10px auto 0;

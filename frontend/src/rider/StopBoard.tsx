@@ -1,5 +1,19 @@
-import { type Arrival, type Direction, destination, type Stop } from "@aayo/transit";
-import { BusFront, ChevronRight, CornerUpRight, LocateFixed, Navigation } from "lucide-react";
+import {
+  type Arrival,
+  type Direction,
+  destination,
+  type Stop,
+  type TrackedVehicle,
+  type TransitIndex,
+} from "@aayo/transit";
+import {
+  BusFront,
+  ChevronRight,
+  CirclePlay,
+  CornerUpRight,
+  LocateFixed,
+  Navigation,
+} from "lucide-react";
 import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Empty, type Favorites, type Filter, ModeFilter, Save } from "./common";
 import { useLanguage } from "./language";
@@ -12,11 +26,35 @@ type Props = {
   filter: Filter;
   setFilter: (mode: Filter) => void;
   open: (arrival: Arrival) => void;
+  watch: (vehicle: TrackedVehicle) => void;
   openRoute: (id: string, direction: Direction) => void;
   plan: () => void;
   locate: () => void;
   distance?: number;
 };
+
+// Pick a vehicle already in motion on a line serving this area. Prefer
+// one with enough running time to watch before its next simulated dwell.
+function movingNearby(feed: Feed, index: TransitIndex, stop: Stop, filter: Filter) {
+  if (!index.demo || feed.unavailable) return;
+  const serving = index.serving.get(stop.id) ?? [];
+  const lines = new Map(serving.map((l) => [l.route.id, l]));
+  let best: { vehicle: TrackedVehicle; bus: boolean; score: number } | undefined;
+  for (const v of feed.fresh) {
+    if (!v.simulated || !v.speed || v.offRoute || feed.now - v.recordedAt > 12_000) continue;
+    const line = lines.get(v.routeId);
+    if (!line || (filter !== "all" && line.route.mode !== filter)) continue;
+    const distance = line.offsets[line.route.stops.indexOf(stop.id)] - v.distance;
+    const pause = line.offsets.some((d) => {
+      const seconds = ((d - v.distance) * v.direction * 3.6) / v.speed;
+      return seconds >= 0 && seconds < 30;
+    });
+    const bus = line.route.mode === "bus";
+    const score = Math.abs(distance) + (pause ? 50_000 : 0) + (bus ? 0 : 20_000);
+    if (!best || score < best.score) best = { vehicle: v, bus, score };
+  }
+  return best;
+}
 
 export function StopBoard({
   stop,
@@ -25,6 +63,7 @@ export function StopBoard({
   filter,
   setFilter,
   open,
+  watch,
   openRoute,
   plan,
   locate,
@@ -32,6 +71,7 @@ export function StopBoard({
 }: Props) {
   const { t, name, mode, when, time } = useLanguage();
   const { index } = useNetwork();
+  const moving = movingNearby(feed, index, stop, filter);
   const board = feed.board.get(stop.id) ?? [];
   const groups = new Map<string, Arrival[]>();
   for (const a of board) {
@@ -90,18 +130,25 @@ export function StopBoard({
             ? t("Next departures", "अब छुट्ने सवारी")
             : t("Routes at this stop", "यो बिसौनीका मार्गहरू")}
         </h2>
-        <span className={feed.unavailable || (!feed.loading && !groups.size) ? "warning" : ""}>
-          <span className="signal-dot" />
-          {feed.mismatch
-            ? t("Updating", "अद्यावधिक")
-            : feed.unavailable
-              ? t("Offline", "अफलाइन")
-              : feed.loading
-                ? t("Loading", "लोड हुँदैछ")
-                : groups.size
-                  ? t("Updating", "अद्यावधिक")
-                  : t("No estimates", "अनुमान उपलब्ध छैन")}
-        </span>
+        {moving && groups.size > 0 ? (
+          <button type="button" className="watch-unit" onClick={() => watch(moving.vehicle)}>
+            <CirclePlay />
+            {moving.bus ? t("Watch a bus", "बस हेर्नुहोस्") : t("Watch a vehicle", "सवारी हेर्नुहोस्")}
+          </button>
+        ) : (
+          <span className={feed.unavailable || (!feed.loading && !groups.size) ? "warning" : ""}>
+            <span className="signal-dot" />
+            {feed.mismatch
+              ? t("Updating", "अद्यावधिक")
+              : feed.unavailable
+                ? t("Offline", "अफलाइन")
+                : feed.loading
+                  ? t("Loading", "लोड हुँदैछ")
+                  : groups.size
+                    ? t("Updating", "अद्यावधिक")
+                    : t("No estimates", "अनुमान उपलब्ध छैन")}
+          </span>
+        )}
       </div>
       {feed.loading ? (
         <div className="skeleton" role="status" aria-label={t("Loading departures", "लोड हुँदैछ")} />

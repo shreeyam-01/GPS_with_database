@@ -56,7 +56,8 @@ test("search a simulated vehicle, locate it on the map and reopen it from its ro
   await dialog.getByRole("button", { name: /KTM 0001/ }).click();
   const details = panel(page);
   await expect(details.getByText("KTM 0001")).toBeVisible();
-  await expect(details.getByText(/\d+ km\/h · Next .+/)).toBeVisible();
+  // The real-time simulation can be in a scheduled dwell when the test runs.
+  await expect(details.getByText(/\d+ km\/h · (Next|At) .+/)).toBeVisible();
   await expect(details.getByRole("listitem").filter({ hasText: "Next stop" })).toHaveCount(1);
   await expect(map(page).getByText("KTM 0001")).toBeInViewport();
   await button(details, "Show full route").click();

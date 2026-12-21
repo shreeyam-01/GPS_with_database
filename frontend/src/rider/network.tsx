@@ -18,6 +18,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { POLL_MS } from "../map/motion";
 import { useLanguage } from "./language";
 
 const Catalogue = createContext<{ network: Network; index: TransitIndex } | null>(null);
@@ -82,7 +83,7 @@ export function useFeed(index: TransitIndex) {
   const online = useSyncExternalStore(onlineManager.subscribe, () => onlineManager.isOnline());
   const query = useQuery({
     ...liveQuery,
-    refetchInterval: 5000,
+    refetchInterval: POLL_MS,
     refetchIntervalInBackground: false,
   });
   // An open tab can survive a service restart and a change of route geometry.
@@ -93,6 +94,13 @@ export function useFeed(index: TransitIndex) {
       void client.invalidateQueries({ queryKey: ["network"] }, { cancelRefetch: false });
   }, [client, index.version, online, query.data]);
   const snapshot = mismatch ? undefined : query.data;
+  const clock = useMemo(
+    () =>
+      snapshot && online && !query.isError
+        ? { server: snapshot.time, received: query.dataUpdatedAt }
+        : undefined,
+    [snapshot, online, query.isError, query.dataUpdatedAt],
+  );
   const [wallTime, setWallTime] = useState(Date.now);
   useEffect(() => {
     const update = () => setWallTime(Date.now());
@@ -115,6 +123,7 @@ export function useFeed(index: TransitIndex) {
   }, [index, snapshot, now]);
   return {
     ...data,
+    clock,
     now,
     mismatch,
     unavailable: !online || query.isError || mismatch,
