@@ -3,6 +3,7 @@
 [Local results](#local-results--2026-12-21-utc) ·
 [GPS and recovery](#ingestion-recovery-and-private-delivery) ·
 [Fleet assignments](#from-a-fixed-route-to-a-riders-phone) ·
+[Following a bus](#following-a-bus-through-new-baneshwor) ·
 [Phone departures](#phone-departures-and-valley-coverage) ·
 [Direct rides](#finding-a-ride-without-a-route-code) ·
 [Boarding](#boarding-and-transfer-names) · [Dialogs](#dismissing-a-dialog) ·
@@ -57,7 +58,7 @@ still require a desktop test.
 | [Live smoke test](../tools/live-smoke.ts) | Starts the compiled live server on loopback with a temporary file database, generated credentials and synthetic readings. Checks mode separation, role enforcement, authenticated HTTP ingestion, public positions, notices and persistence across a restart. Old sessions must expire. |
 | [Live rehearsal](simulation.md#rehearse-the-compiled-live-server) | Registers 530 independent test devices on all 40 routes, sends reports over HTTP for six cycles and tests an online backup, restart and restore. The server's simulator is off. |
 | [Browser journeys](../e2e) | Starts the compiled demo at `127.0.0.1:32921` with in-memory SQLite and 600 simulated units. Exercises the map, boarding and transfers, nearby stops, account sync, the operator, sender pairing, encrypted suggestions and recovery from incomplete feeds. |
-| [Portable smoke test](../tools/portable-smoke.ts) | Runs the executable in a new directory with a broken HTTP proxy and no external assets. Compares every web response with the build. The [browser check](../tools/portable-browser.ts) covers movement, a direct ride, Nagarkot, the English and Nepali names of a transfer and sender cancellation with GPS off. |
+| [Portable smoke test](../tools/portable-smoke.ts) | Runs the executable in a new directory with a broken HTTP proxy and no external assets. Compares every web response with the build. The [browser check](../tools/portable-browser.ts) covers movement, Nagarkot, a destination-first trip to New Baneshwor, the return direction, bilingual transfer names and sender cancellation with GPS off. |
 
 The [Playwright configuration](../playwright.config.ts) uses one worker and
 refuses to reuse an existing listener. Keep port 32921 free. For a targeted
@@ -69,23 +70,26 @@ tokens out of recordings. Avoid enabling request logging on these flows.
 
 Tested on Linux x86-64 with Bun `1.5.0+9749a871a`, SQLite 3.54.1, Node
 24.22.0, Python 3.14.4 and Playwright 1.66.1. The service and web sources
-were at `71eb3de`. The comparisons below identify earlier revisions separately.
+were at `a7635d1`. The comparisons below identify earlier revisions separately.
 
 - Frozen install, TypeScript, Biome, builds, live smoke and rehearsal passed.
   The server build compiled 144 modules. Hono and Zod still compile some
   regular expressions at runtime. Rebuilding here reproduced all 92 web
   files and the [server binary](performance.md) byte for byte.
-- **165 tests passed** with 78,183 assertions across 21 files. Both
-  `bun run demo` and `bun run dev --port 5174` served the pilot, map, transfers and
-  operator login. A separate app kept port 5173 throughout. The watched
+- **167 tests passed** with 78,193 assertions across 22 files. Both
+  `bun run demo` and `bun run dev --port 5175` served the pilot, map, transfers
+  and operator login. Ports 5173 and 5174 were already in use. The watched
   server restarted after an edit. Ctrl+C, termination and an occupied
   port each stopped the companion process.
-- **408 browser cases passed** in 12.6 minutes: one worker, no retries,
-  102 cases per project. The local runs used preinstalled browsers and
+- **424 browser cases passed** in 12.6 minutes: one worker, no retries,
+  106 cases per project. The local runs used preinstalled browsers and
   skipped Playwright's host dependency validation.
 - The portable executable passed with Chromium on Linux. The test compared
   all 92 embedded files, checked the 530 vehicles against their assigned
   routes and verified that only the executable was in the test directory.
+  The extended [browser check](../tools/portable-browser.ts) at `ef28916`
+  also opened the second B12 departure from Babar Mahal at 320 × 568 and
+  checked the boarding guide in the reverse direction.
   Two earlier builds had different checksums even with identical web file
   contents. Changing only the modification time of `index.html` reproduced
   the difference; restoring it gave the original checksum. The build now
@@ -97,7 +101,7 @@ were at `71eb3de`. The comparisons below identify earlier revisions separately.
   entry point. With Git's `core.autocrlf=true`, the original archive also
   failed 142 Biome checks. [Git attributes](../.gitattributes) keep text
   files at LF on both systems. Repeating the test on Linux with that Git
-  setting preserved all 179 files. The archive extracted into a path with
+  setting preserved all 181 files. The archive extracted into a path with
   spaces passed the workspace checks, both smoke tests and live rehearsal.
   Two portable builds there and two in the checkout produced identical
   89,271,248-byte Linux executables. Compare Windows checksums separately.
@@ -130,27 +134,34 @@ operator authorisation or present service.
 
 - `bun run rehearse` accepted **4,770 reports** from 530 separately
   registered senders. All 530 moved. The oldest reading at the six
-  cycle boundaries was 9,808 ms. Backup, restart, restored readings and
+  cycle boundaries was 9,805 ms. Backup, restart, restored readings and
   fresh reports from all devices passed.
 - A separate private HTTPS rehearsal used Caddy 2.11.9, temporary TLS
   credentials, the compiled live server and synthetic positions. After
   provisioning, 300 staggered groups reported over 60.2 s. All 530 vehicles
-  moved and the oldest observed reading was 10,812 ms. The online backup
+  moved and the oldest observed reading was 10,810 ms. The online backup
   contained all 530 fixes and an encrypted suggestion. After restart and
   again after restoration, old sessions expired, the vehicle returned
   and the enrolled browser could read the note after signing in. All
-  6,079 access entries omitted request details and response headers.
+  6,081 access entries omitted request details and response headers.
 - A ten-minute HTTPS run kept the server's simulator off. Each of 530
   synthetic devices sent an initial fix and 60 more at ten-second intervals.
   Across 602 public snapshots, all **32,330 distinct reports** matched
   the submitted position, speed and heading. The direction of travel
   matched the schedule. The largest difference in distance along the
-  route was under 2 mm. The oldest fix was 10,921 ms old. The feed
-  showed 168 terminal turns and 1,306 intermediate stops across all 40
-  routes. Each of 61 SQLite checks found one current fix per device.
+  route was 2.473 mm against a 5 cm test tolerance. The oldest fix was
+  10,906 ms old. The feed showed 164 terminal turns and 1,313 intermediate
+  stops across all 40 routes. Each of 61 SQLite checks found one current
+  fix per device.
   One more round after restart and another after restoration brought the
   total to **33,390 accepted reports**. These [local measurements](performance.md#ten-minutes-of-live-ingestion)
   check how the service handles ideal inputs. Actual GPS accuracy will vary.
+  Replaying the largest difference put a moving B12 just short of Bansghari.
+  The [position generator](../backend/src/simulator.ts) keeps moving readings
+  at least 4 mm inside their leg before rounding so a bus cannot skip its
+  wait. Checking the first and last millisecond of travel on every leg in
+  both directions gave 1,668 readings. After projection and rounding all
+  stayed more than 2 mm inside the leg.
 - In separate HTTPS checks, mobile Chromium verified operator provisioning,
   a secure session cookie, emulated phone GPS, anonymous viewing, a rider's
   home stop in a second session and role checks. The sender QR decoded to
@@ -165,10 +176,16 @@ operator authorisation or present service.
   changes, missing key storage, automatic hiding and deletion. Only the
   enrolled browser can open previous messages. See the [trust and recovery
   limits](suggestions.md#what-is-private).
+- On the Linux portable build, one test office accepted invitations for
+  five vehicles and a driver accepted a sixth. Signed-out riders in Chromium,
+  Firefox and WebKit sent 25 suggestions in English and Nepali. The office
+  received 23 across two pages and the driver received two. All 11 inbox
+  views matched, including after deletion and reload. Both inboxes hid
+  the notes after two minutes. No note text appeared in the public feed.
 - A three-device transfer test used actual HTTPS requests without a browser
   clock override. For Bhrikutimandap → Tribhuvan Airport, the first B4 was
   too early to meet B1. The rider saw directions with no arrival time.
-  A later B4 allowed a 522.8 s change at Tinkune. Both legs opened the
+  A later B4 allowed a 522.9 s change at Tinkune. Both legs opened the
   right vehicles, with a combined fare of NPR 75. Disabling B4's sender
   removed the estimate. Enabling it and sending a fresh fix restored the
   estimate in the same anonymous tab.
@@ -187,16 +204,16 @@ operator authorisation or present service.
   dashboard sorting and paging worked during an [online backup](backup.md).
   When the test sender stopped, estimates disappeared and the dashboard
   marked it stale. All 2,000 simulated timestamps advanced; the oldest
-  observed reading was 9,876 ms. Restoring the snapshot with `SIM_FLEET=0`
+  observed reading was 9,839 ms. Restoring the snapshot with `SIM_FLEET=0`
   preserved the assignment and rider preferences, expired the old session
   and accepted a new report.
 - A one-line operator catalogue changed B1's code and fare and reversed its
   shape and stop list. Open tabs in all three engines refreshed without
   reloading. Startup rejected a catalogue missing the assigned route.
 - A separate live process received one B1 reading, then no signal for
-  five minutes. In mobile Chromium the ETA disappeared after 45.34 s and
-  the vehicle after 300.52 s. The stop list and operator assignment stayed
-  available. The same tab showed the vehicle and ETA 5.36 s after a new fix.
+  five minutes. In mobile Chromium the ETA disappeared after 45.23 s and
+  the vehicle after 300.37 s. The stop list and operator assignment stayed
+  available. The same tab showed the vehicle and ETA 4.87 s after a new fix.
   This used elapsed time, including the wait for the next poll.
 - Caddy validated the [proxy configuration](../deploy/Caddyfile).
   `systemd-analyze verify` (systemd 259) accepted the [service unit](../deploy/aayo.service)
@@ -227,6 +244,57 @@ All 40 routes passed in both directions in each engine. The operator
 checks covered 5,484 bilingual stop rows and 216 route changes. All
 240 reports were accepted and all 240 vehicle cards and boarding guides
 matched the assigned route.
+
+### Following a bus through New Baneshwor
+
+Choose **Plan trip → Where to? → New Baneshwor → Babar Mahal**. On a B1
+approach, check **Board at Babar Mahal** and **Get off at New Baneshwor**.
+After departure the boarding instruction should clear. The next stop on
+the card and the highlighted row in the stop list should agree. After
+leaving New Baneshwor, both should say Shantinagar. B12 and B15 serve
+Buddhanagar between the two stops and continue to Minbhawan.
+
+At `2c1a207`, a GPS reading just past the stop could advance the card
+while the forecast still allowed boarding. In a simulation, the list
+could keep showing a departed bus as **Due** until the next poll. Replay
+B1 in both directions, boarding or getting off at New Baneshwor, in both
+languages and all three engines. At 21 km/h try readings up to and just
+beyond 5 m past the stop. At rest, repeat around 30 m. For a simulated
+bus, advance time through the departure during a single five-second poll
+interval. The old build disagreed in 144 of 384 GPS views and 72 of 120
+simulated views. All 504 observations agreed after using the same
+[forecast](../packages/transit/src/arrivals.ts) and updating the screen
+when boarding ends. Within the tolerance a passed stop shows zero metres.
+
+The [browser tests](../e2e/discovery.spec.ts) also exercise the stop
+board, approach count and a response prepared just before a departure
+but received just after it. Additional controlled checks covered both
+directions around midnight, with phone clocks nine minutes fast or slow.
+They included losing the connection, several departures in one polling
+interval, a delayed response and the route view. All 48 scenarios passed
+across 264 observations.
+
+To reproduce the cache case with real elapsed time, send a stationary
+B1 fix at New Baneshwor to a compiled live server. Open the vehicle
+about 7.3 seconds later. Have another rider fetch `/api/live` about
+325 ms before the end of the 12-second wait. Both readers get the
+same snapshot. At `3ee3154` the passenger's five-second poll briefly
+restored the boarding instruction in both directions in Chromium,
+Firefox, WebKit and Android WebView. At `a7635d1`, [the client clock](../frontend/src/clock.ts)
+kept advancing in all six browser cases and both emulator cases. The
+alighting stop stayed visible and the expired instruction stayed gone.
+
+A separate drive used the extracted Linux build with simulation off.
+Six devices followed B1, B12 and B15 on **Babar Mahal ↔ New Baneshwor**,
+one per route and direction. Start six signed-out phone views before
+the first fix. Send a report per vehicle every five seconds, following
+the published geometry and stopping for 12 seconds at each intermediate
+stop. Compare each batch with the public feed after the one-second cache
+expires. Over 346 seconds, 414 authenticated reports matched 69 public
+snapshots. Each phone read the feed 70 times. All six kept the selected
+vehicle and advanced the boarding, next stop and alighting information
+in order without a reload. The same drive at `2c1a207` had two disagreements
+between the B1 card and stop list.
 
 ### Interpreting browser results
 
@@ -302,6 +370,14 @@ Across 30,024 measurements the smallest gap under the details was 18.3 CSS
 pixels. Short phones use a native vehicle type selector. A regression
 test covers the [longest stop name](../e2e/rider.spec.ts).
 
+To check the moving fleet, leave the clock running. For each direction
+at a stop, compare the first two waits with the [simulator schedule](simulation.md#check-the-journeys).
+**Due** means under 35 seconds; longer waits round up to whole minutes.
+Choose a departure with time to spare. Check the vehicle name, highlighted
+map marker, terminal and boarding stop against the row you chose. **Back**
+should reopen the same stop. Repeat in Nepali. A stop at the end of a
+line should offer only the direction that leaves that terminal.
+
 ### Finding a ride without a route code
 
 At [New Baneshwor](http://127.0.0.1:3000/?stop=new-baneshwor), choose
@@ -364,6 +440,17 @@ trip** switches to the vehicle's present direction. The desktop count
 includes eligible vehicles beyond the map edge. Zoom out or use the list
 to find a vehicle farther away.
 
+In the running demo, four signed-out phone views followed **eight
+scheduled returns** across Chromium, Firefox and WebKit. Each of the four
+vehicle types ran once in each direction, switching languages between
+runs. The sample included departures from Sankhu, Tika Bhairab and
+Matatirtha. In the second run, tapping each moving marker again kept the
+selected return. For all four vehicle types, the feed showed a reversal
+and a 45-second terminal wait. On departure the boarding instruction
+cleared, the card and stop list advanced to the first stop after the
+terminal, and the rider's alighting stop stayed visible. This check used
+elapsed time and the simulator's regular GPS updates.
+
 ### Boarding and transfer names
 
 At `d2e0e15`, Chromium joined the two names around the arrow into
@@ -417,9 +504,10 @@ the measured names within their buttons.
 Comparing 12 screens per engine against `d2e0e15` with the same snapshot,
 the text content agreed and 32 of 36 full-viewport screenshots matched
 exactly. In two WebKit views the updated map showed the full names साँखु,
-आकाशधारा, गोंगबु and काभ्रेस्थली. The other two differences were in
-Chromium: five pixels on the Tinkune trip and 87 on S6. Every checked
-caption on the updated map fit and responded to a hit at its centre.
+आकाशधारा, गोंगबु and काभ्रेस्थली. The other differences affected
+101 pixels on S6 in Chromium and 2 pixels on the far right of the B1
+map in WebKit. Every checked caption on the updated map fit and
+responded to a hit at its centre.
 
 ### Dismissing a dialog
 
@@ -473,7 +561,7 @@ Chromium suppressed all 16 after panel drags, and four map taps
 triggered a context menu. With the gesture and [WebView drawing
 changes](performance.md#android-webview-after-a-pan), all 32 taps
 worked. From the swipe's `pointerup` to the next `pointerdown`, the
-measured gaps were 76–203 ms on the map and 276–349 ms on the panel.
+measured gaps were 82–156 ms on the map and 286–338 ms on the panel.
 Input traces showed no fling, suppressed tap or context menu.
 
 Check ordinary taps too. At Ratna Park, tap the pin, expand the panel,
@@ -576,7 +664,7 @@ and centres that `elementFromPoint` assigns to another control.
 The first two builds below used the same 24-route snapshot. The last
 column repeats the checks with the expanded fleet on 40 routes.
 
-| Across 56 settled Chromium views | `2e45ac3` | `ab2c2ed` | `71eb3de` |
+| Across 56 settled Chromium views | `2e45ac3` | `ab2c2ed` | `a7635d1` |
 | --- | ---: | ---: | ---: |
 | Target-size findings | 319 | 0 | 0 |
 | Overlapping pairs | 569 | 0 | 0 |
@@ -617,9 +705,9 @@ apart. In each engine open the following 17 views:
 Check button centres and rectangles at 0, 100, 750, 1,700, 2,500, 3,750 and
 4,999 ms of each animation. Count an overlap above 0.1 CSS pixels in both
 dimensions. Repeat the first 26 snapshots of `demo-0001` at 390 × 844
-with reduced motion. Across **9,309 map states and 30,417 animations**,
+with reduced motion. Across **9,309 map states and 30,504 animations**,
 there were no obstructed centres, overlapping controls or lost selections
-at those sample points. The selected marker moved in 3,141 states. The
+at those sample points. The selected marker moved in 3,136 states. The
 reduced-motion views had no animations.
 
 An independent check of marker eligibility used the stop order and departure
@@ -679,6 +767,14 @@ A separate local check used a Pixel 7 profile, Android 15 x86-64, WebView
 host opened the compiled demo over loopback with precise location granted
 to that origin. The host is a test fixture; Aayo ships as a website.
 
+- Followed four simulated departures with the normal Android clock in
+  English and Nepali. The card and stop list advanced together before
+  the next poll. The page changed 17.2–21.4 ms after the estimated wait,
+  measured from the first GPS response. With two separate authenticated
+  B1 senders, the card kept New Baneshwor at zero metres for readings
+  2.5 m past the pin at 21 km/h and 24 m past it at rest. At 48 m and
+  18 km/h it cleared the alighting instruction and showed Shantinagar
+  eastbound or Babar Mahal westbound.
 - Opened the Koteshwor departure board and the two-leg Sankhu → Chabahil
   → Aakashdhara trip with the 530-unit demo.
 - Compared Android's `uiautomator` button labels with WebView's accessibility

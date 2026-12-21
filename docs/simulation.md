@@ -97,6 +97,15 @@ terminal and await a new reading before turning around. If the feed fails,
 the map falls back to the last received fix. The reported age always refers
 to that fix. The display calculation never supplies the ETA engine.
 
+Try **Plan trip → Where to? → New Baneshwor → Babar Mahal**. Pick a
+vehicle approaching Babar Mahal. After its estimated departure, **Board at
+Babar Mahal** disappears. **Get off at New Baneshwor** stays until the
+vehicle leaves that stop. B1 goes straight to New Baneshwor and continues
+to Shantinagar. B12 and B15 call at Buddhanagar before New Baneshwor and
+continue to Minbhawan. Even if the next GPS update takes a few seconds,
+the card and the stop list advance together. **After turnaround** marks
+a future run in the departure list.
+
 For an actual GPS sender, a short transition connects **two received
 positions**. Aayo skips animation after a gap over 20 seconds, a reversal,
 an implausible jump or a detour. A crowded map can update a marker in place

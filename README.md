@@ -65,11 +65,13 @@ from the compiled binary.
    **After turnaround** means a later simulated run. A line stays listed
    even if there is no fresh GPS estimate in that direction.
 3. Tap an approaching vehicle on the map to see when it leaves your stop.
-   On a planned trip, the card also shows where to get off or change. Tap
-   the same vehicle again to bring those details back into view. Scroll
-   down for the remaining distance, report age and stop list. **Show full
-   route → Reverse direction** shows the return trip. **Watch a bus** picks
-   a moving demo vehicle. Search `demo-0001` to follow a particular one.
+   On a planned trip, the card also shows where to get off or change.
+   After the estimated departure, the boarding instruction clears and
+   your destination stays on the card. Tap the same vehicle again to
+   return to the card. Scroll down for the remaining distance, report
+   age and stop list. Choose **Show full route → Reverse direction** for
+   the return trip. **Watch a bus** picks a moving demo vehicle. Search
+   `demo-0001` to follow a particular one.
 4. Open [Sankhu → Aakashdhara](http://127.0.0.1:3000/plan?from=sankhu&to=aakashdhara).
    The pilot uses B8 to Chabahil and M6 from there. Tap **Chabahil** on
    the map to open the connecting ride. **Back** keeps both ends of the trip.

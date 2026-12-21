@@ -116,7 +116,20 @@ simulator unit may include `departAt`. Inspect real response shapes locally
 with `curl -fsS http://127.0.0.1:3000/api/network` and
 `curl -fsS http://127.0.0.1:3000/api/live`.
 
+As in [GTFS Realtime vehicle positions](https://gtfs.org/documentation/realtime/feed-entities/vehicle-positions/),
+the time the device took a reading (`recordedAt`) is separate from the
+time the server assembled the feed (`time`). A fresh response can contain
+an old fix. Aayo uses its own JSON protocol; a GTFS consumer would need an
+adapter and a mapping to the operator's trips.
+
 ## From positions to a trip
+
+Riders can start with either end of the journey. [OneBusAway](https://developer.onebusaway.org/api/where/methods/arrivals-and-departures-for-stop/)
+groups arrivals and departures by stop. [Transit](https://help.transitapp.com/article/94-plan-a-trip-from-a-to-b)
+lets a rider enter the destination first. In Aayo, choosing New Baneshwor
+first gives 39 possible boarding stops for a direct ride. Choosing Babar
+Mahal then narrows the list to three routes. Both steps work from the
+catalogue even before any vehicle reports a position.
 
 ```mermaid
 flowchart TD
@@ -148,7 +161,11 @@ flowchart TD
    Travel time is `metres × 3600 / speed` milliseconds. Add a 12 s dwell at
    intermediate stops. Arrival on the vehicle timeline and the last boarding
    time on the stop board differ by the dwell. For GPS, proximity within
-   30 m at low speed or 5 m in motion approximates presence at a stop.
+   30 m below 3 km/h or 5 m at 3 km/h and above approximates presence at a
+   stop. The [forecast](../packages/transit/src/arrivals.ts) supplies the
+   next stop for both the vehicle card and the stop list. A reading just
+   past that stop can still qualify. In that case the remaining distance
+   reads zero until the forecast advances.
 3. **Handle terminals.** A GPS fix predicts only as far as the current
    terminal. Fresh simulated units have a known 45 s turn and repeat interval.
    The board represents one cycle per unit and computes later departures
@@ -191,6 +208,14 @@ flowchart TD
    Choosing **Direct** preserves that preference across updates and sign-in.
    A service interruption still ages the last snapshot against elapsed client
    time. A new catalogue version forces a refresh before projections are reused.
+
+The [planner](../packages/transit/src/planner.ts) uses the round-based
+approach described by Delling, Pajor and Werneck in
+[*Round-Based Public Transit Routing*](https://www.microsoft.com/en-us/research/publication/round-based-public-transit-routing/).
+Each round allows one more boarding. Aayo scans departures at each improved
+stop, so the same route can be examined several times in a round. The
+separate direct list keeps slower one-seat rides visible even when they
+cannot improve the earliest arrival.
 
 The planner does not model walking paths between different stops or bays,
 service calendars or traffic predictions. Each is a separate
@@ -316,6 +341,13 @@ delivered notes into its successor.
 - The server shares a serialized live snapshot for up to one second. Fleet
   edits invalidate it immediately. Live, session, admin and health responses
   use `no-store`.
+- The [rider clock](../frontend/src/clock.ts) starts at the snapshot time
+  and counts elapsed time on the handset. A second rider can receive a
+  snapshot prepared just before a bus left. For the same catalogue, keep
+  counting from the previous estimate if the new snapshot lags by at most
+  the cache lifetime plus the request duration. A larger gap, a backward
+  server timestamp or a different catalogue resets the clock. The original
+  snapshot and GPS timestamps stay intact.
 - A [small script](../frontend/src/queries.ts) starts the session and catalogue
   reads while the rest of the interface downloads. Only rider pages also
   request positions. The public catalogue and GPS reads omit cookies and
@@ -325,8 +357,12 @@ delivered notes into its successor.
 - The interface uses the same TanStack Query client to reuse pending reads
   and fresh results. It rechecks positions older than two seconds on mount,
   then [polls](../frontend/src/rider/network.tsx) every five seconds while
-  visible. A slow first report leaves route directions available while the
-  planner checks departures. The catalogue stays fresh for five minutes.
+  visible. If a departure falls between polls, a timer updates the visible
+  board, itinerary or vehicle just after the boarding deadline, without
+  requesting more data. Distance updates once a second on a simulated
+  vehicle card without recalculating the fleet. A slow first report leaves
+  route directions available while the planner checks departures. The
+  catalogue stays fresh for five minutes.
   A new network version in the feed forces a refresh. The dashboard checks
   the fleet every ten seconds.
 - [Canvas rendering](../frontend/src/map/TransitMap.tsx) separates the streets

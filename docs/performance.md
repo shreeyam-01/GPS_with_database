@@ -52,10 +52,10 @@ read has a 2 s timeout, and shutdown allows 5 s before a forced stop.
 
 ## Three runs · 2026-12-21 UTC
 
-The three consecutive runs used `71eb3de`, Bun `1.5.0+9749a871a`, SQLite
+The three consecutive runs used `a7635d1`, Bun `1.5.0+9749a871a`, SQLite
 3.54.1, Linux 7.0.0-48-generic x86-64, ext4 and an Intel Core Ultra 7
 270K Plus. The machine was shared. The Linux executable was 80,845,776 bytes
-(SHA-256 `549b88fb325c99a5547aa9919e011e17ef395d20d2caf637ddc2b5001bf41b1a`).
+(SHA-256 `f0413f8f6a10e9303b0a7d15b24cbee611231e77d29c7247542a4b050f89597f`).
 
 Each run completed **300/300 warmup and 900/900 measured reads**. There
 were no missed slots or failures. All 600 vehicles advanced during every
@@ -64,9 +64,9 @@ in addition to the 60 rider reads/s.
 
 | Run | Startup (ms) | Read p50 (ms) | Read p95 (ms) | Oldest fix (ms) | CPU (% of one core) | End RSS (KiB) | Peak RSS (KiB) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 153.49 | 2.21 | 3.38 | 11,056 | 4.67 | 60,016 | 67,896 |
-| 2 | 159.89 | 2.14 | 3.33 | 11,088 | 4.47 | 60,420 | 67,512 |
-| 3 | 160.62 | 2.02 | 3.43 | 11,113 | 4.47 | 59,296 | 66,288 |
+| 1 | 163.21 | 2.18 | 3.63 | 11,077 | 4.73 | 59,964 | 66,828 |
+| 2 | 161.98 | 1.80 | 2.96 | 11,088 | 4.07 | 59,204 | 65,676 |
+| 3 | 148.59 | 1.84 | 3.08 | 11,107 | 4.07 | 59,444 | 66,232 |
 
 These short loopback samples cannot establish maximum throughput, concurrent
 rider capacity, long-run memory use or cellular network latency.
@@ -74,7 +74,7 @@ rider capacity, long-run memory use or cellular network latency.
 ### Ten minutes of live ingestion
 
 In a separate [HTTPS rehearsal](verification.md#ingestion-recovery-and-private-delivery)
-at `71eb3de`, the compiled server ran in live mode behind a local Caddy
+at `a7635d1`, the compiled server ran in live mode behind a local Caddy
 proxy. An external test client registered 530 synthetic devices and sent
 50 groups every ten seconds for 60 cycles. The client used up to 12
 connections for reports. Times run from sending the request through receiving
@@ -83,13 +83,14 @@ restart and restore checks. There was no warmup.
 
 | Request | Count | p50 (ms) | p95 (ms) | Maximum (ms) |
 | --- | ---: | ---: | ---: | ---: |
-| GPS report | 33,390 | 1.47 | 7.36 | 28.33 |
-| Public snapshot | 605 | 1.38 | 4.48 | 7.00 |
+| GPS report | 33,390 | 1.70 | 5.21 | 38.96 |
+| Public snapshot | 605 | 1.60 | 3.75 | 9.99 |
 
 With ten-second sampling during the drive, server RSS ranged from
-59,328 to 88,832 KiB and ended at 63,788 KiB. The SQLite database grew
-from 356,352 to 376,832 bytes. The write-ahead log occupied 4,144,752
-bytes at every sample. This was a single run on a shared Linux host.
+58,844 to 88,164 KiB and ended at 66,340 KiB. The SQLite database grew
+from 356,352 to 372,736 bytes. The write-ahead log occupied 4,136,512
+bytes at every sample. Other browser and emulator checks ran on the
+same Linux host during this trial.
 
 ## Bytes over HTTP
 
@@ -116,11 +117,11 @@ edge of the view may contain roads outside it.
 | Response | Body bytes | Delivery |
 | --- | ---: | --- |
 | `/` | 856 | Identity, HTML only |
-| `/assets/queries-Dj-WI6-P.js` | 7,783 | Gzip, initial data requests and query cache |
-| `/assets/app-Dyc4IBFk.js` | 143,301 | Gzip, initial interface |
+| `/assets/queries-xvUmsaCH.js` | 7,955 | Gzip, initial data requests and query cache |
+| `/assets/app-B2v6JOWn.js` | 143,261 | Gzip, initial interface |
 | `/assets/app-DEkkcLdS.css` | 12,994 | Gzip, initial styles |
 | `/api/network` | 25,427 | Gzip, pilot catalogue |
-| `/api/live` | 16,577 / 16,529 / 16,504 | Gzip, first 600-vehicle snapshot of each run |
+| `/api/live` | 16,526 / 16,508 / 16,600 | Gzip, first 600-vehicle snapshot of each run |
 | `/assets/valley-dbe9104300b32828.json` | 104,412 | Gzip, overview and local tile index |
 | `/assets/local-313e4cae7f78aa5b.json` | 42,995 | Gzip, local roads at Ratna Park; all 30 tiles total 239,696 |
 | `/assets/streets-bbb223d566e6d2e7.json` | 25,025 | Gzip, street labels and detail tile index |
@@ -174,14 +175,14 @@ had drawn. The trip needed only the overview.
 
 #### Current pilot
 
-At `71eb3de`, eight fresh loads per page on the 150 ms profile gave these
+At `a7635d1`, eight fresh loads per page on the 150 ms profile gave these
 medians. All 16 loads made one initial request each for the session, catalogue,
 GPS and overview. The stop board also fetched one local tile.
 
 | Page | First timed result (ms) | Two frames later (ms) | Overview (ms) | Local roads (ms) |
 | --- | ---: | ---: | ---: | ---: |
-| Stop | 1,506.5 | 1,621.5 | 2,485.5 | 3,083.5 |
-| Trip | 1,509.5 | 1,614.5 | 2,486 | — |
+| Stop | 1,511 | 1,632 | 2,485 | 3,082 |
+| Trip | 1,511 | 1,612 | 2,494.5 | — |
 
 All eight trip loads showed both timed legs and a change at Chabahil for
 M6. Both recommended rides required a future turnaround. No vehicle on its
@@ -246,21 +247,21 @@ default mobile profile, first with `--throttling-method=simulate`, then
 `--throttling-method=devtools`. The latter applies throttling in Chrome.
 Its network settings differ from the Playwright measurement above.
 
-| Method and page at `71eb3de` | Performance | Largest contentful paint (ms) | Total blocking time (ms) | Layout shift |
+| Method and page at `a7635d1` | Performance | Largest contentful paint (ms) | Total blocking time (ms) | Layout shift |
 | --- | ---: | ---: | ---: | ---: |
-| Simulated, stop | 100 | 750 | 62 | 0 |
-| Simulated, trip | 99 | 750 | 128 | 0 |
-| DevTools, stop | Unavailable | 2,493 | Unavailable | 0.015 |
-| DevTools, trip | 94 | 2,469 | 48 | 0 |
-| DevTools, longer trace, stop | 94 | 2,471 | 13 | 0.015 |
+| Simulated, stop | 100 | 750 | 57 | 0 |
+| Simulated, trip | 99 | 751 | 108 | 0 |
+| DevTools, stop | Unavailable | 2,488 | Unavailable | 0.015 |
+| DevTools, trip | 94 | 2,480 | 49 | 0 |
+| DevTools, longer trace, stop | 94 | 2,486 | 13 | 0 |
 
 Each row gives the median of three runs. All 15 scored 100 for accessibility,
 best practices and SEO, with no target-size findings. Simulated performance
-scores ranged from 99 to 100. Lighthouse identified the search prompt or
+scores ranged from 96 to 100. Lighthouse identified the search prompt or
 trip total as the largest contentful paint. Use the canvas measurements
 above to judge when streets appeared.
 
-All three default DevTools stop recordings ended about 4.28 seconds
+All three default DevTools stop recordings ended about 4.27–4.28 seconds
 after the last task of at least 50 ms. Lighthouse requires five seconds
 and reported `NO_TTI_CPU_IDLE_PERIOD`, leaving performance and total
 blocking time unavailable. To collect the longer traces, repeat the stop
@@ -271,7 +272,7 @@ DevTools trip runs scored 94.
 Separately, the Long Tasks API recorded tasks in eight fresh Chromium
 loads using the Playwright settings above. Each page ran twice at both
 530 and 2,000 vehicles, through 500 ms after the second GPS response.
-The longest task was 110 ms. These short samples cannot establish
+The longest task was 99 ms. These short samples cannot establish
 responsiveness on a physical phone.
 
 ### Search
@@ -286,10 +287,10 @@ the largest supported stop list.
 
 | Case | Open p50 / p95 (ms) | Enter query p50 / p95 (ms) | Initial stop rows |
 | --- | ---: | ---: | ---: |
-| Pilot, control | 70.1 / 84.3 | 38.5 / 50.3 | 192 |
-| Pilot, progressive | 37.5 / 51.0 | 49.4 / 50.6 | 32 |
-| 2,000 stops, control | 350.5 / 399.9 | 230.1 / 303.5 | 2,000 |
-| 2,000 stops, progressive | 33.6 / 39.1 | 33.2 / 34.2 | 32 |
+| Pilot, control | 69.4 / 83.6 | 38.4 / 50.5 | 192 |
+| Pilot, progressive | 49.9 / 52.7 | 33.8 / 50.5 | 32 |
+| 2,000 stops, control | 363.7 / 423.1 | 235.2 / 323.6 | 2,000 |
+| 2,000 stops, progressive | 34.5 / 43.4 | 33.4 / 35.3 | 32 |
 
 Use a 390 × 844 touch viewport, device scale factor 2 and 4× CPU
 throttling. Wait for network idle and fonts. In a fresh context, open
@@ -301,15 +302,17 @@ progressive, control order. Each row summarizes 16 measurements by nearest
 rank; the p95 is the slowest sample at this size.
 
 The two-frame wait gives a floor near 33 ms here. Opening search took
-less time on both catalogues. In the pilot the p50 input time rose
-by 10.9 ms, with a similar p95. The larger catalogue showed a gain on
-both actions. Further results are available through scrolling or
-**Show more**. The [rider tests](../e2e/rider.spec.ts) exercise keyboard
-navigation and selection beyond the first batch.
+less time on both catalogues at `a7635d1`. In the pilot the p50 input
+time fell by 4.6 ms, with the same p95. An earlier comparison at `71eb3de`
+found a 10.9 ms increase for the same action, so the small pilot shows
+no consistent typing advantage. On the larger catalogue, both opening
+and entering a query took less time. Scrolling or choosing **Show more**
+reveals the remaining results. The [rider tests](../e2e/rider.spec.ts)
+exercise keyboard navigation and selection beyond the first batch.
 
 ### Visiting every stop in one tab
 
-At `71eb3de`, open Ratna Park in a fresh headless browser with a 320 × 568
+At `a7635d1`, open Ratna Park in a fresh headless browser with a 320 × 568
 touch viewport, device scale factor 2 and reduced motion. Use the moving
 530-vehicle demo. Supply each stop's coordinates to browser geolocation
 in catalogue order, select **Nearest stop**, then **Where to?**. Expand
@@ -326,9 +329,9 @@ browser itself, graphics, caches and the page.
 
 | Browser | GPS reads | Start | 48 | 96 | 144 | 192 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Chromium | 43 | 136 | 273 | 270 | 283 | 289 |
-| Firefox | 43 | 366 | 518 | 540 | 557 | 616 |
-| WebKit | 43 | 232 | 515 | 526 | 565 | 524 |
+| Chromium | 43 | 239 | 267 | 281 | 296 | 383 |
+| Firefox | 43 | 468 | 593 | 572 | 610 | 811 |
+| WebKit | 43 | 247 | 545 | 559 | 565 | 631 |
 
 In a second run with motion enabled, visit all 192 stops three times
 without reloading. Each browser made 129 GPS requests, fetched the same
@@ -338,18 +341,20 @@ when sampling every 12 stops:
 
 | Browser | Start | 192 | 384 | 576 | Sampled peak |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Chromium | 146 | 316 | 318 | 328 | 328 |
-| Firefox | 395 | 790 | 832 | 816 | 948 |
-| WebKit | 223 | 628 | 642 | 718 | 718 |
+| Chromium | 131 | 317 | 434 | 436 | 437 |
+| Firefox | 344 | 871 | 687 | 793 | 871 |
+| WebKit | 235 | 575 | 612 | 643 | 704 |
 
-Test setup mattered. In separate WebKit runs, loading a new document
-for each of 24 stops ended at 845 MiB with the normal clock, 1,915 MiB
-with Playwright's `setFixedTime` and 2,036 MiB with both a fixed clock
-and a replayed feed. Two concurrent fixed-clock checks were stopped
-under memory pressure. The [full list checks](verification.md#finding-a-ride-without-a-route-code)
-then ran in sequence, renewing the WebKit context every 15 loads.
-These are single runs on a shared host. They cannot establish a memory
-limit for a phone or exclude growth in longer sessions.
+The three engines ran concurrently on a shared host. In separate WebKit
+runs, loading a new document for each of 24 stops ended at 991 MiB with
+the normal clock, 1,943 MiB with Playwright's `setFixedTime` and 2,195 MiB
+with both a fixed clock and a replayed feed. A longer run with the normal
+clock reached 1,495 MiB after 72 full navigations. In an earlier trial,
+two concurrent fixed-clock checks were stopped under memory pressure.
+The [full list checks](verification.md#finding-a-ride-without-a-route-code)
+then ran in sequence, renewing the WebKit context every 15 loads. These
+samples cannot establish a memory limit for a phone or exclude growth
+in longer sessions.
 
 ### Map gestures
 
@@ -393,8 +398,8 @@ crossing the 1.32× threshold redrew immediately, even with the clock
 paused. Returning to the original scale needed no redraw.
 
 In a separate Chromium run with the moving demo
-fleet at `71eb3de`, p95 intervals were 16.9 ms at 320 × 568, 17 ms at
-390 × 844, 16.9 ms at 640 × 360 and 16.8 ms at 1440 × 900. The three smaller
+fleet at `a7635d1`, p95 intervals were 16.9 ms at 320 × 568, 16.8 ms at
+390 × 844, 16.9 ms at 640 × 360 and 16.9 ms at 1440 × 900. The three smaller
 layouts used device scale factor 2. These intervals measure callback cadence;
 they cannot tell whether each frame was displayed.
 
