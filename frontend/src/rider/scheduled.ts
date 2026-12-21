@@ -7,6 +7,26 @@ import {
 } from "@aayo/transit";
 import type { Selection } from "./navigation";
 
+function scheduledStop(board: Board, stop: string, vehicle: TrackedVehicle, reverse: boolean) {
+  const direction = reverse ? -1 : 1;
+  return board
+    .get(stop)
+    ?.find((a) => a.repeatMs && a.vehicle.id === vehicle.id && a.direction === direction);
+}
+
+/** Compare a selected boarding with the current run after ruling out a future ride. */
+export function tripEnded(selection: Selection, vehicle: TrackedVehicle, board: Board) {
+  const { boarding, at, reverse } = selection;
+  if (!boarding || reverse === undefined) return false;
+  if (reverse !== (vehicle.direction === -1)) return true;
+  // A simulated vehicle can be heading the same way again after two turns.
+  // Even a terminal-to-terminal ride takes less than half a cycle. The
+  // return takes the other half, including its terminal wait.
+  if (!vehicle.simulated || at === undefined || at >= vehicle.recordedAt) return false;
+  const cycle = scheduledStop(board, boarding, vehicle, reverse)?.repeatMs;
+  return cycle !== undefined && vehicle.recordedAt - at >= cycle / 2;
+}
+
 /** An explicitly selected later ride must still exist on the fresh demo board.
  * Direct links to a vehicle, actual GPS and expired trips follow the current fix. */
 export function laterRide(
@@ -18,10 +38,7 @@ export function laterRide(
   const { boarding, at, reverse } = selection;
   if (!vehicle?.simulated || !boarding || at === undefined || at < now || reverse === undefined)
     return;
-  const direction = reverse ? -1 : 1;
-  const entry = board
-    .get(boarding)
-    ?.find((a) => a.repeatMs && a.vehicle.id === vehicle.id && a.direction === direction);
+  const entry = scheduledStop(board, boarding, vehicle, reverse);
   if (!entry) return;
   // Successive projections of the same scheduled stop vary by a few milliseconds.
   const departure = nextDeparture(entry, at - 1000);

@@ -35,7 +35,7 @@ import {
 import { useLanguage } from "./language";
 import type { Selection } from "./navigation";
 import { type Feed, useDepartureTimer, useNetwork } from "./network";
-import { laterRide } from "./scheduled";
+import { laterRide, tripEnded } from "./scheduled";
 import { VehicleProgress } from "./VehicleProgress";
 
 type Props = {
@@ -83,12 +83,7 @@ export function LineDetails({
   const units = feed.fresh.filter((v) => v.routeId === route.id);
   const age = vehicle ? Math.max(0, feed.now - vehicle.recordedAt) : 0;
   const stale = age > FRESH_MS;
-  const ended =
-    vehicle &&
-    !scheduled &&
-    selection.boarding &&
-    selection.reverse !== undefined &&
-    selection.reverse !== (vehicle.direction === -1);
+  const ended = vehicle && !scheduled && tripEnded(selection, vehicle, feed.board);
   const current = vehicle && !scheduled ? upcoming(line, vehicle, feed.now) : [];
   const predictions = scheduled?.timeline ?? current;
   const next = scheduled ? undefined : predictions[0]?.stop.id;

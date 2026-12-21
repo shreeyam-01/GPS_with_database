@@ -7,7 +7,7 @@ import {
   travelMs,
 } from "@aayo/transit";
 import { routes, stops } from "@aayo/transit/network";
-import { laterRide } from "./scheduled";
+import { laterRide, tripEnded } from "./scheduled";
 
 const index = indexNetwork({ stops, routes, demo: true });
 const line = index.lines.get("B1");
@@ -48,6 +48,19 @@ test("a future boarding on the same side uses the intended cycle until the trip 
     -1,
   );
   expect(laterRide(next, vehicle, board, next.at + 1)).toBeUndefined();
+});
+
+test("only a repeating schedule can distinguish two trips in the same direction by time", () => {
+  const repeat = next.at - first.at;
+  const later = { ...vehicle, recordedAt: now + repeat, departAt: now + repeat + 20_000 };
+  const current = departures(index, [later], later.recordedAt);
+  expect(tripEnded(first, later, current)).toBe(true);
+  expect(tripEnded(next, later, current)).toBe(false);
+  expect(tripEnded({ ...first, at: undefined }, later, current)).toBe(false);
+  const live = { ...later, simulated: false, departAt: undefined };
+  const gps = departures(index, [live], live.recordedAt);
+  expect(tripEnded(first, live, gps)).toBe(false);
+  expect(tripEnded(returning, live, gps)).toBe(true);
 });
 
 test("a return boarding lists arrival, dwell and departure in the selected direction", () => {

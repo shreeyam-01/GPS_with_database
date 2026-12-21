@@ -42,6 +42,14 @@ async function shuttle(page: Page, simulated = false) {
   await page.clock.install();
   return {
     vehicle,
+    nextCycle: async () => {
+      const halfCycle = 45_000 + (line.length * 3600) / route.speed;
+      snapshot.time = time + Math.round(2 * halfCycle);
+      snapshot.vehicles = [
+        { ...vehicle, recordedAt: snapshot.time, departAt: snapshot.time + 30_000 },
+      ];
+      await page.clock.fastForward(5100);
+    },
     turn: async () => {
       snapshot.time += 110_000;
       snapshot.vehicles = [
@@ -100,6 +108,31 @@ test("a simulated return shows the intended boarding and can switch to current t
   await expect(details.getByText("Scheduled trip")).toHaveCount(0);
   await expect(details.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
   await expect(details.getByText(/no longer active/)).toHaveCount(0);
+});
+
+test("a later circuit of the same vehicle does not revive the selected trip", async ({ page }) => {
+  const { turn, nextCycle } = await shuttle(page, true);
+  const details = page.getByRole("complementary");
+  const card = details.locator(".vehicle-card");
+  await page.goto("/plan?from=ratna-park&to=bhrikutimandap");
+  await details.getByRole("button", { name: /Valley Shuttle Departs/ }).click();
+  const original = page.url();
+  await expect(card).toContainText("Board at Ratna Park");
+  await expect(card).toContainText("Get off at Bhrikutimandap");
+  await turn();
+  await expect(card.getByRole("status")).toContainText("Selected trip no longer active");
+  await nextCycle();
+  await expect(details.getByRole("heading", { name: "Bhrikutimandap" })).toBeVisible();
+  await expect(card).not.toContainText(/Board at|Get off at/);
+  await page.reload();
+  await expect(page).toHaveURL(original);
+  await expect(card.getByRole("status")).toContainText("Selected trip no longer active");
+  await expect(card).not.toContainText(/Board at|Get off at/);
+  await details.getByRole("button", { name: "Back", exact: true }).click();
+  await details.getByRole("button", { name: /Valley Shuttle Departs/ }).click();
+  await expect(page).not.toHaveURL(original);
+  await expect(card).toContainText("Board at Ratna Park");
+  await expect(card).toContainText("Get off at Bhrikutimandap");
 });
 
 test("search marks delayed and off-route signals before a rider opens the vehicle", async ({

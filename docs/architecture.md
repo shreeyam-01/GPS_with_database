@@ -170,7 +170,14 @@ flowchart TD
    terminal. Fresh simulated units have a known 45 s turn and repeat interval.
    The board represents one cycle per unit and computes later departures
    on demand. A rider viewing a future boarding can switch to the vehicle's
-   current trip. Delayed and off-route units offer neither kind of prediction.
+   current trip. After two turns the same vehicle can face the same way
+   again. The [vehicle card](../frontend/src/rider/scheduled.ts) compares
+   the selected boarding time with the latest fix. Once half a cycle has
+   elapsed, even a terminal-to-terminal ride in the original direction
+   has finished. This rule applies only to the simulator. A real GPS
+   reading has no trip identifier or known repeat interval, so a single
+   fix cannot distinguish a long delay from a later trip in that direction.
+   Predictions stop when a fix is over 45 seconds old or off route.
 4. **Find direct rides.** The [direct route index](../packages/transit/src/direct.ts)
    uses the ordered stops on every line serving the origin. Both directions
    are available in the catalogue. For each destination, stop order selects
