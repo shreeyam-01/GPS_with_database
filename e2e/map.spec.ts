@@ -382,6 +382,15 @@ test("a stop panned behind search leaves the tab order until recentered", async 
   await expect(page).toHaveURL(/stop=ratna-park/);
 });
 
+async function skipNextMove(page: Page) {
+  await page.evaluate(() => {
+    document.addEventListener("pointermove", (event) => event.stopPropagation(), {
+      capture: true,
+      once: true,
+    });
+  });
+}
+
 test("a pan ends at the release point even when the last move is skipped", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -396,16 +405,59 @@ test("a pan ends at the release point even when the last move is skipped", async
   await page.mouse.down();
   await page.mouse.move(start + 15, 245);
   // Android WebView can deliver the final coordinates only on pointerup.
-  await page.evaluate(() => {
-    document.addEventListener("pointermove", (event) => event.stopPropagation(), {
-      capture: true,
-      once: true,
-    });
-  });
+  await skipNextMove(page);
   await page.mouse.move(start + 75, 245);
   await page.mouse.up();
   await expect.poll(center).toBeCloseTo(start + 75, 0);
   await expect(page).toHaveURL(/\/$/);
+});
+
+async function swipeToSearch(page: Page, name: string) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const start = page.getByRole("button", { name, exact: true });
+  const search = page.getByRole("button", { name: /Search stops/ });
+  const release = await search.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 };
+  });
+  await start.hover();
+  await page.mouse.down();
+  // WebView sends touchend to the original target, even a removed pin.
+  // Replace the desktop click with WebView's tap at the release position.
+  const releaseTouch = await start.evaluateHandle((el) => {
+    const ignore = (event: Event) => event.stopPropagation();
+    document.addEventListener("click", ignore, true);
+    el.dispatchEvent(new Event("touchstart", { bubbles: true }));
+    return () => {
+      document.removeEventListener("click", ignore, true);
+      return el.dispatchEvent(new Event("touchend", { bubbles: true, cancelable: true }));
+    };
+  });
+  await skipNextMove(page);
+  await page.mouse.move(release.clientX, release.clientY);
+  await page.mouse.up();
+  const tap = await releaseTouch.evaluate((end) => end());
+  if (tap) await search.dispatchEvent("click", { ...release, detail: 1 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  return search;
+}
+
+test("a fast swipe ending on search pans the map and leaves search for the next tap", async ({
+  page,
+}) => {
+  const search = await swipeToSearch(page, "Ratna Park");
+  await expect(page.locator(".map-pin[aria-hidden]")).toHaveCount(1);
+  await search.click();
+  await expect(page.getByRole("searchbox")).toBeFocused();
+});
+
+test("swiping details up to search leaves the handle ready for Enter", async ({ page }) => {
+  await swipeToSearch(page, "Expand details");
+  await expect(page.getByRole("button", { name: "Show map" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Expand details" })).toBeFocused();
+  await expect(page.getByRole("region", { name: "Transit map" })).toBeVisible();
 });
 
 test("all layer choices fit on short screens and closing restores keyboard access", async ({

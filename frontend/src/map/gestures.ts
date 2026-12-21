@@ -1,4 +1,4 @@
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { type Camera, constrain, type Size, type XY, zoom } from "./viewport";
 
 function center(pointers: Map<number, XY>) {
@@ -7,10 +7,33 @@ function center(pointers: Map<number, XY>) {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, gap: Math.hypot(a.x - b.x, a.y - b.y) };
 }
 
+export function usePreventClickAfterDrag() {
+  const moved = useRef(false);
+  const endTouch = useCallback((event: Event) => {
+    if (moved.current && event.cancelable) event.preventDefault();
+  }, []);
+  return {
+    moved,
+    onTouchStart: (event: React.TouchEvent) => {
+      // A pan can remove a pin before touchend bubbles to the map. Cancel
+      // on the original target so WebView won't tap a control underneath.
+      event.target.addEventListener("touchend", endTouch, { once: true });
+    },
+    onClickCapture: (event: React.MouseEvent) => {
+      // Keyboard activation has no preceding pointerdown to reset the flag.
+      if (moved.current && event.detail > 0) {
+        event.stopPropagation();
+        event.preventDefault();
+      }
+      moved.current = false;
+    },
+  };
+}
+
 export function useGestures(size: Size, change: (fn: (view: Camera) => Camera) => void) {
   const surface = useRef<HTMLDivElement>(null);
   const points = useRef(new Map<number, XY>());
-  const moved = useRef(false);
+  const { moved, ...dragEvents } = usePreventClickAfterDrag();
   const [dragging, setDragging] = useState(false);
   const pos = (event: PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -77,6 +100,7 @@ export function useGestures(size: Size, change: (fn: (view: Camera) => Camera) =
     if (points.current.size === 0) setDragging(false);
   };
   return {
+    ...dragEvents,
     ref: surface,
     dragging,
     onPointerDown: down,
@@ -84,12 +108,5 @@ export function useGestures(size: Size, change: (fn: (view: Camera) => Camera) =
     onLostPointerCapture: up,
     onPointerCancel: up,
     onPointerUp: up,
-    onClickCapture: (event: React.MouseEvent<HTMLDivElement>) => {
-      if (moved.current && event.detail > 0) {
-        event.stopPropagation();
-        event.preventDefault();
-      }
-      moved.current = false;
-    },
   };
 }

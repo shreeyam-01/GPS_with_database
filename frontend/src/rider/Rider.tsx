@@ -38,6 +38,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { usePreventClickAfterDrag } from "../map/gestures";
 import { TransitMap } from "../map/TransitMap";
 import { inMap } from "../map/viewport";
 import { useAccount } from "./account";
@@ -123,7 +124,7 @@ export function Rider() {
   }, [feed.unavailable]);
   const panel = useRef<HTMLDivElement>(null);
   const startY = useRef<number | null>(null);
-  const suppressClick = useRef(false);
+  const { moved: dragged, ...handleEvents } = usePreventClickAfterDrag();
   const line = index.lines.get(selection.line ?? "");
   const vehicle = feed.vehicles.find(
     (v) => v.id === selection.vehicle && v.routeId === line?.route.id,
@@ -390,7 +391,7 @@ export function Rider() {
     const delta = event.clientY - startY.current;
     startY.current = null;
     if (Math.abs(delta) < 24) return;
-    suppressClick.current = true;
+    dragged.current = true;
     if (delta < 0) setSheet(sheet === "compact" ? "normal" : "full");
     else setSheet(sheet === "full" ? "normal" : "compact");
   }
@@ -530,13 +531,14 @@ export function Rider() {
         </div>
         <aside className="panel" aria-label={t("Travel information", "यात्रा जानकारी")}>
           <button
+            {...handleEvents}
             type="button"
             ref={handle}
             className="sheet-handle"
             aria-label={sheetLabel}
             aria-expanded={sheet === "full"}
             onPointerDown={(e) => {
-              suppressClick.current = false;
+              dragged.current = false;
               startY.current = e.clientY;
               e.currentTarget.setPointerCapture(e.pointerId);
             }}
@@ -544,10 +546,7 @@ export function Rider() {
             onPointerCancel={() => {
               startY.current = null;
             }}
-            onClick={() => {
-              if (!suppressClick.current) setSheet(sheet === "full" ? "normal" : "full");
-              suppressClick.current = false;
-            }}
+            onClick={() => setSheet(sheet === "full" ? "normal" : "full")}
           >
             <span />
             <small>{sheetLabel}</small>
