@@ -290,6 +290,13 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
         {catalogue ? (
           <Routes
             vehicles={vehicles}
+            live={
+              new Set(
+                devices.flatMap((device, i) =>
+                  feeds[i] === "Live" && device.vehicleId ? [device.vehicleId] : [],
+                ),
+              )
+            }
             add={(routeId) => open({ kind: "vehicle", routeId })}
             view={(id) => {
               show("Vehicles");

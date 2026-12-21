@@ -225,7 +225,12 @@ function RouteDetails({
   );
 }
 
-export function Routes({ vehicles, add, view }: Actions & { vehicles: FleetVehicle[] }) {
+export function Routes({
+  vehicles,
+  live,
+  add,
+  view,
+}: Actions & { vehicles: FleetVehicle[]; live: Set<string> }) {
   const { index } = useNetwork();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<VehicleType>("");
@@ -243,8 +248,13 @@ export function Routes({ vehicles, add, view }: Actions & { vehicles: FleetVehic
           ),
         )),
   );
-  const counts = new Map<string, number>();
-  for (const { routeId } of vehicles) counts.set(routeId, (counts.get(routeId) ?? 0) + 1);
+  const counts = new Map<string, { assigned: number; live: number }>();
+  for (const { id, routeId } of vehicles) {
+    const count = counts.get(routeId) ?? { assigned: 0, live: 0 };
+    count.assigned++;
+    if (live.has(id)) count.live++;
+    counts.set(routeId, count);
+  }
   return (
     <>
       <div className="aa-tools">
@@ -265,17 +275,18 @@ export function Routes({ vehicles, add, view }: Actions & { vehicles: FleetVehic
         <ul className="aa-lines">
           {lines.map((item) => {
             const { id, code } = item.route;
-            const count = counts.get(id) ?? 0;
+            const count = counts.get(id);
+            const status = `${count?.assigned ?? 0} assigned · ${count?.live ?? 0} live`;
             return (
               <li key={id}>
                 <button
                   type="button"
                   aria-haspopup="dialog"
-                  aria-label={`${code} ${endpoints(item)} · ${names[item.route.mode]} · ${count} assigned`}
+                  aria-label={`${code} ${endpoints(item)} · ${names[item.route.mode]} · ${status}`}
                   onClick={() => setSelected(id)}
                 >
                   <RouteSummary line={item} />
-                  <span className="aa-count">{count} assigned</span>
+                  <span className="aa-count">{status}</span>
                   <ChevronRight />
                 </button>
               </li>
@@ -300,7 +311,7 @@ export function Routes({ vehicles, add, view }: Actions & { vehicles: FleetVehic
       {line && (
         <RouteDetails
           line={line}
-          count={counts.get(selected) ?? 0}
+          count={counts.get(selected)?.assigned ?? 0}
           add={(id) => {
             setSelected("");
             add(id);

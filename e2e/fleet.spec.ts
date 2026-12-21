@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { EXPIRE_MS, type Fleet } from "../packages/transit/src";
+import { EXPIRE_MS, type Fleet, type Session } from "../packages/transit/src";
 
 function simulatedFleet(count: number): Fleet {
   const time = Date.now();
@@ -25,9 +25,21 @@ function simulatedFleet(count: number): Fleet {
 
 async function openFleet(page: Page) {
   let count = 15;
+  // These pagination fixtures never touch the real fleet. Isolate their
+  // sessions too, so repeated runs don't consume the operator login limit.
+  const session: Session = {
+    authenticated: true,
+    demoLogin: true,
+    user: {
+      username: "admin",
+      role: "admin",
+      preferenceRevision: "1",
+      preferences: { language: "en", saved: [], recent: [], homeStop: null, mode: "all" },
+    },
+  };
+  await page.route("**/api/session", (route) => route.fulfill({ json: session }));
   await page.route("**/api/admin/fleet", (route) => route.fulfill({ json: simulatedFleet(count) }));
   await page.goto("/admin");
-  await page.getByRole("button", { name: "Try demo operator" }).click();
   await expect(page.getByText("1–12 of 15")).toBeVisible();
   return (size: number) => {
     count = size;
@@ -107,6 +119,7 @@ test("an operator checks each direction before registering on a fixed route", as
   await search.fill("Naya Baneshwar");
   const line = page.getByRole("button", { name: /^B1 Ratna Park .* Bhaktapur/ });
   await expect(line).toContainText("25 assigned");
+  await expect(line).toContainText("25 live");
   await expect(page.getByRole("listitem")).toHaveCount(1);
   await page.getByLabel("Vehicle type").selectOption("tempo");
   await expect(page.getByText("No matches")).toBeVisible();
