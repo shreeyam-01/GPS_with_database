@@ -22,7 +22,16 @@ import { useState } from "react";
 import { inMap } from "../map/viewport";
 import { suggestionLink } from "../suggestions/links";
 import { BoardingHelp } from "./BoardingHelp";
-import { Badge, Empty, type Favorites, icons, LoadingVehicles, Save, VehicleRow } from "./common";
+import {
+  Badge,
+  Empty,
+  type Favorites,
+  icons,
+  LoadingVehicles,
+  RidesFromHere,
+  Save,
+  VehicleRow,
+} from "./common";
 import { useLanguage } from "./language";
 import type { Selection } from "./navigation";
 import { type Feed, useDepartureTimer, useNetwork } from "./network";
@@ -40,6 +49,7 @@ type Props = {
   favorites: Favorites;
   back: () => void;
   onStop: (s: Stop) => void;
+  onContinue?: (s: Stop) => void;
   onVehicle: (v: TrackedVehicle) => void;
   trackCurrent: (v: TrackedVehicle) => void;
   showLine: (reverse: boolean) => void;
@@ -56,6 +66,7 @@ export function LineDetails({
   favorites,
   back,
   onStop,
+  onContinue,
   onVehicle,
   trackCurrent,
   showLine,
@@ -90,14 +101,40 @@ export function LineDetails({
       ? current.find((p) => p.stop.id === selection.boarding)
       : undefined);
   const times = new Map(predictions.map((p) => [p.stop.id, p.at]));
-  // The destination sign can differ from the rider's stop. Keep the chosen
-  // stop visible even once aboard, while this vehicle is still going there.
-  const start = stops.findIndex((s) => s.id === selection.boarding);
-  const alight =
-    !ended && start >= 0
-      ? stops.find((s, i) => i > start && s.id === selection.alight && times.has(s.id))
+  // The planned change stays useful after this vehicle moves on, turns at
+  // its terminal or loses GPS. Only show an arrival while it's still ahead.
+  const start = line.stops.findIndex((s) => s.id === selection.boarding);
+  const reverse = selection.reverse ?? direction === -1;
+  const target =
+    start >= 0
+      ? line.stops.find((s, i) => s.id === selection.alight && (reverse ? i < start : i > start))
       : undefined;
+  const alight = !ended && target && times.has(target.id) ? target : undefined;
   const alightAt = alight && times.get(alight.id);
+  // A vehicle card follows the rider to the next change. Without a timed
+  // ride, a tap on an interchange opens the route starting at that change.
+  const boardingChange =
+    target && !vehicle && selection.boarding !== selection.from ? line.stops[start] : undefined;
+  const alightingChange = target?.id !== selection.to ? target : undefined;
+  const change = selection.vehicle
+    ? (alightingChange ?? boardingChange)
+    : (boardingChange ?? alightingChange);
+  const instruction = alight && alightAt !== undefined && (
+    <p className="alight-selection">
+      <strong>
+        {alight.id === selection.to
+          ? `${t("Get off at", "ओर्लने बिसौनी")} ${name(alight)}`
+          : changeAt(alight)}
+      </strong>{" "}
+      <span className="whitespace-nowrap">· {time(alightAt)}</span>
+    </p>
+  );
+  const onward = onContinue && change && change.id !== selection.from && (
+    <div className="transfer-row">
+      {instruction || <strong>{name(change)}</strong>}
+      <RidesFromHere stop={change} select={onContinue} />
+    </div>
+  );
   let deadline = scheduled?.departAt ?? current[0]?.departAt;
   if (!vehicle) {
     for (const stop of stops) {
@@ -173,16 +210,7 @@ export function LineDetails({
               <BoardingHelp line={line} direction={direction} stop={boarding.stop} />
             </div>
           )}
-          {alight && alightAt !== undefined && (
-            <p className="alight-selection">
-              <strong>
-                {alight.id === selection.to
-                  ? `${t("Get off at", "ओर्लने बिसौनी")} ${name(alight)}`
-                  : changeAt(alight)}
-              </strong>{" "}
-              · {time(alightAt)}
-            </p>
-          )}
+          {onward || instruction}
           {!inMap(vehicle.point) && (
             <p className="warning" role="status">
               {t(
@@ -253,6 +281,7 @@ export function LineDetails({
           </div>
         </div>
       )}
+      {!vehicle && onward}
       <p className="line-meta">
         {mode(route.mode)} <span>·</span> {t(`${stops.length} stops`, `${stops.length} बिसौनी`)}{" "}
         <span>·</span> {(line.length / 1000).toFixed(1)} km <span>·</span> {money(route.fare)}

@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { BoardingHelp } from "./BoardingHelp";
-import { Badge, Empty } from "./common";
+import { Badge, Empty, RidesFromHere } from "./common";
 import { DirectRides } from "./DirectRides";
 import { useLanguage } from "./language";
 import { type Feed, useDepartureTimer } from "./network";
@@ -36,6 +36,7 @@ type Props = {
   active: number;
   onLeg: (leg: Leg) => void;
   onRide: (entry: Arrival) => void;
+  onContinue: (stop: Stop) => void;
 };
 
 export function Planner({
@@ -52,6 +53,7 @@ export function Planner({
   active,
   onLeg,
   onRide,
+  onContinue,
 }: Props) {
   const { t, name, changeAt, mode, time, min, money, when } = useLanguage();
   const { loading, now, board } = feed;
@@ -204,9 +206,12 @@ export function Planner({
               {current.legs.map((leg, i) => (
                 <div className="leg" key={`${leg.from.id}-${leg.line.route.id}`}>
                   {i > 0 && (
-                    <div className="transfer">
-                      <ArrowLeftRight />
-                      {changeAt(leg.from)} · {t("allow 4 min", "४ मिनेट राख्नुहोस्")}
+                    <div className="transfer-row">
+                      <span className="transfer">
+                        <ArrowLeftRight />
+                        {changeAt(leg.from)} · {t("allow 4 min", "४ मिनेट राख्नुहोस्")}
+                      </span>
+                      <RidesFromHere stop={leg.from} select={onContinue} />
                     </div>
                   )}
                   <button className="leg-button" type="button" onClick={() => onLeg(leg)}>

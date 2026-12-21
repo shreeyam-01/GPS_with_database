@@ -244,6 +244,102 @@ async function serve(page: Page, network: Network, snapshot: Snapshot) {
   await page.route("**/api/live", (r) => r.fulfill({ json: snapshot }));
 }
 
+test("continue from the interchange after the first bus has left the starting stop", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const index = indexNetwork(network);
+  const bus = index.lines.get("B15");
+  const tempo = index.lines.get("T1");
+  if (!bus || !tempo) throw new Error("Missing Maitighar connection");
+  const start = bus.offsets[bus.route.stops.indexOf("babar-mahal")];
+  const change = bus.offsets[bus.route.stops.indexOf("maitighar")];
+  const boarding = tempo.offsets[tempo.route.stops.indexOf("maitighar")];
+  const time = Date.now();
+  const snapshot: Snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [
+      vehicle(bus, "bus", time, start + 100, -1),
+      vehicle(tempo, "tempo", time, boarding - 1640),
+    ],
+  };
+  await serve(page, network, snapshot);
+  await page.setViewportSize({ width: 320, height: 568 });
+  const path = "/plan?from=babar-mahal&to=thapathali";
+  await page.goto(path);
+  const trip = panel(page);
+  await expect(trip.locator(".leg-time")).toHaveCount(2);
+  await trip.getByRole("button", { name: /B15 .*Valley bus/ }).click();
+  const card = trip.locator(".vehicle-card");
+  await expect(card).toContainText("Board at Babar Mahal");
+  snapshot.time += 136_246;
+  snapshot.vehicles = [
+    { ...vehicle(bus, "bus", snapshot.time, change, -1), speed: 0 },
+    vehicle(tempo, "tempo", snapshot.time, boarding - 1100),
+  ];
+  await page.clock.fastForward(5100);
+  await expect(card).not.toContainText("Board at");
+  await expect(card).toContainText("Change at Maitighar");
+  const onward = button(trip, "Rides from here · Maitighar");
+  await expect(onward).toBeInViewport({ ratio: 1 });
+  await onward.click();
+  const remaining = "/plan?from=maitighar&to=thapathali";
+  await expect(page).toHaveURL(remaining);
+  const ride = trip.getByRole("button", { name: /Valley tempo Departs/ });
+  await expect(ride).toBeVisible();
+  await page.goBack();
+  await expect(card).toContainText("Change at Maitighar");
+  await button(trip, "Back").click();
+  await expect(page).toHaveURL(path);
+  // The original itinerary no longer has a first bus. Only the rider can
+  // say they are already at the change and ready to board there.
+  await expect(trip.getByRole("status")).toContainText("No full live connection");
+  await expect(trip.locator(".leg-time")).toHaveCount(0);
+  await trip.getByRole("button", { name: /^T1 Maitighar to Thapathali/ }).click();
+  await expect(onward).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await button(trip, "Back").click();
+  await onward.press("Enter");
+  await expect(page).toHaveURL(remaining);
+  await ride.click();
+  await expect(card).toContainText("Board at Maitighar");
+  await expect(card).toContainText("Get off at Thapathali");
+  await expect(onward).toHaveCount(0);
+});
+
+test("a planned change survives a terminal turn and loss of the vehicle signal", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const line = indexNetwork(network).lines.get("B8");
+  if (!line) throw new Error("Missing Sankhu bus");
+  const time = Date.now();
+  const snapshot: Snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [vehicle(line, "east", time, 100)],
+  };
+  await serve(page, network, snapshot);
+  await page.goto(
+    "/plan?from=sankhu&to=aakashdhara&line=B8&vehicle=east&reverse=true&boarding=sankhu&alight=chabahil",
+  );
+  const trip = panel(page);
+  await expect(trip).toContainText("Selected trip no longer active");
+  await expect(trip).not.toContainText("Change at Chabahil");
+  await expect(button(trip, "Rides from here · Chabahil")).toBeVisible();
+  snapshot.vehicles = [];
+  await page.clock.fastForward(5100);
+  await expect(trip).toContainText("Vehicle signal unavailable");
+  await button(page, "नेपालीमा हेर्नुहोस्").click();
+  await button(trip, "यहाँबाट जाने सवारी · चाबहिल").click();
+  await expect(page).toHaveURL("/plan?from=chabahil&to=aakashdhara");
+  await expect(trip.getByRole("region", { name: "M6 · आकाशधारा" })).toBeVisible();
+  await expect(trip.locator(".direct-ride")).toHaveCount(0);
+});
+
 test("two close changes on a short phone open the right routes without GPS", async ({ page }) => {
   const network: Network = await (await page.request.get("/api/network")).json();
   network.demo = false;
@@ -272,10 +368,24 @@ test("two close changes on a short phone open the right routes without GPS", asy
     await expect(trip.getByRole("heading", { name: sign })).toBeVisible();
     await expect(trip.getByRole("list", { name: "Route stops" })).toContainText(stop);
     await expect(trip.locator(".vehicle-card")).toHaveCount(0);
+    // Without a timed connection, offer rides at the change we tapped,
+    // even if there is another change farther along this route.
+    await expect(button(trip, `Rides from here · ${stop}`)).toBeVisible();
     await button(trip, "Back").click();
     await expect(page).toHaveURL(path);
     await button(trip, "Show map").click();
   }
+  await trip.getByRole("button", { name: /^B16 Shivapuri Park to Maharajgunj/ }).click();
+  await page.reload();
+  await button(trip, "Rides from here · Maharajgunj").click();
+  await expect(page).toHaveURL("/plan?from=maharajgunj&to=lele");
+  await expect(trip.getByRole("status")).toContainText("Wait time is excluded");
+  await button(trip, "Rides from here · Jamal").click();
+  await expect(page).toHaveURL("/plan?from=jamal&to=lele");
+  await expect(trip.getByRole("region", { name: "B17 · Lele" })).toContainText(
+    "No departure estimate",
+  );
+  await expect(trip.getByRole("button", { name: /Rides from here/ })).toHaveCount(0);
 });
 
 test("a detour with neighbouring endpoints keeps both names usable on a short map", async ({

@@ -296,11 +296,16 @@ export function Rider() {
       ...selection,
       line: leg.line.route.id,
       vehicle: leg.vehicleId ?? undefined,
-      boarding: leg.vehicleId ? leg.from.id : undefined,
-      alight: leg.vehicleId ? leg.to.id : undefined,
+      boarding: leg.from.id,
+      alight: leg.to.id,
       at: leg.departure ?? undefined,
       reverse: leg.direction === -1,
     });
+  }
+  function continueFrom(change: Stop) {
+    // Only the rider knows when they're ready to board at the interchange.
+    // Start a new search there; Back on the original ride still shows the whole trip.
+    chooseStop(change, "from");
   }
   function tapStop(s: Stop) {
     if (tab !== "/plan" || line) return chooseStop(s);
@@ -579,6 +584,7 @@ export function Rider() {
                 onVehicle={selectVehicle}
                 trackCurrent={showVehicle}
                 onStop={(s) => chooseStop(s)}
+                onContinue={tab === "/plan" && from && to && from !== to ? continueFrom : undefined}
                 showLine={(reverse) =>
                   go(tab, {
                     ...selection,
@@ -743,6 +749,7 @@ export function Rider() {
                 }}
                 onRide={(entry) => showVehicle(entry.vehicle, entry, to)}
                 onLeg={openLeg}
+                onContinue={continueFrom}
               />
             )}
           </div>

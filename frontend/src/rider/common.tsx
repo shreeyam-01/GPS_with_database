@@ -89,6 +89,22 @@ export function Badge({ route }: { route: Route }) {
   );
 }
 
+export function RidesFromHere({ stop, select }: { stop: Stop; select: (stop: Stop) => void }) {
+  const { t, name } = useLanguage();
+  const label = t("Rides from here", "यहाँबाट जाने सवारी");
+  return (
+    <button
+      type="button"
+      className="quiet onward"
+      aria-label={`${label} · ${name(stop)}`}
+      onClick={() => select(stop)}
+    >
+      {label}
+      <ChevronRight />
+    </button>
+  );
+}
+
 export function Empty({
   icon: Icon,
   title,
