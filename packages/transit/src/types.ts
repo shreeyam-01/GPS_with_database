@@ -76,8 +76,21 @@ export type Device = {
   simulated: boolean;
   lastFix: number | null;
   offRoute: boolean;
+  /** Non-secret status for operators monitoring a pairing or sender. */
+  pairingExpiresAt?: number;
+  senderExpiresAt?: number;
 };
 export type FleetVehicle = Vehicle & { simulated: boolean; revision: string };
+/** Private device setup responses. Never include these in public snapshots. */
+export type PairingCode = { code: string; expiresAt: number; revision: string };
+export type SenderAssignment = {
+  deviceId: string;
+  revision: string;
+  vehicle: Vehicle;
+  route: { code: string; mode: Mode; from: Stop; to: Stop };
+  demo: boolean;
+};
+export type PairedSender = SenderAssignment & { token: string; expiresAt: number };
 export type Fleet = {
   time: number;
   devices: Device[];

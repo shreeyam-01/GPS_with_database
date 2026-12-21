@@ -237,7 +237,7 @@ the action and subject ID; the dashboard reads the newest 100.
 | Guest | Public reads; local bookmarks and language. Nearest-stop coordinates stay on the device. |
 | Rider | Optional username and Argon2id password hash. Own preferences, password and deletion. Selected stop IDs can reveal travel habits. |
 | Operator | Reserved `admin` row; external password. Own preferences plus vehicle, device and assignment changes. |
-| Sender | One random 32-byte device token. The database stores its SHA-256 digest. Can submit its own readings only. |
+| Sender | A random 32-byte token for one device. Hardware key digests persist in SQLite. [Browser pairing](devices.md#pairing-protocol) uses a five-minute single-use code and a temporary key, with digests in in-memory SQLite temporary tables. |
 
 The [session layer](../backend/src/auth.ts) reads the account role on the
 server and checks the origin of browser writes. Cookies refer to process-local

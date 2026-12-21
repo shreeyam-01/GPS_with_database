@@ -92,7 +92,15 @@ export function protectAdmin(
     return c.json({ authenticated: true, demoLogin, user } satisfies Session);
   }
 
-  for (const path of ["admin/*", "session", "register", "preferences", "password", "account"]) {
+  for (const path of [
+    "admin/*",
+    "sender/*",
+    "session",
+    "register",
+    "preferences",
+    "password",
+    "account",
+  ]) {
     app.use(`/api/${path}`, async (c, next) => {
       c.header("Cache-Control", "no-store");
       if (path === "admin/*" && required(c).user.role !== "admin")

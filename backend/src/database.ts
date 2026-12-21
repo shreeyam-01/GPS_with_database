@@ -47,7 +47,7 @@ export function openDatabase(filename: string, demo: boolean) {
   if (filename !== ":memory:") mkdirSync(dirname(filename), { recursive: true, mode: 0o700 });
   const db = new Database(filename, { create: true, strict: true });
   try {
-    db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;");
+    db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA temp_store=MEMORY;");
     db.transaction(() => {
       const current = db.query<{ user_version: number }, []>("PRAGMA user_version").get();
       if (!current?.user_version) {

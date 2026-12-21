@@ -184,6 +184,9 @@ format characters are excluded except ZWNJ and ZWJ.
 | `POST /vehicles` | `id`, `name`, `routeId` | `201` `{"ok":true}` |
 | `PUT /vehicles/:id` | `name`, `routeId` | `200` `{"ok":true}` |
 | `POST /devices` | `id`, `vehicleId` | `201` `{"token":"…"}` |
+| `POST /senders` | `id`, `vehicleId` (required) | `201` device created with `code`, `expiresAt`, `revision` |
+| `POST /devices/:id/pair` | — | `200` new `code`, `expiresAt`, `revision` |
+| `POST /devices/:id/cancel` | `code` | `200` `{"ok":true}` |
 | `PUT /devices/:id` | `vehicleId`, `enabled` | `200` `{"ok":true}` |
 | `POST /devices/:id/rotate` | — | `200` `{"token":"…"}` |
 | `DELETE /devices/:id` or `DELETE /vehicles/:id` | — | `200` `{"ok":true}` |
@@ -200,3 +203,38 @@ changes the assigned device's revision.
 Check missing records on `404`, duplicate IDs or occupied vehicles on `409`,
 and validation or unknown routes on `422`. After an uncertain write, inspect
 the fleet before retrying, especially for one-time token responses.
+
+## Pairing protocol
+
+Use an enabled, assigned device. Give the authorized sender the **ten-digit
+string** privately. Preserve any leading zeroes. Codes are valid for five
+minutes and single-use. Issuing another for the same device replaces the
+pending code. Until a code is redeemed, the current sender can keep working.
+At most 64 codes can be pending on a server.
+
+The following POST requests require the configured `Origin`. Use JSON,
+HTTPS, no cookies and no redirects. Keep codes and tokens out of URLs,
+logs and browser storage. Responses use `Cache-Control: no-store`.
+
+| Path | JSON body | Result |
+| --- | --- | --- |
+| `/api/sender/pair` | `code` | The assignment, a temporary `token` and `expiresAt` |
+| `/api/sender/verify` | `deviceId` + hardware Bearer header | The assignment only |
+| `/api/sender/stop` | `deviceId` + temporary Bearer header | End the matching temporary credential |
+
+An assignment includes `deviceId`, `revision`, `demo`, `vehicle` and `route`
+(code, mode and both endpoints). Confirm them before starting GPS. Send
+`If-Match: "revision-value"` with browser telemetry. A changed assignment
+stops reporting, even if a hardware token remains valid. Standalone hardware
+using the [existing protocol](#send-a-gps-fix) may omit that precondition.
+
+Redeeming a code **revokes the previous hardware token and browser sender**
+and clears the previous fix. To return to dedicated hardware, rotate the
+token. A temporary credential expires after 12 hours, on server restart,
+or on a device revision change. Stopping in the browser discards the key
+locally and requests server revocation. If offline, disable the device at
+the server to end access immediately. Code and temporary key digests live
+only in connection-local memory. Operator rows can include `pairingExpiresAt`
+and `senderExpiresAt` in Unix milliseconds. A credential can be valid before
+GPS starts; confirm service from **Last fix**. After 20 rejected code claims
+in one minute, the server returns `429` while that limit holds.

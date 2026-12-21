@@ -1,7 +1,15 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { Fleet, Network, Session, Snapshot, Telemetry } from "../packages/transit/src/types";
+import type {
+  Fleet,
+  Network,
+  PairedSender,
+  PairingCode,
+  Session,
+  Snapshot,
+  Telemetry,
+} from "../packages/transit/src/types";
 
 const executable = resolve("dist/aayo");
 const web = resolve("frontend/dist");
@@ -227,7 +235,25 @@ async function smoke(dir: string) {
     );
     // The per-device 250 ms minimum interval also survives a fast restart.
     await Bun.sleep(Math.max(0, state.sent + 250 - Date.now()));
-    await report(request, state.token, 27.70595);
+    const prior = await report(request, state.token, 27.70595);
+    const path = `/api/admin/devices/${device.id}/pair`;
+    const headers = { "If-Match": `"${gps.revision}"` };
+    const account = await signIn(request, rider);
+    await request(path, 403, {}, { ...headers, ...account.headers });
+    const issued = await request(path, 200, {}, { ...headers, ...admin.headers });
+    const { code } = (await issued.json()) as PairingCode;
+    const connection = await request("/api/sender/pair", 200, { code });
+    const sender = (await connection.json()) as PairedSender;
+    check(
+      !sender.demo && sender.vehicle.id === bus.id && sender.route.code === "B1",
+      "Wrong pairing",
+    );
+    await request("/api/sender/pair", 401, { code });
+    await request("/api/telemetry", 401, prior, { Authorization: `Bearer ${state.token}` });
+    const current = await report(request, sender.token, 27.70585);
+    const key = { Authorization: `Bearer ${sender.token}` };
+    await request("/api/sender/stop", 200, { deviceId: device.id }, key);
+    await request("/api/telemetry", 401, current, key);
   });
 }
 
@@ -236,7 +262,9 @@ mkdirSync(parent, { recursive: true });
 const dir = mkdtempSync(join(parent, "run-"));
 try {
   await smoke(dir);
-  console.log("Live smoke passed: mode safety, fleet, rider preferences, telemetry and restart.");
+  console.log(
+    "Live smoke passed: mode safety, fleet, rider preferences, telemetry, restart and pairing.",
+  );
 } catch (error) {
   // Never print request bodies, headers, child output or raw exceptions.
   console.error(

@@ -17,6 +17,9 @@ export const vehicleFields = z.strictObject({
 });
 export const vehicleInput = vehicleFields.extend({ id: identifier });
 export const deviceInput = z.strictObject({ id: identifier, vehicleId: identifier.nullable() });
+export const senderInput = z.strictObject({ id: identifier, vehicleId: identifier });
+export const senderId = z.strictObject({ deviceId: identifier });
+export const pairingInput = z.strictObject({ code: z.string().regex(/^\d{10}$/) });
 export const deviceFields = z.strictObject({
   enabled: z.boolean(),
   vehicleId: identifier.nullable(),

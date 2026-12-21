@@ -7,6 +7,8 @@ import {
   type Fleet,
   FRESH_MS,
   indexNetwork,
+  type PairedSender,
+  type PairingCode,
   type Snapshot,
   type Telemetry,
 } from "@aayo/transit";
@@ -15,6 +17,7 @@ import { createApi } from "../src/api";
 import { type Settings, settings } from "../src/config";
 import { openDatabase } from "../src/database";
 import { FleetStore, issueToken, RETENTION_MS } from "../src/fleet";
+import { CODE_MS, SENDER_MS } from "../src/pairing";
 
 const passphrase = issueToken();
 const bus = { id: "Ba-21", name: "Valley Bus 21", routeId: "B1" };
@@ -73,7 +76,7 @@ function fixture(filename = ":memory:", config = live) {
     if (header) cookie = header.split(";")[0];
     return result;
   }
-  const report = (token: string, overrides: Partial<Telemetry> = {}) => {
+  const report = (token: string, overrides: Partial<Telemetry> = {}, revision?: string) => {
     const fix: Telemetry = {
       deviceId: gps.id,
       latitude: 27.70615,
@@ -83,7 +86,10 @@ function fixture(filename = ":memory:", config = live) {
       headingDegrees: 175,
       ...overrides,
     };
-    return request("/api/telemetry", "POST", fix, { Authorization: `Bearer ${token}` });
+    return request("/api/telemetry", "POST", fix, {
+      Authorization: `Bearer ${token}`,
+      ...(revision && { "If-Match": `"${revision}"` }),
+    });
   };
   const status = async () => (await (await request("/api/live")).json()) as Snapshot;
   const fleet = async () => (await (await admin("fleet")).json()) as Fleet;
@@ -150,6 +156,177 @@ describe("operator access", () => {
     expect((await login("")).status).toBe(429);
     tick(60_001);
     expect((await login("")).status).toBe(200);
+  });
+});
+
+describe("foreground sender pairing", () => {
+  const device = `devices/${gps.id}`;
+  const data = { deviceId: gps.id };
+  const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+  const claim = "/api/sender/pair";
+  const verify = "/api/sender/verify";
+  const stop = "/api/sender/stop";
+
+  test("one claim replaces a hardware key and the previous fix before a phone starts sharing", async () => {
+    const { store, admin, login, request, report, tick, status, fleet } = fixture();
+    const key = register(store);
+    expect((await admin("senders", "POST", gps)).status).toBe(401);
+    expect((await admin(`${device}/pair`, "POST")).status).toBe(401);
+    expect((await request(verify, "POST", data, auth(issueToken()))).status).toBe(401);
+    const prior = await request(verify, "POST", data, auth(key));
+    expect(prior.headers.get("Cache-Control")).toBe("no-store");
+    const assignment = (await prior.json()) as PairedSender;
+    expect(assignment.vehicle).toEqual(bus);
+    expect(assignment.route).toMatchObject({
+      mode: "bus",
+      code: "B1",
+      from: { id: "ratna-park" },
+      to: { id: "bhaktapur" },
+    });
+    expect(assignment.token).toBeUndefined();
+    expect((await report(key, {}, assignment.revision)).status).toBe(202);
+    expect((await status()).vehicles).toHaveLength(1);
+
+    await login();
+    expect((await request(`/api/admin/${device}/pair`, "POST")).status).toBe(428);
+    const issued = await admin(`${device}/pair`, "POST");
+    expect(issued.headers.get("Cache-Control")).toBe("no-store");
+    const { code, expiresAt, revision } = (await issued.json()) as PairingCode;
+    expect(code).toMatch(/^\d{10}$/);
+    expect(expiresAt).toBe(start + CODE_MS);
+    expect(revision).toBe(assignment.revision);
+    expect((await fleet()).devices[0].pairingExpiresAt).toBe(expiresAt);
+    expect(
+      (await request(claim, "POST", { code }, { Origin: "https://unrelated.example" })).status,
+    ).toBe(403);
+    expect((await request(claim, "POST", { code, routeId: "B2" })).status).toBe(422);
+    expect((await request(claim, "POST", { code: "123" })).status).toBe(422);
+    tick(500);
+    expect((await report(key)).status).toBe(202);
+    const claims = await Promise.all(
+      [1, 2].map(() => request(claim, "POST", { code }, { Cookie: "" })),
+    );
+    expect(claims.map((r) => r.status).sort()).toEqual([200, 401]);
+    const result = claims.find((r) => r.ok);
+    expect(result?.headers.get("Cache-Control")).toBe("no-store");
+    expect(result?.headers.has("Set-Cookie")).toBe(false);
+    const paired = (await result?.json()) as PairedSender;
+    expect(paired).toMatchObject({
+      vehicle: bus,
+      route: assignment.route,
+      deviceId: gps.id,
+      expiresAt: start + 500 + SENDER_MS,
+      demo: false,
+    });
+    expect(paired.revision).not.toBe(assignment.revision);
+    expect(paired.token).toHaveLength(43);
+    expect((await status()).vehicles).toEqual([]);
+    expect((await report(key)).status).toBe(401);
+    expect((await report(paired.token, {}, assignment.revision)).status).toBe(409);
+    expect((await report(paired.token, {}, paired.revision)).status).toBe(202);
+    const updated = await fleet();
+    expect(updated.devices[0].senderExpiresAt).toBe(paired.expiresAt);
+    expect(updated.devices[0].pairingExpiresAt).toBeUndefined();
+    expect(updated.events[0].action).toBe("Sender paired");
+    tick(1000);
+    const snapshot = await status();
+    expect(snapshot.vehicles[0]).toMatchObject(bus);
+    for (const item of [key, paired.token, code]) {
+      expect(JSON.stringify(updated).includes(item)).toBe(false);
+      expect(JSON.stringify(snapshot).includes(item)).toBe(false);
+    }
+    expect((await request(stop, "POST", data, auth(key))).status).toBe(200);
+    expect((await report(paired.token)).status).toBe(202);
+    expect((await request(stop, "POST", data, auth(paired.token))).status).toBe(200);
+    expect((await report(paired.token)).status).toBe(401);
+    expect((await fleet()).devices[0].senderExpiresAt).toBeUndefined();
+  });
+
+  test("the operator can add a paired sender directly, cancel, replace and expire a code", async () => {
+    const { store, login, admin, report, request, tick, fleet } = fixture();
+    store.saveVehicle(bus, true, start);
+    await login();
+    const added = await admin("senders", "POST", gps);
+    expect(added.status).toBe(201);
+    expect((await admin("senders", "POST", { ...gps, id: "another" })).status).toBe(409);
+    const original = (await added.json()) as PairingCode;
+    expect(Object.keys(original).sort()).toEqual(["code", "expiresAt", "revision"]);
+    const issue = async () => (await (await admin(`${device}/pair`, "POST")).json()) as PairingCode;
+    const pair = ({ code }: PairingCode) => request(claim, "POST", { code });
+    const cancel = ({ code }: PairingCode) => admin(`${device}/cancel`, "POST", { code });
+    const replacement = await issue();
+    expect((await cancel(original)).status).toBe(409);
+    expect((await pair(original)).status).toBe(401);
+    expect((await cancel(replacement)).status).toBe(200);
+    expect((await pair(replacement)).status).toBe(401);
+    const expired = await issue();
+    tick(CODE_MS);
+    expect((await pair(expired)).status).toBe(401);
+    expect((await fleet()).devices[0].pairingExpiresAt).toBeUndefined();
+    const first = (await (await pair(await issue())).json()) as PairedSender;
+    const next = await issue();
+    expect((await report(first.token)).status).toBe(202);
+    const second = (await (await pair(next)).json()) as PairedSender;
+    expect((await report(first.token)).status).toBe(401);
+    tick(SENDER_MS - 1);
+    expect((await report(second.token)).status).toBe(202);
+    tick(1);
+    expect((await report(second.token)).status).toBe(401);
+    store.prune(start + CODE_MS + SENDER_MS);
+    expect(store.db.query("SELECT * FROM temp.sender_sessions").all()).toHaveLength(0);
+  });
+
+  test("a changed vehicle or disabled device invalidates pending codes, confirmations and sessions", async () => {
+    const { store, login, admin, request, report } = fixture();
+    const key = register(store);
+    await login();
+    const issue = async () => (await (await admin(`${device}/pair`, "POST")).json()) as PairingCode;
+    const pending = await issue();
+    const reroute = (routeId: string) =>
+      admin(`vehicles/${bus.id}`, "PUT", { name: bus.name, routeId });
+    await reroute("B2");
+    expect((await request(claim, "POST", { code: pending.code })).status).toBe(401);
+    expect((await report(key, {}, pending.revision)).status).toBe(409);
+    const { code } = await issue();
+    const paired = (await (await request(claim, "POST", { code })).json()) as PairedSender;
+    expect(paired.vehicle.routeId).toBe("B2");
+    expect((await report(paired.token)).status).toBe(202);
+    await reroute("B1");
+    expect((await report(paired.token)).status).toBe(401);
+    const changed = await issue();
+    await admin(device, "PUT", { enabled: false, vehicleId: bus.id });
+    expect((await admin(`${device}/pair`, "POST")).status).toBe(409);
+    await admin(device, "PUT", { enabled: true, vehicleId: bus.id });
+    expect((await request(claim, "POST", { code: changed.code })).status).toBe(401);
+    await admin(device, "PUT", { enabled: true, vehicleId: null });
+    expect((await admin(`${device}/pair`, "POST")).status).toBe(409);
+  });
+
+  test("failed claims are bounded, then the minute window clears", async () => {
+    const { request, tick } = fixture();
+    const invalid = () => request(claim, "POST", { code: "0000000000" });
+    for (let i = 0; i < 20; i++) expect((await invalid()).status).toBe(401);
+    expect((await invalid()).status).toBe(429);
+    tick(60_000);
+    expect((await invalid()).status).toBe(401);
+  });
+
+  test("a restart preserves device registration but no browser key or pending code", async () => {
+    const parent = `.artifacts/database/${new Date().toISOString().slice(0, 10)}`;
+    mkdirSync(parent, { recursive: true });
+    const dir = mkdtempSync(join(parent, "sender-"));
+    close.push(() => rmSync(dir, { recursive: true, force: true }));
+    const file = join(dir, "pilot.sqlite");
+    const { store } = fixture(file);
+    store.saveVehicle(bus, true, start);
+    const first = store.addSender(gps.id, bus.id, start);
+    const sender = store.redeem(first.code, start);
+    const next = store.pairDevice(gps.id, start, `"${sender.revision}"`);
+    close.pop()?.();
+    const fresh = fixture(file);
+    expect(fresh.store.fleet(start).devices[0].id).toBe(gps.id);
+    expect((await fresh.report(sender.token)).status).toBe(401);
+    expect((await fresh.request(claim, "POST", { code: next.code })).status).toBe(401);
   });
 });
 

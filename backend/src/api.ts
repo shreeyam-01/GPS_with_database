@@ -9,10 +9,19 @@ import {
   deviceFields,
   deviceInput,
   jsonBody,
+  pairingInput,
+  senderId,
+  senderInput,
   telemetry,
   vehicleFields,
   vehicleInput,
 } from "./validation";
+
+function bearer(header: string | undefined) {
+  const match = header?.match(/^Bearer ([A-Za-z0-9_-]{43})$/i);
+  if (!match) throw new Problem(401, "Device token required.");
+  return match[1];
+}
 
 export function createApi(
   store: FleetStore,
@@ -80,14 +89,28 @@ export function createApi(
     return cached.send(c);
   });
   app.post("/api/telemetry", async (c) => {
-    const match = c.req.header("Authorization")?.match(/^Bearer ([A-Za-z0-9_-]{43})$/i);
-    if (!match) throw new Problem(401, "Device token required.");
+    const token = bearer(c.req.header("Authorization"));
     const input = await jsonBody(c, telemetry);
-    const status = store.ingest(input, match[1], clock());
+    const status = store.ingest(input, token, clock(), c.req.header("If-Match"));
     return c.json({ status }, 202);
   });
 
   protectAdmin(app, config, clock, store.db, store.network);
+  app.post("/api/sender/pair", async (c) => {
+    const { code } = await jsonBody(c, pairingInput);
+    return c.json(store.redeem(code, clock()));
+  });
+  app.post("/api/sender/verify", async (c) => {
+    const token = bearer(c.req.header("Authorization"));
+    const { deviceId } = await jsonBody(c, senderId);
+    return c.json(store.pairing.verify(deviceId, token));
+  });
+  app.post("/api/sender/stop", async (c) => {
+    const token = bearer(c.req.header("Authorization"));
+    const { deviceId } = await jsonBody(c, senderId);
+    store.pairing.stop(deviceId, token);
+    return c.json({ ok: true });
+  });
   app.get("/api/admin/fleet", (c) => jsonResource(store.fleet(clock()), "no-store")(c));
   app.post("/api/admin/vehicles", async (c) => {
     store.saveVehicle(await jsonBody(c, vehicleInput), true, clock());
@@ -110,6 +133,18 @@ export function createApi(
   app.post("/api/admin/devices", async (c) => {
     const { id, vehicleId } = await jsonBody(c, deviceInput);
     return c.json(store.addDevice(id, vehicleId, clock()), 201);
+  });
+  app.post("/api/admin/senders", async (c) => {
+    const { id, vehicleId } = await jsonBody(c, senderInput);
+    return c.json(store.addSender(id, vehicleId, clock()), 201);
+  });
+  app.post("/api/admin/devices/:id/pair", (c) =>
+    c.json(store.pairDevice(c.req.param("id"), clock(), c.req.header("If-Match"))),
+  );
+  app.post("/api/admin/devices/:id/cancel", async (c) => {
+    const { code } = await jsonBody(c, pairingInput);
+    store.cancelPairing(c.req.param("id"), code, clock(), c.req.header("If-Match"));
+    return c.json({ ok: true });
   });
   app.put("/api/admin/devices/:id", async (c) => {
     const { enabled, vehicleId } = await jsonBody(c, deviceFields);

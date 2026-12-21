@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-import { createHash, randomBytes } from "node:crypto";
 import {
   EXPIRE_MS,
   type Fleet,
@@ -14,9 +13,9 @@ import {
   type Vehicle,
 } from "@aayo/transit";
 import { Problem } from "./errors";
+import { digest, issueToken, Pairing } from "./pairing";
 
-export const issueToken = () => randomBytes(32).toString("base64url");
-const digest = (token: string) => createHash("sha256").update(token).digest("hex");
+export { issueToken };
 export const RETENTION_MS = 86_400_000;
 export type VirtualUnit = {
   vehicle: Vehicle;
@@ -25,6 +24,7 @@ export type VirtualUnit = {
   departAt?: (time: number) => number | undefined;
 };
 type Assignment = {
+  revision: string;
   vehicleId: string | null;
   routeId: string | null;
   assignedAt: number;
@@ -39,12 +39,15 @@ type Assignment = {
 };
 
 const assignmentSql = `
-  SELECT d.vehicle_id AS vehicleId, v.route_id AS routeId, d.assigned_at AS assignedAt,
+  SELECT d.revision,d.vehicle_id AS vehicleId, v.route_id AS routeId, d.assigned_at AS assignedAt,
          f.recorded_at AS lastFix, f.received_at AS receivedAt, f.direction, f.lon, f.lat, f.speed, f.heading,
          f.off_route AS offRoute
   FROM devices d LEFT JOIN vehicles v ON v.id=d.vehicle_id
   LEFT JOIN fixes f ON f.device_id=d.id
-  WHERE d.id=? AND d.token_hash=? AND d.enabled=1`;
+  WHERE d.id=? AND d.enabled=1 AND (d.token_hash=? OR EXISTS (
+    SELECT 1 FROM temp.sender_sessions s WHERE s.device_id=d.id AND s.revision=d.revision
+    AND s.token_hash=? AND s.expires_at>?
+  ))`;
 
 const saveSql = `
   INSERT INTO fixes(device_id,recorded_at,received_at,lon,lat,speed,heading,distance,direction,off_route,shape_version)
@@ -68,8 +71,12 @@ const snapshotSql = `
 
 const deviceSql = `
   SELECT d.id, d.revision, d.vehicle_id AS vehicleId, d.enabled, d.simulated,
-         f.recorded_at AS lastFix, f.off_route AS offRoute
-  FROM devices d LEFT JOIN fixes f ON f.device_id=d.id ORDER BY d.id`;
+         f.recorded_at AS lastFix, f.off_route AS offRoute,
+         c.expires_at AS pairingExpiresAt, s.expires_at AS senderExpiresAt
+  FROM devices d LEFT JOIN fixes f ON f.device_id=d.id
+  LEFT JOIN temp.sender_codes c ON c.device_id=d.id AND c.revision=d.revision AND c.expires_at>?
+  LEFT JOIN temp.sender_sessions s ON s.device_id=d.id AND s.revision=d.revision AND s.expires_at>?
+  ORDER BY d.id`;
 
 type DeviceRow = {
   id: string;
@@ -79,17 +86,21 @@ type DeviceRow = {
   simulated: number;
   lastFix: number | null;
   offRoute: number | null;
+  pairingExpiresAt: number | null;
+  senderExpiresAt: number | null;
 };
 
 /** Callers validate the wire format; this layer owns fleet invariants and writes. */
 export class FleetStore {
   revision = 0;
+  readonly pairing: Pairing;
   private readonly shapes = new Map<string, { line: Line; version: string }>();
   private departures = new Map<string, NonNullable<VirtualUnit["departAt"]>>();
   constructor(
     readonly db: Database,
     readonly network: TransitIndex,
   ) {
+    this.pairing = new Pairing(db, network);
     for (const [id, line] of network.lines) {
       this.shapes.set(id, {
         line,
@@ -173,12 +184,16 @@ export class FleetStore {
       throw new Problem(409, "Unassign the existing device first.");
   }
 
+  private audit(action: string, subject: string, now: number) {
+    this.db.run("INSERT INTO events(at,action,subject) VALUES (?,?,?)", [now, action, subject]);
+    this.db.run("DELETE FROM events WHERE id <= (SELECT MAX(id) - 500 FROM events)");
+  }
+
   private change<T>(action: string, subject: string, now: number, fn: () => T) {
     const value = this.db
       .transaction(() => {
         const result = fn();
-        this.db.run("INSERT INTO events(at,action,subject) VALUES (?,?,?)", [now, action, subject]);
-        this.db.run("DELETE FROM events WHERE id <= (SELECT MAX(id) - 500 FROM events)");
+        this.audit(action, subject, now);
         return result;
       })
       .immediate();
@@ -227,17 +242,46 @@ export class FleetStore {
     });
   }
 
+  private insertDevice(id: string, vehicleId: string | null, now: number) {
+    this.assertEditable("devices", id, true);
+    this.checkAssignment(vehicleId);
+    const token = issueToken();
+    this.db.run(
+      "INSERT INTO devices(id,token_hash,vehicle_id,assigned_at,revision) VALUES(?,?,?,?,lower(hex(randomblob(16))))",
+      [id, digest(token), vehicleId, now],
+    );
+    return { token };
+  }
+
   addDevice(id: string, vehicleId: string | null, now: number) {
-    return this.change("Device added", id, now, () => {
-      this.assertEditable("devices", id, true);
-      this.checkAssignment(vehicleId);
-      const token = issueToken();
-      this.db.run(
-        "INSERT INTO devices(id,token_hash,vehicle_id,assigned_at,revision) VALUES(?,?,?,?,lower(hex(randomblob(16))))",
-        [id, digest(token), vehicleId, now],
-      );
-      return { token };
+    return this.change("Device added", id, now, () => this.insertDevice(id, vehicleId, now));
+  }
+
+  addSender(id: string, vehicleId: string, now: number) {
+    return this.change("Sender added", id, now, () => {
+      this.insertDevice(id, vehicleId, now);
+      return this.pairing.issue(id, now);
     });
+  }
+
+  pairDevice(id: string, now: number, expected?: string) {
+    return this.change("Pairing code issued", id, now, () => {
+      this.checkRevision("devices", id, expected);
+      return this.pairing.issue(id, now);
+    });
+  }
+
+  cancelPairing(id: string, code: string, now: number, expected?: string) {
+    this.change("Pairing cancelled", id, now, () => {
+      this.checkRevision("devices", id, expected);
+      this.pairing.cancel(id, code);
+    });
+  }
+
+  redeem(code: string, now: number) {
+    const result = this.pairing.redeem(code, now, (id) => this.audit("Sender paired", id, now));
+    this.revision++;
+    return result;
   }
 
   updateDevice(
@@ -311,7 +355,7 @@ export class FleetStore {
     this.revision++;
   }
 
-  ingest(fix: Telemetry, token: string, now: number) {
+  ingest(fix: Telemetry, token: string, now: number, expected?: string) {
     const {
       deviceId,
       longitude: lon,
@@ -331,9 +375,11 @@ export class FleetStore {
     return this.db
       .transaction(() => {
         const row = this.db
-          .query<Assignment, [string, string]>(assignmentSql)
-          .get(deviceId, hashed);
+          .query<Assignment, [string, string, string, number]>(assignmentSql)
+          .get(deviceId, hashed, hashed, now);
         if (!row) throw new Problem(401, "Invalid or disabled device.");
+        if (expected !== undefined && expected !== `"${row.revision}"`)
+          throw new Problem(409, "The device assignment changed.");
         if (!row.vehicleId || !row.routeId) throw new Problem(409, "Device is not assigned.");
         if (recorded < row.assignedAt || (row.lastFix !== null && recorded < row.lastFix)) {
           throw new Problem(409, "Fix predates the assignment or latest observation.");
@@ -397,7 +443,7 @@ export class FleetStore {
         "SELECT id,name,route_id AS routeId,simulated,revision FROM vehicles ORDER BY id",
       )
       .all();
-    const devices = this.db.query<DeviceRow, []>(deviceSql).all();
+    const devices = this.db.query<DeviceRow, [number, number]>(deviceSql).all(now, now);
     const events = this.db
       .query<Fleet["events"][number], []>(
         "SELECT at,action,subject FROM events ORDER BY id DESC LIMIT 100",
@@ -411,12 +457,15 @@ export class FleetStore {
         enabled: Boolean(d.enabled),
         simulated: Boolean(d.simulated),
         offRoute: Boolean(d.offRoute),
+        pairingExpiresAt: d.pairingExpiresAt ?? undefined,
+        senderExpiresAt: d.senderExpiresAt ?? undefined,
       })),
       events,
     };
   }
 
   prune(now: number) {
+    this.pairing.prune(now);
     this.db.run("DELETE FROM fixes WHERE recorded_at < ?", [now - RETENTION_MS]);
   }
 }
