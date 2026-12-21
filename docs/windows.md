@@ -38,10 +38,9 @@ with access to this local service can open the demo operator. Keep it private.
 
 ## Use a phone
 
-`127.0.0.1` always means the device you're using. On a phone that address
-points to the phone itself. Use the operator's trusted HTTPS address on
-a phone. For setup see `docs/deployment.md` inside `source.zip`. Never
-forward the passwordless demo to a network.
+For everyday use, open the operator's trusted HTTPS address on your phone.
+For setup see `docs/deployment.md` inside `source.zip`. `127.0.0.1` points
+to the device you're holding. Never expose the passwordless demo on a network.
 
 - **Rider:** open the map without signing in. Pick a stop, or use **Nearest
   stop**. Select **Where to?** to see direct rides. Drag the handle up for
@@ -53,6 +52,36 @@ forward the passwordless demo to a network.
 - **Passenger suggestion:** if the driver or office has opted in, use the
   vehicle's **Leave a private suggestion** link or scan the sign inside it.
   Check the vehicle and recipient before sending. See `docs/suggestions.md`.
+
+### Try the demo on Android over USB
+
+For a quick preview on the PC, open the demo in Edge, press **F12**, then
+**Ctrl+Shift+M** and pick a phone size. To use an Android touchscreen with
+the same simulated fleet, Chrome can connect the two devices by USB.
+Use only your own trusted test phone and PC. USB debugging gives the PC
+control of the phone. Other apps on the phone can also reach the demo.
+
+1. Leave the demo running. Note the number after `127.0.0.1:` in its
+   window. This example uses `38723`; substitute your number throughout.
+2. Enable USB debugging in Android Developer options. Connect a data cable,
+   unlock the phone, open Chrome and approve the prompt for this PC only.
+3. Open `chrome://inspect/#devices` in **Chrome on the PC**. Check
+   **Discover USB devices**. When the phone appears, click **Port forwarding**.
+4. Set **Port** to `38723` and **IP address and port** to `127.0.0.1:38723`.
+   Use only this mapping. Check **Enable port forwarding** and click **Done**.
+5. In **Chrome on the phone**, open `http://127.0.0.1:38723/`. Try **Watch
+   a bus** or **Routes → Coverage → East → Nagarkot**. To test pairing,
+   get a code on the PC and open `/tracker` at the same address on the
+   phone. Choose **Cancel and disconnect** after checking the vehicle.
+   No location permission is needed for this exercise.
+6. Close the demo tabs, remove the mapping, stop Aayo, unplug the phone
+   and disable USB debugging. Revoke the debugging authorization if needed.
+
+If the phone does not appear, see Chrome's
+[USB troubleshooting](https://developer.chrome.com/docs/devtools/remote-debugging/)
+and [port forwarding guide](https://developer.chrome.com/docs/devtools/remote-debugging/local-server/).
+The local test used an Android emulator and the same forwarding protocol.
+The Windows USB driver, cable and physical phone still need a hands-on test.
 
 ## Verify or rebuild
 

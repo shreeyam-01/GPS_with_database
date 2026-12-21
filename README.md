@@ -24,6 +24,8 @@ the system for travel.
 **Windows x64:** [Extract the review build and double-click Aayo-Demo.exe](docs/windows.md).
 It includes the map and 530 vehicles. Click **Watch a bus** at Ratna Park.
 Closing the console discards the demo database.
+The [phone guide](docs/windows.md#use-a-phone) covers rider and sender
+steps, including a private Android preview over USB.
 
 ### Run from source
 

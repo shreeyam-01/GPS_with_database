@@ -8,7 +8,8 @@ this page or location permission.
    route and gives you a private ten-digit code. Open `/tracker` on the
    operator's HTTPS site, or use the phone camera to scan the sender page
    address. Verify the site address before entering anything. You need no
-   operator password. `127.0.0.1` on a PC cannot serve a separate phone.
+   operator password. A PC's `127.0.0.1` address is local to that PC. For
+   a simulation with GPS off, see the [Android USB walkthrough](windows.md#try-the-demo-on-android-over-usb).
 2. Choose **नेपाली** for Nepali. Enter the digits, including any leading zeroes.
    Both `0123456789` and `०१२३४५६७८९` work, with or without spaces. Select
    **Pair device** within five minutes. This replaces the previous sender,
