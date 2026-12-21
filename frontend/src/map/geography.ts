@@ -94,6 +94,11 @@ export async function loadGeography() {
 }
 export type GeographyPaths = Awaited<ReturnType<typeof loadGeography>>;
 
+// Drawing both layers can stall Android WebView long enough to turn the
+// next tap into a long press. Limit the software canvas hint to WebView:
+// applying it to every touch device slowed panning in WebKit.
+const androidWebView = globalThis.navigator?.userAgent.includes("; wv)");
+
 export function setup(canvas: HTMLCanvasElement, size: Size, view: Camera) {
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const width = Math.round(size.width * ratio),
@@ -102,7 +107,7 @@ export function setup(canvas: HTMLCanvasElement, size: Size, view: Camera) {
     canvas.width = width;
     canvas.height = height;
   }
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", androidWebView ? { willReadFrequently: true } : undefined);
   if (!ctx) return null;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, size.width, size.height);

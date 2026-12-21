@@ -6,6 +6,33 @@ const streetLayer = /\/assets\/streets-[a-f0-9]{16}\.json$/;
 const localTile = /\/assets\/local-[a-f0-9]{16}\.json$/;
 const detailTile = /\/assets\/detail-[a-f0-9]{16}\.json$/;
 
+test("only the Android WebView user agent opts both map layers into software drawing", async ({
+  browser,
+  baseURL,
+  page,
+}) => {
+  // Verify the hint on the original contexts. Timing a tap requires a real WebView.
+  const hints = async (tab: Page) => {
+    await tab.goto("/");
+    const layers = tab.locator(".map-surface canvas");
+    await expect(layers.first()).toHaveAttribute("style", /width:/);
+    return layers.evaluateAll((canvases: HTMLCanvasElement[]) =>
+      canvases.map((canvas) => canvas.getContext("2d")?.getContextAttributes().willReadFrequently),
+    );
+  };
+  expect(await hints(page)).toEqual([false, false]);
+  for (const webView of [false, true]) {
+    const token = webView ? "; wv" : "";
+    const userAgent = `Mozilla/5.0 (Linux; Android 10; K${token}) AppleWebKit/537.36 Chrome/145.0.0.0 Mobile Safari/537.36`;
+    const phone = await browser.newPage({ baseURL, userAgent, hasTouch: true });
+    try {
+      expect(await hints(phone)).toEqual([webView, webView]);
+    } finally {
+      await phone.close();
+    }
+  }
+});
+
 test("the map defers street detail and reuses both layers without external requests", async ({
   page,
   baseURL,
