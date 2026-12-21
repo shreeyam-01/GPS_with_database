@@ -25,7 +25,7 @@ import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Empty, type Favorites, icons, LoadingVehicles, Save, VehicleRow } from "./common";
 import { useLanguage } from "./language";
 import type { Selection } from "./navigation";
-import { type Feed, useNetwork } from "./network";
+import { type Feed, useDepartureTimer, useNetwork } from "./network";
 import { laterRide } from "./scheduled";
 import { VehicleProgress } from "./VehicleProgress";
 
@@ -98,14 +98,19 @@ export function LineDetails({
       ? stops.find((s, i) => i > start && s.id === selection.alight && times.has(s.id))
       : undefined;
   const alightAt = alight && times.get(alight.id);
+  let deadline = scheduled?.departAt ?? current[0]?.departAt;
   if (!vehicle) {
     for (const stop of stops) {
       const departure = feed.board
         .get(stop.id)
         ?.find((a) => a.line === line && a.direction === direction);
-      if (departure) times.set(stop.id, departure.at);
+      if (departure) {
+        times.set(stop.id, departure.at);
+        if (deadline === undefined || departure.at < deadline) deadline = departure.at;
+      }
     }
   }
+  useDepartureTimer(feed, deadline);
   const timelineLabel = scheduled
     ? t("Scheduled trip", "निर्धारित यात्रा")
     : !times.size
@@ -207,7 +212,7 @@ export function LineDetails({
             </>
           ) : next ? (
             <VehicleProgress
-              clock={feed.clock}
+              clock={feed.motionClock}
               line={line}
               vehicle={vehicle}
               next={predictions[0].stop}

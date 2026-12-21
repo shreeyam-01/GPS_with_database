@@ -19,7 +19,7 @@ import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Empty } from "./common";
 import { DirectRides } from "./DirectRides";
 import { useLanguage } from "./language";
-import type { Feed } from "./network";
+import { type Feed, useDepartureTimer } from "./network";
 import { PlanStops } from "./PlanStops";
 
 type Props = {
@@ -55,6 +55,7 @@ export function Planner({
 }: Props) {
   const { t, name, changeAt, mode, time, min, money, when } = useLanguage();
   const { loading, now, board } = feed;
+  useDepartureTimer(feed, from && to ? board.get(from.id)?.[0]?.at : undefined);
   const current = options[active];
   const single = current?.legs.length === 1 ? current.legs[0] : undefined;
   const bestRide =

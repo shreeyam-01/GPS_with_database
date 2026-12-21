@@ -13,7 +13,8 @@ export const POLL_MS = 5_000;
 // One simulator reporting interval plus one rider polling interval.
 const horizon = 15_000;
 export type Clock = { server: number; received: number };
-export const serverNow = (clock: Clock) => clock.server + Math.max(0, Date.now() - clock.received);
+export const serverNow = (clock: Clock, time = Date.now()) =>
+  clock.server + Math.max(0, time - clock.received);
 
 function ahead(line: Line, distance: number, direction: number, tolerance: number) {
   if (direction === 1) return line.offsets.find((p) => p > distance + tolerance);

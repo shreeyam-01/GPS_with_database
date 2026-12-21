@@ -508,7 +508,7 @@ export function Rider() {
         </button>
         <div className="map-frame" inert={covered} aria-hidden={covered}>
           <TransitMap
-            clock={feed.clock}
+            clock={feed.motionClock}
             animate={animate && allowMotion && !covered && !info && !search && !coverage && !nearby}
             lines={lines}
             vehicles={visible}

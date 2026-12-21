@@ -11,13 +11,14 @@ import { RefreshCw } from "lucide-react";
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
 } from "react";
-import { POLL_MS } from "../map/motion";
+import { POLL_MS, serverNow } from "../map/motion";
 import { liveQuery, networkQuery } from "../queries";
 import { useLanguage } from "./language";
 
@@ -77,25 +78,25 @@ export function useFeed(index: TransitIndex) {
       void client.invalidateQueries({ queryKey: ["network"] }, { cancelRefetch: false });
   }, [client, index.version, online, query.data]);
   const snapshot = mismatch ? undefined : query.data;
+  const unavailable = !online || query.isError || mismatch;
+  // A lost connection freezes simulated motion, but the clock for expiring
+  // boarding and alighting instructions still runs from the last snapshot.
   const clock = useMemo(
-    () =>
-      snapshot && online && !query.isError
-        ? { server: snapshot.time, received: query.dataUpdatedAt }
-        : undefined,
-    [snapshot, online, query.isError, query.dataUpdatedAt],
+    () => (snapshot ? { server: snapshot.time, received: query.dataUpdatedAt } : undefined),
+    [snapshot, query.dataUpdatedAt],
   );
   const [wallTime, setWallTime] = useState(Date.now);
+  const updateTime = useCallback(() => setWallTime(Date.now()), []);
   useEffect(() => {
-    const update = () => setWallTime(Date.now());
-    const timer = window.setInterval(update, 5000);
-    document.addEventListener("visibilitychange", update);
+    const timer = window.setInterval(updateTime, POLL_MS);
+    document.addEventListener("visibilitychange", updateTime);
     return () => {
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", update);
+      document.removeEventListener("visibilitychange", updateTime);
     };
-  }, []);
+  }, [updateTime]);
   // Advance even if polling fails. A handset's clock can be minutes ahead of a GPS clock.
-  const now = snapshot ? snapshot.time + Math.max(0, wallTime - query.dataUpdatedAt) : wallTime;
+  const now = clock ? serverNow(clock, wallTime) : wallTime;
   const data = useMemo(() => {
     const vehicles = (snapshot?.vehicles ?? []).filter(
       (v) => index.lines.has(v.routeId) && now - v.recordedAt <= EXPIRE_MS,
@@ -107,12 +108,24 @@ export function useFeed(index: TransitIndex) {
   return {
     ...data,
     clock,
+    motionClock: unavailable ? undefined : clock,
     now,
+    updateTime,
     mismatch,
-    unavailable: !online || query.isError || mismatch,
+    unavailable,
     loading: query.isPending && online,
     retry: query.refetch,
   };
 }
 
 export type Feed = ReturnType<typeof useFeed>;
+
+/** Recompute the visible departures just after the last boarding instant.
+ * Only the next deadline before the regular refresh needs a timer. */
+export function useDepartureTimer({ clock, now, updateTime }: Feed, at?: number) {
+  useEffect(() => {
+    if (!clock || at === undefined || at - now > POLL_MS) return;
+    const timer = window.setTimeout(updateTime, at - serverNow(clock) + 1);
+    return () => window.clearTimeout(timer);
+  }, [clock, now, updateTime, at]);
+}

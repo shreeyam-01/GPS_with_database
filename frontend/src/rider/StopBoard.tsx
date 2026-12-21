@@ -17,7 +17,7 @@ import {
 import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Empty, type Favorites, type Filter, ModeFilter, Save } from "./common";
 import { useLanguage } from "./language";
-import { type Feed, useNetwork } from "./network";
+import { type Feed, useDepartureTimer, useNetwork } from "./network";
 
 type Props = {
   stop: Stop;
@@ -75,6 +75,7 @@ export function StopBoard({
   const { index } = useNetwork();
   const moving = movingNearby(feed, index, stop, filter);
   const board = feed.board.get(stop.id) ?? [];
+  useDepartureTimer(feed, board[0]?.at);
   const groups = new Map<string, Arrival[]>();
   for (const a of board) {
     if (filter !== "all" && a.line.route.mode !== filter) continue;

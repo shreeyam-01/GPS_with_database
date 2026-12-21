@@ -600,6 +600,118 @@ test("tapping the same bus reopens the ride with its updated boarding time and d
   await expect(card).toContainText("Get off at Tinkune");
 });
 
+test("GPS progress and the boarding stop agree when the fix is just past the pin", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const line = indexNetwork(network).lines.get("B1");
+  if (!line) throw new Error("Missing pilot bus");
+  const stop = line.offsets[line.route.stops.indexOf("new-baneshwor")];
+  const time = Date.now();
+  const snapshot: Snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [vehicle(line, "west", time, stop - 3, -1)],
+  };
+  await serve(page, network, snapshot);
+  await page.goto("/plan?from=new-baneshwor&to=babar-mahal&direct=true");
+  const trip = panel(page);
+  await trip.getByRole("button", { name: /Valley west Departs/ }).click();
+  const card = trip.locator(".vehicle-card");
+  const next = trip.locator(".timeline-row.next");
+  const progress = card.locator(".ride-progress");
+  const report = async (past: number, speed: number) => {
+    snapshot.time += 5000;
+    snapshot.vehicles = [{ ...vehicle(line, "west", snapshot.time, stop - past, -1), speed }];
+    await page.clock.fastForward(5100);
+    await expect(progress).toContainText(`${speed} km/h`);
+  };
+  const atStop = async () => {
+    await expect(card).toContainText("Board at New Baneshwor");
+    await expect(next).toContainText("New Baneshwor");
+    await expect(progress).toContainText("Next New Baneshwor");
+    await expect(progress.locator("strong")).toHaveText("0 m");
+  };
+  // Both the moving fix at 3 m and the stopped fix at 20 m are within
+  // the forecast's tolerance. Neither should start the next leg.
+  await atStop();
+  await report(20, 0);
+  await atStop();
+  await report(45, 18);
+  await expect(card).not.toContainText("Board at");
+  await expect(card).toContainText("Get off at Babar Mahal");
+  await expect(next).toContainText("Babar Mahal");
+  await expect(progress).toContainText("Next Babar Mahal");
+});
+
+async function pauseAtNewBaneshwor(page: Page) {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  const line = indexNetwork(network).lines.get("B1");
+  if (!line) throw new Error("Missing pilot bus");
+  const stop = line.offsets[line.route.stops.indexOf("new-baneshwor")];
+  const time = Date.now();
+  const bus = vehicle(line, "east", time, stop);
+  await serve(page, network, {
+    networkVersion: network.version,
+    time,
+    vehicles: [{ ...bus, simulated: true, speed: 0, departAt: time + 1500 }],
+  });
+  await page.clock.pauseAt(time + 30_000);
+}
+
+test("a simulated departure clears the alighting stop before the next GPS poll", async ({
+  page,
+  context,
+}) => {
+  await pauseAtNewBaneshwor(page);
+  await page.goto(
+    "/plan?from=babar-mahal&to=new-baneshwor&line=B1&vehicle=east&boarding=babar-mahal&alight=new-baneshwor",
+    { waitUntil: "networkidle" },
+  );
+  await page.clock.runFor(100);
+  const card = panel(page).locator(".vehicle-card");
+  const next = panel(page).locator(".timeline-row.next");
+  await expect(card).toContainText("Get off at New Baneshwor");
+  await expect(card).toContainText("At New Baneshwor");
+  await expect(next).toContainText("New Baneshwor");
+  await page.clock.runFor(2500);
+  await expect(card).toContainText("Next Shantinagar");
+  await expect(card).not.toContainText("Get off at");
+  await expect(next).toContainText("Shantinagar");
+  // Going offline freezes the position. It must not reinstate an expired
+  // stop or label the bus as already waiting at the following one.
+  await context.setOffline(true);
+  await expect(page.getByText(/Updates paused/)).toBeVisible();
+  await expect(card).toContainText("Next Shantinagar");
+  await expect(card).not.toContainText("Get off at");
+  await page.clock.runFor(3000);
+  await expect(card).toContainText("Next Shantinagar");
+  await expect(next).toContainText("Shantinagar");
+});
+
+test("the stop board and trip map retire a departed run between polls", async ({ page }) => {
+  await pauseAtNewBaneshwor(page);
+  const trip = panel(page);
+  for (const plan of [true, false]) {
+    const path = plan
+      ? "/plan?from=new-baneshwor&to=shantinagar&direct=true"
+      : "/?stop=new-baneshwor";
+    await page.goto(path, { waitUntil: "networkidle" });
+    await page.clock.runFor(100);
+    const ride = plan
+      ? trip.locator(".direct-ride")
+      : trip.locator(".departure").filter({ hasText: "Bhaktapur" });
+    await expect(ride).toContainText("Valley east");
+    await expect(ride).toContainText("Due");
+    if (plan) await expect(page.locator(".map-count")).toContainText("1 approaching");
+    await page.clock.runFor(2500);
+    await expect(ride).toContainText("After turnaround");
+    await expect(ride).not.toContainText("Due");
+    if (plan) await expect(page.locator(".map-count")).toContainText("0 approaching");
+  }
+});
+
 test("a marker on the stop board offers boarding only on the current run", async ({ page }) => {
   const network: Network = await (await page.request.get("/api/network")).json();
   const line = indexNetwork(network).lines.get("B4");
