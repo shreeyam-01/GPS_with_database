@@ -1,6 +1,6 @@
-import { type Arrival, type Board, betweenStopsMs } from "./arrivals";
+import { type Arrival, type Board, rideMs } from "./arrivals";
 import type { Line, TransitIndex } from "./geometry";
-import type { Direction, Stop, TrackedVehicle } from "./types";
+import type { Direction, Stop } from "./types";
 
 /** All lines are bidirectional, with one visit per stop in each direction. */
 export function directStops(index: TransitIndex, origin: string) {
@@ -45,18 +45,11 @@ export function directRoutes(index: TransitIndex, board: Board, from: string, to
     const start = line.route.stops.indexOf(from);
     const direction = end > start ? 1 : -1;
     const stops = Math.abs(end - start);
-    const duration = (vehicle?: TrackedVehicle) => {
-      let ms = 0;
-      for (let i = start; i !== end; i += direction) {
-        ms += betweenStopsMs(line, i, i + direction, i !== start, vehicle);
-      }
-      return ms;
-    };
-    const nominal = duration();
+    const nominal = rideMs(line, start, end);
     const rides: DirectRoute["rides"] = [];
     for (const entry of departures.get(line) ?? []) {
       if (entry.direction !== direction) continue;
-      const ms = entry.repeatMs ? nominal : duration(entry.vehicle);
+      const ms = entry.repeatMs ? nominal : rideMs(line, start, end, entry.vehicle);
       rides.push({ entry, arrival: entry.at + ms });
     }
     services.push({

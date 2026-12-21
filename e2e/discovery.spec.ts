@@ -213,7 +213,7 @@ test("the direct map includes another line approaching the same stop and keeps i
   }
 });
 
-test("a connecting vehicle that leaves too soon is absent from the journey map", async ({
+test("journey markers allow four minutes on both sides of a transfer as speeds change", async ({
   page,
 }) => {
   const network: Network = await (await page.request.get("/api/network")).json();
@@ -226,11 +226,13 @@ test("a connecting vehicle that leaves too soon is absent from the journey map",
   const time = Date.now();
   const start = bus.offsets[bus.route.stops.indexOf("new-baneshwor")];
   const change = airport.offsets[airport.route.stops.indexOf("tinkune")];
+  const alternative = { ...vehicle(bus, "alternative", time, start - 950), speed: 4 };
   await serve(page, network, {
     networkVersion: network.version,
     time,
     vehicles: [
       vehicle(bus, "first", time, start - 80),
+      alternative,
       vehicle(airport, "early", time, change - 150),
       vehicle(airport, "connection", time, change - 4100),
     ],
@@ -238,8 +240,16 @@ test("a connecting vehicle that leaves too soon is absent from the journey map",
   await page.goto("/plan?from=new-baneshwor&to=tribhuvan-airport");
   await expect(panel(page)).toContainText("Change at Tinkune");
   await expect(panel(page)).toContainText("Valley connection");
+  // The slower B1 leaves only 186 seconds to catch the B4 at Tinkune.
   await expect(page.locator(".map-count")).toContainText("2 approaching");
   await expect(button(page, "B4 · Valley early")).toHaveCount(0);
+  await expect(button(page, "B1 · Valley alternative")).toHaveCount(0);
+  alternative.speed = bus.route.speed;
+  await page.clock.fastForward(5100);
+  await expect(page.locator(".map-count")).toContainText("3 approaching");
+  alternative.speed = 4;
+  await page.clock.fastForward(5100);
+  await expect(page.locator(".map-count")).toContainText("2 approaching");
 });
 
 test("show only approaching GPS vehicles; retain both a bus and an untimed tempo after expiry", async ({

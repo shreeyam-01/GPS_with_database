@@ -3,6 +3,7 @@ import {
   type Board,
   type DirectRoute,
   type Journey,
+  rideMs,
   type Stop,
   TRANSFER_SECONDS,
 } from "@aayo/transit";
@@ -21,15 +22,32 @@ export function approaches(journey: Journey, direct: DirectRoute[], board: Board
     }
   } else {
     let ready = 0;
-    for (const leg of journey.legs) {
+    const transfer = TRANSFER_SECONDS * 1000;
+    for (const [i, leg] of journey.legs.entries()) {
+      const next = journey.legs[i + 1]?.departure;
+      const start = leg.line.stops.indexOf(leg.from);
+      const end = leg.line.stops.indexOf(leg.to);
       for (const entry of board.get(leg.from.id) ?? []) {
-        if (entry.line === leg.line && entry.direction === leg.direction && entry.at >= ready)
-          add(entry, leg.to);
+        if (
+          entry.line !== leg.line ||
+          entry.direction !== leg.direction ||
+          entry.afterTurn ||
+          entry.at < ready
+        )
+          continue;
+        // A different vehicle must also reach the next change in time.
+        // Use its own speed: the first bus to depart can arrive later.
+        if (
+          next != null &&
+          entry.at + rideMs(leg.line, start, end, entry.vehicle) + transfer > next
+        )
+          continue;
+        add(entry, leg.to);
       }
       // Without an arrival estimate we cannot promise a connection. Never
       // show an earlier run of a vehicle scheduled to return after a turn.
       if (leg.departure === null) break;
-      ready = leg.departure + Math.round(leg.rideSeconds * 1000) + TRANSFER_SECONDS * 1000;
+      ready = leg.departure + Math.round(leg.rideSeconds * 1000) + transfer;
     }
   }
   return rides;

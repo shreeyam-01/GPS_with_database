@@ -48,6 +48,17 @@ export function betweenStopsMs(
   );
 }
 
+/** Time aboard from departure at the first stop to arrival at the last.
+ * Round each segment as the planner does, including only intermediate waits. */
+export function rideMs(line: Line, start: number, end: number, vehicle?: TrackedVehicle) {
+  const direction = end > start ? 1 : -1;
+  let ms = 0;
+  for (let i = start; i !== end; i += direction) {
+    ms += betweenStopsMs(line, i, i + direction, i !== start, vehicle);
+  }
+  return ms;
+}
+
 type Forecast = Arrival & { departAt: number };
 
 /** Advance from the recorded fix, including dwell even at stops that have since expired. */

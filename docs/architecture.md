@@ -175,9 +175,11 @@ flowchart TD
    services need only the earliest feasible unit per line and direction.
    Evaluate GPS units individually because a faster vehicle can overtake
    another. Offer the fastest arrival first and retain alternatives that
-   require fewer changes. Sum flat NPR fares once per leg. On a trip with
-   changes, show an approaching connection only if its current run leaves
-   at or after the previous leg's estimated arrival plus the transfer time.
+   require fewer changes. Sum flat NPR fares once per leg. The map checks
+   each alternative against both neighbouring legs of the selected trip.
+   Its current run must leave at least four minutes after the previous
+   arrival and reach the next change at least four minutes before the
+   connecting vehicle departs. Use each vehicle's own estimated speed.
    Later runs still appear in the list. A timed trip can have no current
    markers, for example when both vehicles must first turn around.
 6. **Degrade gracefully.** Without a complete timed path, run the search on

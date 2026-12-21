@@ -18,8 +18,8 @@ const index = indexNetwork({
   demo: true,
 });
 
-function before(line: Line, id: string, stop: string): TrackedVehicle {
-  const distance = line.offsets[line.route.stops.indexOf(stop)] - 100;
+function before(line: Line, id: string, stop: string, metres = 100): TrackedVehicle {
+  const distance = line.offsets[line.route.stops.indexOf(stop)] - metres;
   return {
     id,
     name: id,
@@ -71,4 +71,38 @@ test("a connecting marker needs the full transfer allowance on this run", () => 
   const [untimed] = plan(index, board, from, to, now);
   expect(untimed.arrival).toBeNull();
   expect(approaches(untimed, [], board).size).toBe(0);
+});
+
+test("each alternative must arrive in time for the next scheduled vehicle", () => {
+  const bus = index.lines.get("B1");
+  const airport = index.lines.get("B4");
+  if (!bus || !airport) throw new Error("Missing pilot lines");
+  const from = "new-baneshwor";
+  const change = "tinkune";
+  const to = "tribhuvan-airport";
+  const onTime = before(bus, "on-time", from);
+  const atChange = plan(index, departures(index, [onTime], now), from, change, now)[0].arrival;
+  const board = departures(
+    index,
+    [
+      { ...before(bus, "slow", from, 50), speed: 4 },
+      onTime,
+      { ...before(bus, "fast", from, 450), speed: 2 * bus.route.speed },
+      before(airport, "connection", change),
+    ],
+    now,
+  );
+  const connection = board.get(change)?.find((a) => a.line === airport);
+  if (!connection || !atChange) throw new Error("Missing departure or arrival");
+  connection.at = atChange + TRANSFER_SECONDS * 1000;
+  // The slow bus comes first, but only the other two can make the change.
+  expect(board.get(from)?.[0].vehicle.id).toBe("slow");
+  const [trip] = plan(index, board, from, to, now);
+  expect(trip.legs[0].vehicleId).toBe("fast");
+  expect([...approaches(trip, [], board).keys()]).toEqual(["on-time", "fast", "connection"]);
+
+  connection.at--;
+  const [earlier] = plan(index, board, from, to, now);
+  expect(earlier.arrival).not.toBeNull();
+  expect([...approaches(earlier, [], board).keys()]).toEqual(["fast", "connection"]);
 });
