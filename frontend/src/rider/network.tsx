@@ -18,7 +18,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { POLL_MS, serverNow } from "../map/motion";
+import { serverNow } from "../clock";
+import { POLL_MS } from "../map/motion";
 import { liveQuery, networkQuery } from "../queries";
 import { useLanguage } from "./language";
 
@@ -81,10 +82,7 @@ export function useFeed(index: TransitIndex) {
   const unavailable = !online || query.isError || mismatch;
   // A lost connection freezes simulated motion, but the clock for expiring
   // boarding and alighting instructions still runs from the last snapshot.
-  const clock = useMemo(
-    () => (snapshot ? { server: snapshot.time, received: query.dataUpdatedAt } : undefined),
-    [snapshot, query.dataUpdatedAt],
-  );
+  const clock = snapshot?.clock;
   const [wallTime, setWallTime] = useState(Date.now);
   const updateTime = useCallback(() => setWallTime(Date.now()), []);
   useEffect(() => {

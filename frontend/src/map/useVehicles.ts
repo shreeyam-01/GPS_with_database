@@ -1,5 +1,6 @@
 import { FRESH_MS, type TrackedVehicle, type TransitIndex } from "@aayo/transit";
 import { type RefObject, useLayoutEffect, useMemo, useRef } from "react";
+import { type Clock, serverNow } from "../clock";
 import {
   freeMotions,
   type pinLabels,
@@ -8,7 +9,7 @@ import {
   type Viewport,
   visible,
 } from "./markers";
-import { type Clock, demoAt, demoMotion, observedMotion, serverNow, turns } from "./motion";
+import { demoAt, demoMotion, observedMotion, turns } from "./motion";
 import { type Camera, screen, type XY } from "./viewport";
 
 type Last = {

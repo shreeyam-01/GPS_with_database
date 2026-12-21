@@ -10,6 +10,7 @@ import {
   Plus,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type Clock, serverNow } from "../clock";
 import { icons } from "../rider/common";
 import { useLanguage } from "../rider/language";
 import { useNetwork } from "../rider/network";
@@ -17,7 +18,7 @@ import { paintLabels, path, placeStopNames, setup } from "./geography";
 import { useGestures } from "./gestures";
 import { fitDirect, linePortion, pathBoxes } from "./journey";
 import { type Box, pinLabels, type SymbolPoint, type Viewport, visible } from "./markers";
-import { type Clock, demoAt, follow, serverNow } from "./motion";
+import { demoAt, follow } from "./motion";
 import { LOCAL_SCALE } from "./tiles";
 import { useStreets } from "./useStreets";
 import { useVehicles } from "./useVehicles";

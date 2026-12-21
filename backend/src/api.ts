@@ -1,4 +1,4 @@
-import type { Network } from "@aayo/transit";
+import { type Network, SNAPSHOT_CACHE_MS } from "@aayo/transit";
 import { Hono } from "hono";
 import { protectAdmin } from "./auth";
 import type { Settings } from "./config";
@@ -79,7 +79,7 @@ export function createApi(
       !cached ||
       cached.revision !== store.revision ||
       now < cached.at ||
-      now - cached.at >= 1000
+      now - cached.at >= SNAPSHOT_CACHE_MS
     ) {
       cached = {
         at: now,

@@ -1,5 +1,6 @@
 import type { Network, Session, Snapshot } from "@aayo/transit";
 import { QueryClient, queryOptions } from "@tanstack/react-query";
+import { type TimedSnapshot, timeSnapshot } from "./clock";
 import { isRiderTab } from "./rider/tabs";
 
 export const client = new QueryClient({
@@ -37,7 +38,12 @@ export const networkQuery = queryOptions({
 
 export const liveQuery = queryOptions({
   queryKey: ["live"],
-  queryFn: ({ signal }) => read("live", signal),
+  queryFn: async ({ signal, client, queryKey }) => {
+    const start = performance.now();
+    const snapshot = await read("live", signal);
+    const previous = client.getQueryData<TimedSnapshot>(queryKey);
+    return timeSnapshot(snapshot, previous, Date.now(), performance.now() - start);
+  },
   retry: false,
   retryOnMount: false,
   structuralSharing: false,

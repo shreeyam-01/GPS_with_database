@@ -645,19 +645,22 @@ test("GPS progress and the boarding stop agree when the fix is just past the pin
   await expect(progress).toContainText("Next Babar Mahal");
 });
 
-async function pauseAtNewBaneshwor(page: Page) {
+async function pauseAtNewBaneshwor(page: Page, remainingMs = 1500) {
   const network: Network = await (await page.request.get("/api/network")).json();
   const line = indexNetwork(network).lines.get("B1");
   if (!line) throw new Error("Missing pilot bus");
   const stop = line.offsets[line.route.stops.indexOf("new-baneshwor")];
   const time = Date.now();
-  const bus = vehicle(line, "east", time, stop);
-  await serve(page, network, {
+  const departAt = time + remainingMs;
+  const bus = vehicle(line, "east", departAt - 12_000, stop);
+  const snapshot: Snapshot = {
     networkVersion: network.version,
     time,
-    vehicles: [{ ...bus, simulated: true, speed: 0, departAt: time + 1500 }],
-  });
+    vehicles: [{ ...bus, simulated: true, speed: 0, departAt }],
+  };
+  await serve(page, network, snapshot);
   await page.clock.pauseAt(time + 30_000);
+  return snapshot;
 }
 
 test("a simulated departure clears the alighting stop before the next GPS poll", async ({
@@ -710,6 +713,33 @@ test("the stop board and trip map retire a departed run between polls", async ({
     await expect(ride).not.toContainText("Due");
     if (plan) await expect(page.locator(".map-count")).toContainText("0 approaching");
   }
+});
+
+test("a shared GPS snapshot cannot bring back an expired boarding instruction", async ({
+  page,
+}) => {
+  const snapshot = await pauseAtNewBaneshwor(page, 4750);
+  await page.goto(
+    "/plan?from=new-baneshwor&to=shantinagar&line=B1&vehicle=east&boarding=new-baneshwor&alight=shantinagar",
+    { waitUntil: "networkidle" },
+  );
+  const card = panel(page).locator(".vehicle-card");
+  await page.clock.runFor(100);
+  await expect(card).toContainText("Board at New Baneshwor");
+  await page.clock.runFor(4750);
+  await expect(card).not.toContainText("Board at");
+  // Another rider filled the one-second cache before departure. Our poll
+  // gets a newer fix, still from the same dwell, just after departure.
+  snapshot.time += 4300;
+  snapshot.vehicles[0].recordedAt += 10_000;
+  const poll = page.waitForResponse("**/api/live");
+  await page.clock.runFor(250);
+  await (await poll).finished();
+  await page.clock.runFor(100);
+  await expect(card.getByText(/^[12]s ago$/)).toBeVisible();
+  await expect(card).not.toContainText("Board at");
+  await expect(card).toContainText("Next Shantinagar");
+  await expect(card).toContainText("Get off at Shantinagar");
 });
 
 test("a marker on the stop board offers boarding only on the current run", async ({ page }) => {

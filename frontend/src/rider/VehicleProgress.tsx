@@ -1,6 +1,7 @@
 import { type Line, SIM_STOP_EPSILON, type Stop, type TrackedVehicle } from "@aayo/transit";
 import { useEffect, useState } from "react";
-import { type Clock, demoAt, serverNow } from "../map/motion";
+import { type Clock, serverNow } from "../clock";
+import { demoAt } from "../map/motion";
 import { useLanguage } from "./language";
 
 type Props = { line: Line; vehicle: TrackedVehicle; next: Stop; clock?: Clock };

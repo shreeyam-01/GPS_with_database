@@ -138,6 +138,8 @@ export type Account = {
 };
 export type Session = { authenticated: boolean; demoLogin: boolean; user: Account | null };
 
+/** Maximum age of a shared /api/live response when the server sends it. */
+export const SNAPSHOT_CACHE_MS = 1000;
 export const FRESH_MS = 45_000;
 export const EXPIRE_MS = 300_000;
 export const MAX_SAVED = 128;
