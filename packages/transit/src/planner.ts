@@ -1,10 +1,9 @@
 import {
   type Arrival,
   type Board,
-  DWELL_SECONDS,
+  betweenStopsMs,
   nextDeparture,
   TRANSFER_SECONDS,
-  travelMs,
 } from "./arrivals";
 import type { Line, TransitIndex } from "./geometry";
 import type { Direction, Stop } from "./types";
@@ -94,9 +93,7 @@ function search(index: TransitIndex, board: Board | null, from: string, to: stri
         for (let i = start + direction; i >= 0 && i < line.stops.length; i += direction) {
           const target = line.stops[i];
           const stops = Math.abs(i - start);
-          const distance = Math.abs(line.offsets[i] - line.offsets[i - direction]);
-          if (stops > 1) arrival += DWELL_SECONDS * 1000;
-          arrival += travelMs(line, distance, vehicle);
+          arrival += betweenStopsMs(line, i - direction, i, stops > 1, vehicle);
           if (arrival >= (best.get(target.id) ?? Number.POSITIVE_INFINITY)) continue;
           const rideSeconds = (arrival - departure) / 1000;
           best.set(target.id, arrival);

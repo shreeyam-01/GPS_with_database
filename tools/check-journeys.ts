@@ -4,7 +4,14 @@ import { DEFAULT_DEMO_FLEET } from "../backend/src/config";
 import { openDatabase } from "../backend/src/database";
 import { FleetStore } from "../backend/src/fleet";
 import { sample, simulate } from "../backend/src/simulator";
-import { departures, metres, plan, TRANSFER_SECONDS } from "../packages/transit/src";
+import {
+  departures,
+  directRoutes,
+  directStops,
+  metres,
+  plan,
+  TRANSFER_SECONDS,
+} from "../packages/transit/src";
 
 // Use the simulator's continuous schedule as a reference, independently of
 // map matching, the passenger forecast and the round-based journey planner.
@@ -18,12 +25,21 @@ store.provision(units);
 for (const unit of units) store.ingest(sample(unit, now), unit.token, now);
 const board = departures(network, store.snapshot(now).vehicles, now);
 
-type Ride = { to: string; first: number; interval: number; duration: number };
+type Ride = {
+  line: string;
+  direction: number;
+  to: string;
+  first: number;
+  interval: number;
+  duration: number;
+};
 const edges = new Map<string, Ride[]>();
+const fleetSizes = new Map<string, number>();
 // Aayo spaces units evenly on each line. A ride can end at any downstream
 // stop before the vehicle turns; intermediate dwells are in the schedule.
 for (const line of network.lines.values()) {
   const fleet = units.filter((u) => u.schedule.line === line);
+  fleetSizes.set(line.route.id, fleet.length);
   const { schedule, offset } = fleet[0];
   const interval = (schedule.cycle * 1000) / fleet.length;
   const segments = schedule.segments.filter((s) => s.from !== s.to);
@@ -34,7 +50,14 @@ for (const line of network.lines.values()) {
     const rides = edges.get(from) ?? [];
     for (const end of segments.slice(i)) {
       if (end.direction !== begin.direction) break;
-      rides.push({ to: stop(end.to), first, interval, duration: (end.end - begin.start) * 1000 });
+      rides.push({
+        line: line.route.id,
+        direction: begin.direction,
+        to: stop(end.to),
+        first,
+        interval,
+        duration: (end.end - begin.start) * 1000,
+      });
     }
     edges.set(from, rides);
   }
@@ -68,10 +91,46 @@ function earliest(origin: string) {
 let pairs = 0;
 let legs = 0;
 let worstMs = 0;
+let direct = 0;
+let vehicles = 0;
 for (const from of network.stops.keys()) {
   const reference = earliest(from);
+  const destinations = directStops(network, from);
+  const edgesFrom = edges.get(from) ?? [];
+  assert.deepEqual(new Set(destinations.keys()), new Set(edgesFrom.map((r) => r.to)));
   for (const [to, expected] of reference) {
     if (from === to) continue;
+    // Every scheduled line and vehicle, including those slower than the
+    // earliest arrival, must remain discoverable for this exact stop pair.
+    const services = directRoutes(network, board, from, to);
+    const through = edgesFrom.filter((r) => r.to === to);
+    assert.equal(services.length, through.length);
+    assert.equal(destinations.get(to)?.length ?? 0, through.length);
+    for (const service of services) {
+      const id = service.line.route.id;
+      const route = through.find((r) => r.line === id);
+      assert(route && destinations.get(to)?.includes(service.line));
+      assert.equal(service.direction, route.direction);
+      assert.equal(service.rides.length, fleetSizes.get(id));
+      const seen = new Set<string>();
+      let previous = now;
+      for (const { entry, arrival } of service.rides) {
+        assert(entry.at >= previous);
+        previous = entry.at;
+        const unit = byId.get(entry.vehicle.id);
+        assert(unit && unit.schedule.line === service.line);
+        assert(!seen.has(unit.vehicle.id));
+        seen.add(unit.vehicle.id);
+        assert.equal(entry.direction, route.direction);
+        assert(Math.abs(arrival - entry.at - route.duration) < 100);
+        const start = sample(unit, entry.at);
+        const end = sample(unit, arrival);
+        assert(metres(service.from.point, [start.longitude, start.latitude]) < 1);
+        assert(metres(service.to.point, [end.longitude, end.latitude]) < 1);
+        vehicles++;
+      }
+      direct++;
+    }
     const [trip] = plan(network, board, from, to, now);
     assert(trip?.arrival, `Missing timed journey: ${from} to ${to}`);
     const error = Math.abs(trip.arrival - expected);
@@ -103,3 +162,4 @@ assert.equal(pairs, network.stops.size * (network.stops.size - 1));
 console.log(
   `${units.length} vehicles, ${pairs} timed journeys, ${legs} rides. Largest schedule difference: ${worstMs.toFixed(2)} ms.`,
 );
+console.log(`Checked ${direct} direct route options and ${vehicles} individual departures.`);

@@ -3,7 +3,6 @@ import {
   DWELL_SECONDS,
   nextDeparture,
   type TrackedVehicle,
-  TURN_SECONDS,
   travelMs,
 } from "@aayo/transit";
 import type { Selection } from "./navigation";
@@ -27,13 +26,12 @@ export function laterRide(
   // Successive projections of the same scheduled stop vary by a few milliseconds.
   const departure = nextDeparture(entry, at - 1000);
   if (departure === undefined || Math.abs(departure - at) > 1000) return;
+  if (!entry.afterTurn && departure === entry.at) return;
   const { line, stop } = entry;
   const first = reverse ? line.stops.length - 1 : 0;
   const elapsed = (i: number) => travelMs(line, Math.abs(line.offsets[i] - line.offsets[first]));
   const i = line.stops.indexOf(stop);
   const start = departure - elapsed(i) - Math.abs(i - first) * DWELL_SECONDS * 1000;
-  if (direction === vehicle.direction && start - TURN_SECONDS * 1000 <= now) return;
-
   const timeline = line.stops.map((s, index) => ({
     stop: s,
     at: start + elapsed(index) + Math.max(0, Math.abs(index - first) - 1) * DWELL_SECONDS * 1000,

@@ -18,6 +18,8 @@ export type Arrival = {
   remaining: number;
   /** Only scheduled simulator units repeat the same trip. */
   repeatMs?: number;
+  /** Requires at least one turnaround after the vehicle's last confirmed trip. */
+  afterTurn?: true;
 };
 
 /** Use the same speed estimate for a vehicle's timeline and every leg aboard it. */
@@ -28,6 +30,20 @@ export function travelMs(line: Line, metres: number, vehicle?: TrackedVehicle) {
       ? nominal
       : 0.75 * nominal + 0.25 * Math.min(2 * nominal, vehicle.speed);
   return Math.round((metres * 3600) / speed);
+}
+
+/** Time until the next stop, including dwell only when staying on board. */
+export function betweenStopsMs(
+  line: Line,
+  from: number,
+  to: number,
+  staying: boolean,
+  vehicle?: TrackedVehicle,
+) {
+  return (
+    travelMs(line, Math.abs(line.offsets[to] - line.offsets[from]), vehicle) +
+    (staying ? DWELL_SECONDS * 1000 : 0)
+  );
 }
 
 type Forecast = Arrival & { departAt: number };
@@ -89,6 +105,7 @@ export function departures(index: TransitIndex, vehicles: TrackedVehicle[], now:
   function add(entry: Arrival) {
     const at = nextDeparture(entry, now);
     if (at === undefined) return;
+    if (at > entry.at) entry.afterTurn = true;
     entry.at = at;
     const list = board.get(entry.stop.id);
     if (list) list.push(entry);
@@ -132,6 +149,7 @@ export function departures(index: TransitIndex, vehicles: TrackedVehicle[], now:
           direction,
           destination: end,
           repeatMs,
+          afterTurn: true,
         });
         const span = Math.abs(line.offsets[i + direction] - line.offsets[i]);
         i += direction;
