@@ -33,6 +33,7 @@ export function Modal({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const backdrop = useRef(false);
   useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
@@ -47,7 +48,21 @@ export function Modal({
       aria-label={label}
       onCancel={close}
       onPointerDown={(e) => {
-        if (e.target === e.currentTarget) close();
+        backdrop.current = e.target === e.currentTarget;
+      }}
+      onPointerUp={(e) => {
+        if (e.target !== e.currentTarget) backdrop.current = false;
+      }}
+      onPointerCancel={() => {
+        backdrop.current = false;
+      }}
+      onClickCapture={(e) => {
+        // Closing on pointerdown can send the click to the page underneath.
+        // WebKit can also redirect a tap just outside to a nearby result.
+        if (!backdrop.current || !e.detail) return;
+        e.preventDefault();
+        e.stopPropagation();
+        close();
       }}
     >
       <div className="modal-inside">{children}</div>

@@ -2,6 +2,59 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Network } from "../packages/transit/src";
 
+test.describe("rider dialogs on a touchscreen", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("dismissing the boarding guide leaves the tab underneath alone", async ({ page }) => {
+    const path = "/plan?from=sankhu&to=aakashdhara";
+    await page.goto(path);
+    const routes = page.getByRole("navigation").getByRole("button", { name: "Routes" });
+    const point = await routes.evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    });
+    const trigger = page.getByRole("button", { name: "Where to board · M6 · Chabahil" });
+    await trigger.press("Enter");
+    const guide = page.getByRole("dialog");
+    await expect(guide).toContainText("Next: Saat Tale");
+    // Tap the backdrop directly over a live navigation button.
+    const overBackdrop = await guide.evaluate(
+      (el, p) => document.elementFromPoint(p.x, p.y) === el,
+      point,
+    );
+    expect(overBackdrop).toBe(true);
+    await page.touchscreen.tap(point.x, point.y);
+    await expect(guide).toHaveCount(0);
+    await expect(page).toHaveURL(path);
+    await expect(trigger).toBeFocused();
+    await page.touchscreen.tap(point.x, point.y);
+    await expect(page).toHaveURL("/routes");
+  });
+
+  test("a tap just below search cannot select the last visible result", async ({ page }) => {
+    const path = "/?stop=koteshwor";
+    await page.goto(path);
+    const search = page.getByRole("button", { name: /Search stops/ });
+    await search.press("Enter");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("searchbox")).toBeFocused();
+    const edge = await dialog.evaluate((el) => {
+      const { x, width, bottom } = el.getBoundingClientRect();
+      return { x: x + width / 2, y: Math.ceil(bottom) + 5 };
+    });
+    // Dragging between the page and the dialog isn't a tap on the backdrop.
+    await page.mouse.move(edge.x, edge.y);
+    await page.mouse.down();
+    await page.mouse.move(edge.x, edge.y - 30);
+    await page.mouse.up();
+    await expect(dialog).toBeVisible();
+    await page.touchscreen.tap(edge.x, edge.y);
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(path);
+    await expect(search).toBeFocused();
+  });
+});
+
 test("Baneshwor aliases lead to two directions, with or without a timed departure", async ({
   page,
 }) => {
