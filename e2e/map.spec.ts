@@ -295,51 +295,65 @@ test("selecting a vehicle leaves the general vehicle layer off", async ({ page }
   await expect(map.locator(".map-bus")).toHaveCount(0);
 });
 
-test("terminal names and tools stay reachable when rotating a short phone", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 533 });
-  await page.goto("/routes?line=S3");
-  const map = page.getByRole("region", { name: "Transit map" });
-  const end = map.getByRole("button", { name: "Lamatar", exact: true });
-  const recenter = map.getByRole("button", { name: "Recenter" });
-  await expect(end).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  for (const [width, height] of [
-    [320, 533],
-    [568, 320],
-    [780, 360],
-    [800, 600],
-  ]) {
-    await page.setViewportSize({ width, height });
-    await expect
-      .poll(() =>
-        map.evaluate((el) => {
-          const targets = el.querySelectorAll("button.map-pin, .map-pin span, .tool, .osm");
-          const visible = [...targets].filter((e) => e.getClientRects().length);
-          if (el.querySelectorAll("button.map-pin span").length !== 2) return false;
-          return visible.every((a, i) => {
-            const box = a.getBoundingClientRect();
-            const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-            if (!a.contains(hit)) return false;
-            return visible.slice(i + 1).every((b) => {
-              if (a.contains(b) || b.contains(a)) return true;
-              const other = b.getBoundingClientRect();
-              return (
-                box.right <= other.left ||
-                other.right <= box.left ||
-                box.bottom <= other.top ||
-                other.bottom <= box.top
-              );
+for (const [line, terminal, stop] of [
+  ["S3", "Lamatar", "lamatar"],
+  ["M7", "Gongabu", "gongabu"],
+]) {
+  test(`both ${line} terminal names and tools stay reachable when rotating a short phone`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 533 });
+    await page.goto(`/routes?line=${line}`);
+    const map = page.getByRole("region", { name: "Transit map" });
+    const end = map.getByRole("button", { name: terminal, exact: true });
+    const recenter = map.getByRole("button", { name: "Recenter" });
+    await expect(end).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const [width, height] of [
+      [320, 533],
+      [568, 320],
+      [780, 360],
+      [800, 600],
+    ]) {
+      await page.setViewportSize({ width, height });
+      // Wait for ResizeObserver to fit the route in the new map rectangle.
+      await page.evaluate(
+        () =>
+          new Promise<void>((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => done())),
+          ),
+      );
+      await expect
+        .poll(() =>
+          map.evaluate((el) => {
+            const targets = el.querySelectorAll("button.map-pin, .map-pin span, .tool, .osm");
+            const visible = [...targets].filter((e) => e.getClientRects().length);
+            if (el.querySelectorAll("button.map-pin span").length !== 2) return false;
+            return visible.every((a, i) => {
+              const box = a.getBoundingClientRect();
+              const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+              if (!a.contains(hit)) return false;
+              return visible.slice(i + 1).every((b) => {
+                if (a.contains(b) || b.contains(a)) return true;
+                const other = b.getBoundingClientRect();
+                return (
+                  box.right <= other.left ||
+                  other.right <= box.left ||
+                  box.bottom <= other.top ||
+                  other.bottom <= box.top
+                );
+              });
             });
-          });
-        }),
-      )
-      .toBe(true);
-    await recenter.click();
-  }
-  await end.locator("span").click();
-  await expect(page.getByRole("heading", { name: "Lamatar" })).toBeVisible();
-  await expect(page).toHaveURL(/stop=lamatar/);
-});
+          }),
+        )
+        .toBe(true);
+      await recenter.click();
+    }
+    await end.locator("span").click();
+    await expect(page.getByRole("heading", { name: terminal })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`stop=${stop}`));
+  });
+}
 
 test("a stop panned behind search leaves the tab order until recentered", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

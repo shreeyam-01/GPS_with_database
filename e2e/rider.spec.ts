@@ -125,6 +125,63 @@ test("tapping a planned endpoint opens its picker without discarding the other s
   await expect(button(panel(page), "Maitighar")).toBeVisible();
 });
 
+for (const [id, longitude, latitude] of [
+  ["new-baneshwor", 85.33553, 27.68822],
+  ["spinal-centre", 85.49016, 27.63547],
+] as const) {
+  test(`a short phone shows the first departure and map in both languages at ${id}`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ longitude, latitude, accuracy: 10 });
+    await page.goto("/");
+    await button(map(page), "Nearest stop").click();
+    await expect(page).toHaveURL(`/?stop=${id}`);
+    const board = panel(page);
+    const first = board.locator(".departure").first();
+    const pin = page.locator(".map-pin span");
+    await expect(first).toBeVisible();
+    for (const ne of [false, true]) {
+      if (ne) await button(page, "नेपालीमा हेर्नुहोस्").click();
+      await expect(board.locator(".muted-info")).toContainText(ne ? "0 मि" : "0 m");
+      await page.evaluate(() => document.fonts.ready);
+      await expect(first.locator(".row-text strong")).toBeInViewport({ ratio: 0.99 });
+      await expect(first.locator(".eta strong")).toBeInViewport({ ratio: 0.99 });
+      await expect(first.locator(".route-badge")).toBeInViewport({ ratio: 0.99 });
+      await expect(first.locator(".row-text small")).toBeInViewport({ ratio: 0.99 });
+      await expect(pin).toBeInViewport({ ratio: 0.99 });
+      await expect(pin).toHaveText(await board.locator("h1").innerText());
+      await expect
+        .poll(() => pin.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThan(2);
+      await expect(board.locator(".panel-body")).toHaveJSProperty("scrollTop", 0);
+    }
+    await first.click();
+    await expect(board.locator(".vehicle-card")).toBeVisible();
+  });
+}
+
+test("the short phone vehicle filter stays in sync when expanding the board", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?stop=koteshwor");
+  const board = panel(page);
+  const filter = board.getByRole("combobox", { name: "Vehicle type" });
+  await filter.selectOption("bus");
+  await expect(board.getByRole("button", { name: /^B1 Bhaktapur / })).toBeVisible();
+  await expect(board.getByText(/Minibus ·/)).toHaveCount(0);
+  await button(board, "Expand details").click();
+  await expect(button(board, "Bus")).toHaveAttribute("aria-pressed", "true");
+  await button(board, "Minibus").click();
+  await button(board, "Show map").click();
+  await expect(filter).toHaveValue("minibus");
+  await expect(board.getByRole("button", { name: /^S1 Lagankhel / })).toBeVisible();
+  await button(page, "नेपालीमा हेर्नुहोस्").click();
+  await board.getByRole("combobox", { name: "सवारीको प्रकार" }).selectOption("all");
+  await expect(board.getByRole("button", { name: /^B1 भक्तपुर / })).toBeVisible();
+});
+
 test("an expanded phone panel hides covered map controls and restores them on collapse", async ({
   page,
 }) => {

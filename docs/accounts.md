@@ -93,12 +93,14 @@ account closes its inboxes and removes the notes it received. Signing out
 keeps the browser's local reading keys for the next sign-in. See
 [private suggestions](suggestions.md) before clearing site data or moving devices.
 
-**Nearest stop** takes one location reading and calculates straight-line
-distances in the browser. With no destination set, a stop within 500 m
-opens automatically if the reported accuracy is 250 m or better. Tap the
-distance on the board to compare alternatives. With a destination, a more
-distant stop or an uncertain position, the rider chooses from stops within
-5 km. Check the walking route, especially near rivers and steep hills.
+**Nearest stop** requests one fresh reading each time you tap it and
+calculates straight-line distances in the browser. With no destination set,
+a stop within 500 m opens automatically if the reported accuracy is 250 m
+or better. Tap the distance on the board to compare alternatives using the
+same reading. Asking again clears the previous position, even if the new
+request fails. With a destination, a more distant stop or an uncertain position,
+the rider chooses from stops within 5 km. Check the walking route, especially
+near rivers and steep hills.
 Reloading clears the location. Coordinates and accuracy are excluded from
 account preferences and recent searches. The host can still infer the
 area in view from requests for [street tiles](geography.md#downloads-and-browser-delivery).

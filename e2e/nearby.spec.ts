@@ -59,6 +59,33 @@ test("a rider close to a stop can compare alternatives without sharing location 
   await expect(page.getByText("174 m", { exact: true })).toHaveCount(0);
 });
 
+test("asking again for the nearest stop uses the new position immediately", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ longitude: 85.33553, latitude: 27.68822, accuracy: 20 });
+  await page.goto("/");
+  const locate = button(page, "Nearest stop");
+  await locate.click();
+  await expect(page).toHaveURL("/?stop=new-baneshwor");
+  await context.setGeolocation({ longitude: 85.515, latitude: 27.744, accuracy: 10 });
+  await locate.click();
+  const nearby = page.getByRole("dialog", { name: "Nearby stops" });
+  await expect(nearby.locator(".list-row").first()).toContainText("Pauwa");
+  await nearby.getByRole("button", { name: /^Nagarkot / }).click();
+  await expect(page).toHaveURL("/?stop=nagarkot");
+  await expect(page.getByText("2.9 km", { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    navigator.geolocation.getCurrentPosition = (_, fail) =>
+      fail?.({ code: 1 } as GeolocationPositionError);
+  });
+  await locate.click();
+  await expect(page.getByText(/Couldn’t get your location/)).toBeVisible();
+  await expect(page).toHaveURL("/?stop=nagarkot");
+  await expect(page.getByText("2.9 km", { exact: true })).toHaveCount(0);
+});
+
 test("low accuracy asks for confirmation in Nepali and the destination is never an origin", async ({
   page,
   context,

@@ -1,7 +1,7 @@
 import type { Point } from "@aayo/transit";
 import { METRES_X, METRES_Y } from "@aayo/transit/geometry";
 
-export type Size = { width: number; height: number };
+export type Size = { width: number; height: number; clearTop?: boolean };
 export type Camera = { x: number; y: number; scale: number };
 export type XY = { x: number; y: number };
 
@@ -72,8 +72,11 @@ export function fit(points: Point[], size: Size, preferred = 0.17, labels = fals
   const padding = size.width < 650 ? (labels ? 84 : 62) : 96;
   // The search bar or count covers the first 65 px. Pin labels sit 53 px above
   // their coordinates. Keep that headroom when fitting a line automatically.
-  const topInset = labels ? (size.height < 350 ? 85 : 126) : padding;
-  const bottomInset = labels ? clamp(size.height * 0.19, 55, 65) : padding;
+  // On a short map with no search overlay, shift the route up to leave
+  // room for the lower terminal's name above the 24px attribution link.
+  const sideBySide = labels && size.clearTop && size.height < 350;
+  const topInset = sideBySide ? 58 : labels ? (size.height < 350 ? 85 : 126) : padding;
+  const bottomInset = sideBySide ? 82 : labels ? clamp(size.height * 0.19, 55, 65) : padding;
   // Only raise the zoom ceiling for a selected path shorter than 150 screen
   // pixels. Keep the usual framing for longer routes and respect both insets.
   const shortPathScale = labels ? 150 / Math.max(right - left, bottom - top, 1) : 0;

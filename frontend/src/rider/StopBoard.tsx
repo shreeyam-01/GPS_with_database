@@ -97,33 +97,31 @@ export function StopBoard({
   return (
     <>
       <div className="stop-head">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <h1>{name(stop)}</h1>
-            <div className="muted-info">
-              <span>{t(stop.nameNe, stop.name)}</span>
-              {distance !== undefined && (
-                <button
-                  className="boarding-help"
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={nearby}
-                  title={t("Compare nearby stops", "नजिकका बिसौनी तुलना गर्नुहोस्")}
-                >
-                  <Navigation />
-                  <span>{format(distance)}</span>
-                  <span className="sr-only">
-                    {t(
-                      "straight-line distance. Compare nearby stops",
-                      "सिधा दूरी। नजिकका बिसौनी तुलना गर्नुहोस्",
-                    )}
-                  </span>
-                  <ChevronRight />
-                </button>
-              )}
-              <BoardingHelp stop={stop} openRoute={openRoute} />
-            </div>
-          </div>
+        <h1>{name(stop)}</h1>
+        <div className="muted-info">
+          <span>{t(stop.nameNe, stop.name)}</span>
+          {distance !== undefined && (
+            <button
+              className="boarding-help"
+              type="button"
+              aria-haspopup="dialog"
+              onClick={nearby}
+              title={t("Compare nearby stops", "नजिकका बिसौनी तुलना गर्नुहोस्")}
+            >
+              <Navigation />
+              <span>{format(distance)}</span>
+              <span className="sr-only">
+                {t(
+                  "straight-line distance. Compare nearby stops",
+                  "सिधा दूरी। नजिकका बिसौनी तुलना गर्नुहोस्",
+                )}
+              </span>
+              <ChevronRight />
+            </button>
+          )}
+          <BoardingHelp stop={stop} openRoute={openRoute} />
+        </div>
+        <div className="board-actions flex items-center gap-2">
           <Save id={`stop:${stop.id}`} favorites={favorites} />
           <button
             className="directions"
@@ -143,6 +141,7 @@ export function StopBoard({
             ? t("Next departures", "अब छुट्ने सवारी")
             : t("Routes at this stop", "यो बिसौनीका मार्गहरू")}
         </h2>
+        <ModeFilter compact value={filter} onChange={setFilter} />
         {moving && groups.size > 0 ? (
           <button type="button" className="watch-unit" onClick={() => watch(moving.vehicle)}>
             <CirclePlay />

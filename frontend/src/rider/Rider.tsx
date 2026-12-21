@@ -96,6 +96,8 @@ export function Rider() {
     () => motion.matches && !document.hidden,
   );
   const [sheet, setSheet] = useState<Sheet>("normal");
+  const sheetLabel =
+    sheet === "full" ? t("Show map", "नक्सा हेर्नुहोस्") : t("Expand details", "विवरण खोल्नुहोस्");
   const [stacked, setStacked] = useState(overlay.matches);
   const covered = stacked && sheet === "full";
   const handle = useRef<HTMLButtonElement>(null);
@@ -305,11 +307,12 @@ export function Rider() {
   function locate(target: SearchFor = "any") {
     setSearch(null);
     setOutside(undefined);
+    if (locating) return;
+    setLocation(undefined);
     if (!navigator.geolocation) {
       setNotice(t("Location requires a secure browser connection.", "सुरक्षित ब्राउजर जडान आवश्यक छ।"));
       return;
     }
-    if (locating) return;
     setNotice("");
     const request = ++locationRequest.current;
     setLocating(true);
@@ -320,7 +323,6 @@ export function Rider() {
         const point: Point = [coords.longitude, coords.latitude];
         const [nearest] = nearbyStops(network.stops, point);
         if (!nearest) {
-          setLocation(undefined);
           setOutside(target);
           return;
         }
@@ -341,7 +343,7 @@ export function Rider() {
           ),
         );
       },
-      { timeout: 9000, maximumAge: 30_000 },
+      { timeout: 9000, maximumAge: 0 },
     );
   }
   function finishDrag(event: PointerEvent<HTMLButtonElement>) {
@@ -507,9 +509,7 @@ export function Rider() {
             type="button"
             ref={handle}
             className="sheet-handle"
-            aria-label={
-              sheet === "full" ? t("Show map", "नक्सा हेर्नुहोस्") : t("Expand details", "विवरण खोल्नुहोस्")
-            }
+            aria-label={sheetLabel}
             aria-expanded={sheet === "full"}
             onPointerDown={(e) => {
               suppressClick.current = false;
@@ -526,7 +526,7 @@ export function Rider() {
             }}
           >
             <span />
-            {sheet === "full" && journey && <small>{t("Show map", "नक्सा हेर्नुहोस्")}</small>}
+            <small>{sheetLabel}</small>
             {sheet === "full" ? <ChevronDown /> : <ChevronUp />}
           </button>
           <div className="panel-body" ref={panel} tabIndex={-1}>

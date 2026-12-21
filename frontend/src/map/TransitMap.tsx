@@ -79,7 +79,9 @@ function useViewport() {
           h: r.height / 2,
         });
       }
-      setSize({ width, height, controls });
+      // In a landscape phone layout the search field moves beside the map.
+      const clearTop = controls.every((box) => box.x - box.w >= width / 2 || box.y - box.h >= 65);
+      setSize({ width, height, controls, clearTop });
     });
     observer.observe(map);
     for (const el of overlays) observer.observe(el);
@@ -197,7 +199,7 @@ export function TransitMap(props: Props) {
           const el = container.current?.querySelector(`[data-pin="${i}"] span`);
           if (!el) return 180;
           range.selectNodeContents(el);
-          return Math.min(180, Math.ceil(range.getBoundingClientRect().width) + 25);
+          return Math.min(260, Math.ceil(range.getBoundingClientRect().width) + 25);
         }),
       );
     };

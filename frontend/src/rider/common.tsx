@@ -11,6 +11,7 @@ import {
   Bus,
   BusFront,
   CarFront,
+  ChevronDown,
   ChevronRight,
   type LucideIcon,
   MapPin,
@@ -32,20 +33,42 @@ export const icons: Record<Mode, LucideIcon> = {
 export function ModeFilter({
   value,
   onChange,
+  compact,
 }: {
   value: Filter;
   onChange: (mode: Filter) => void;
+  compact?: boolean;
 }) {
   const { t, mode } = useLanguage();
   const { network } = useNetwork();
-  const modes = new Set(network.routes.map((r) => r.mode));
+  const label = t("Vehicle type", "सवारीको प्रकार");
+  const modes = (["bus", "micro", "tempo", "minibus"] as const).filter((id) =>
+    network.routes.some((r) => r.mode === id),
+  );
+  if (compact)
+    return (
+      <div className="compact-modes relative">
+        <select
+          aria-label={label}
+          value={value}
+          onChange={(event) => onChange(event.target.value as Filter)}
+        >
+          <option value="all">{t("All vehicles", "सबै सवारी")}</option>
+          {modes.map((id) => (
+            <option key={id} value={id}>
+              {mode(id)}
+            </option>
+          ))}
+        </select>
+        <ChevronDown aria-hidden="true" />
+      </div>
+    );
   return (
-    <fieldset className="modes hide-scroll" aria-label={t("Vehicle type", "सवारीको प्रकार")}>
+    <fieldset className="modes hide-scroll" aria-label={label}>
       <button type="button" aria-pressed={value === "all"} onClick={() => onChange("all")}>
         {t("All", "सबै")}
       </button>
-      {(["bus", "micro", "tempo", "minibus"] as const).map((id) => {
-        if (!modes.has(id)) return null;
+      {modes.map((id) => {
         const Icon = icons[id];
         return (
           <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}>

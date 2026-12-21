@@ -308,7 +308,14 @@
   padding: 1px 6px;
 }
 .stop-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
   padding: 9px var(--pad) 17px;
+}
+.board-actions {
+  grid-area: 1 / 2 / 3;
 }
 .rider h1 {
   font-size: 25px;
@@ -470,6 +477,9 @@
 .modes .lucide {
   width: 15px;
   height: 15px;
+}
+.compact-modes {
+  display: none;
 }
 .modes button:where(:first-child) {
   min-width: 44px;
@@ -1444,6 +1454,11 @@
     font-size: 12px;
     font-weight: 580;
   }
+  @media (min-height: 560px) {
+    .rider:not([data-sheet="full"]) .sheet-handle small {
+      display: none;
+    }
+  }
   .sheet-handle svg.lucide {
     position: absolute;
     right: calc(var(--pad) + 9px);
@@ -1551,6 +1566,17 @@
     min-height: 36px;
   }
 }
+@container (width < 385px) {
+  .board-actions {
+    grid-row: 1;
+  }
+  .muted-info {
+    grid-column: 1 / -1;
+  }
+  .stop-head h1 {
+    font-size: 19px;
+  }
+}
 @media (max-width: 374px) {
   .rider-header {
     padding-inline: 10px;
@@ -1562,11 +1588,96 @@
     display: none;
   }
 }
+@media (max-height: 780px) and (max-width: 760px) {
+  /* Leave the next departure in view without covering more of the map. */
+  .stop-head {
+    padding: 0 14px clamp(4px, 5dvh - 28px, 11px);
+  }
+  .board-actions {
+    grid-row: 1;
+  }
+  .muted-info {
+    grid-column: 1 / -1;
+  }
+  .board-actions .save {
+    width: 36px;
+    height: 36px;
+  }
+  .board-actions .directions {
+    min-height: 36px;
+  }
+  .stop-head + .modes {
+    padding-bottom: 4px;
+  }
+  .board-head {
+    min-height: 34px;
+    padding: 3px 14px 0;
+  }
+  .departure {
+    padding: clamp(5px, 4dvh - 18px, 12px) 14px;
+    gap: 8px;
+  }
+  /* Keep the full name in the chosen language and both actions. Expand
+     the sheet to read a long translation on a second line. */
+  .rider[data-sheet="normal"] .stop-head h1 {
+    font-size: clamp(18px, 2.8dvh, 22px);
+    line-height: 1.18;
+  }
+  .rider[data-sheet="normal"] .muted-info {
+    flex-wrap: nowrap;
+  }
+  .rider[data-sheet="normal"] .muted-info > span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .muted-info > button {
+    flex: none;
+  }
+}
 @media (max-height: 610px) and (max-width: 760px) {
   .rider {
     /* Leave room for terminal names between search and attribution. */
     --sheet: clamp(120px, 100dvh - var(--header) - var(--nav) - 238px, 40dvh);
-    --nav: 49px;
+    --nav: calc(49px + env(safe-area-inset-bottom));
+  }
+  /* Share one row with the demo shortcut or GPS status. The expanded
+     board keeps the separate buttons for switching between vehicle types. */
+  .rider[data-sheet="normal"] .stop-head + .modes {
+    display: none;
+  }
+  .rider[data-sheet="normal"] .board-head {
+    padding-block: 0 5px;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .rider[data-sheet="normal"] .board-head h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .rider[data-sheet="normal"] .compact-modes {
+    display: block;
+  }
+  .compact-modes select {
+    appearance: none;
+    border: 1px solid #dce2ec;
+    border-radius: 20px;
+    padding: 0 30px 0 12px;
+    min-height: 34px;
+    color: var(--color-ink);
+    background-color: var(--color-soft);
+    font-size: 13px;
+    font-weight: 610;
+  }
+  .compact-modes .lucide {
+    position: absolute;
+    pointer-events: none;
+    top: calc(50% - 8px);
+    right: 9px;
+    width: 16px;
+    height: 16px;
   }
   .map-layers {
     top: 69px;
