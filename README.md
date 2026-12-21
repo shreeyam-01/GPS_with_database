@@ -21,6 +21,12 @@ the system for travel.
 
 ## Run locally
 
+**Windows x64:** [Extract the review build and double-click Aayo-Demo.exe](docs/windows.md).
+It includes the map and 530 vehicles. Click **Watch a bus** at Ratna Park.
+Closing the console discards the demo database.
+
+### Run from source
+
 Use [Bun 1.5.0](https://bun.com/docs/installation) and Node.js 24 LTS for the
 web toolchain. From the repository root:
 
@@ -43,7 +49,9 @@ from the compiled binary.
 
 ### Try a trip
 
-1. Search **Koteshwor** or **कोटेश्वर**. Choose **Bus** and open a B1
+1. Select **Watch a bus** to see movement, or search **Naya Baneshwar**
+   and select **Where to board** to check the next landmark in each direction.
+   Search **Koteshwor** or **कोटेश्वर**. Choose **Bus** and open a B1
    departure towards Bhaktapur. Check its vehicle ID, report age, next stop
    and estimates. Choose **Show full route**, then **Reverse direction** to
    see the return service. Search `demo-0001` to follow one specific vehicle.

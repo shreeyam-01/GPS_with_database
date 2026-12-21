@@ -46,3 +46,46 @@ jobs:
       - run: bunx playwright install --with-deps chromium firefox webkit
       - name: Exercise the compiled demo, including phone and accessibility checks
         run: bun run test:e2e
+
+  windows:
+    name: Standalone Windows demo and Edge
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run build:portable
+      - run: bun run smoke:portable --browser
+      - name: Collect the tested executable, source and notices
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist/review | Out-Null
+          Copy-Item dist/Aayo-Demo.exe dist/review/
+          Copy-Item docs/windows.md dist/review/START-HERE.txt
+          Copy-Item frontend/dist/licenses.txt dist/review/
+          Copy-Item backend/node_modules/hono/LICENSE dist/review/Hono-LICENSE.txt
+          Copy-Item backend/node_modules/zod/LICENSE dist/review/Zod-LICENSE.txt
+          Invoke-WebRequest https://raw.githubusercontent.com/oven-sh/bun/bun-v1.5.0/LICENSE.md -OutFile dist/review/Bun-LICENSE.md
+          if ((Get-FileHash dist/review/Bun-LICENSE.md).Hash -ne '16f24303cf09bbea532339982d76693e126fc8baa86238279419fa86926eb1ff') {
+            throw 'Unexpected Bun notices'
+          }
+          git archive --format=zip --prefix=Aayo/ -o dist/review/source.zip HEAD
+          if ($LASTEXITCODE) { throw 'Could not archive source' }
+          $sha = (Get-FileHash dist/review/Aayo-Demo.exe).Hash
+          "$sha  Aayo-Demo.exe" | Tee-Object -FilePath dist/review/SHA256.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          name: Aayo-Windows-x64
+          path: dist/review/
+          if-no-files-found: error
+          retention-days: 14
