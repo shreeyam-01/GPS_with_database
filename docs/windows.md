@@ -49,8 +49,13 @@ to the device you're holding. Never expose the passwordless demo on a network.
   stop**. Select **Where to?** to see direct rides. **All stops** includes
   destinations that require a change. To find where to board, choose **Plan
   trip → Where to?** and enter **Naya Baneshwar** first. Tap **Babar Mahal**
-  in the list to compare three direct routes. If the fastest trip includes a
-  change, look for **Direct** to see whether you can stay on one vehicle.
+  in the list to compare three direct routes. Open a B12 departure towards
+  Banepa Tindobato. **Board at Babar Mahal** clears after the estimated
+  departure. **Get off at New Baneshwor** stays until the bus leaves that
+  stop. For the return, tap **Back → Swap stops → Where to board** on B12.
+  Look for the Ratna Park sign and Buddhanagar as the next stop.
+  If the fastest trip includes a change, look for **Direct** to see whether
+  you can stay on one vehicle.
   Drag the handle up for more departures and down for the map. Tap
   **नेपाली** for Nepali.
 - **Authorized sender:** while parked, scan the operator's sender QR or open

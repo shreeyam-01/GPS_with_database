@@ -58,6 +58,31 @@ try {
   await dialog.getByRole("button", { name: /^Nagarkot / }).click();
   await panel.getByRole("button", { name: /^S6 Suryabinayak/ }).waitFor();
 
+  // On a phone, start with a destination and choose a departure without a route code.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/plan");
+  await button("Where to?").click();
+  await search.fill("Naya Baneshwar");
+  await search.press("Enter");
+  await button("Direct (39)").waitFor();
+  await panel.getByRole("button", { name: /^Babar Mahal .*Direct/ }).click();
+  await panel.getByRole("heading", { name: "3 direct routes" }).waitFor();
+  const east = panel.getByRole("region", { name: "B12 · Banepa Tindobato" });
+  // The first vehicle can leave during selection.
+  await east
+    .getByRole("button", { name: /KTM .*Departs .*Arrives/ })
+    .nth(1)
+    .click();
+  await panel.getByText("Board at Babar Mahal", { exact: true }).waitFor();
+  await panel.getByText("Get off at New Baneshwor", { exact: true }).waitFor();
+  await button("Back").click();
+  await button("Swap stops").click();
+  await button("Where to board · B12 · New Baneshwor").click();
+  await dialog.getByText("Towards Ratna Park", { exact: true }).waitFor();
+  await dialog.getByText(/Next: Buddhanagar/).waitFor();
+  await submit("Close");
+  console.log("New Baneshwor: 39 direct origins, three routes from Babar Mahal and B12 both ways.");
+
   // Chromium used to join the two stop names around the arrow, even when
   // Playwright's DOM-based name calculation included a space.
   await page.setViewportSize({ width: 390, height: 844 });
