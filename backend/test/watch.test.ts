@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 
 const host = "127.0.0.1";
 const main = resolve(import.meta.dir, "../src/main.ts");
+const dev = resolve(import.meta.dir, "../../tools/dev.ts");
 
 function watch(port: number) {
   return Bun.spawn([process.execPath, "--watch", main, "--demo", "--api-only"], {
@@ -20,6 +21,17 @@ test("the watched demo exits on startup failure so Vite can stop too", async () 
   const stderr = await new Response(child.stderr).text();
   expect(stderr).toContain("PORT must be an integer");
   expect(await child.exited).toBe(1);
+});
+
+test("the development UI needs a valid port separate from the API", () => {
+  for (const port of ["0", "3000", "5174/path", "65536"]) {
+    const child = Bun.spawnSync([process.execPath, dev, "--port", port], {
+      env: { DB_PATH: ":memory:", SIM_FLEET: "0" },
+      timeout: 2500,
+    });
+    expect(child.exitCode).toBe(1);
+    expect(child.stderr.toString()).toContain("Usage: bun run dev");
+  }
 });
 
 test("the watched demo releases the listener and exits on shutdown", async () => {

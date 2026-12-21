@@ -148,7 +148,8 @@ bun run build:server
 `dist/aayo` and `frontend/dist` from the same build. The executable loads its
 web files at startup. Stop the demo before using the same port for another run.
 For hot reload, `bun run dev` starts Vite at <http://127.0.0.1:5173/> and
-proxies API requests to the watched demo on port 3000.
+proxies API requests to the watched demo on port 3000. If another app uses
+5173, run `bun run dev --port 5174` and open <http://127.0.0.1:5174/>.
 
 | Setting | Default or requirement |
 | --- | --- |
