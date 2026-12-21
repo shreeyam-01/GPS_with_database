@@ -2,7 +2,7 @@ import type { Session } from "@aayo/transit";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import { accounts } from "./accounts";
+import { accountLanguage, accounts } from "./accounts";
 import type { Settings } from "./config";
 import { Problem } from "./errors";
 import { type FleetStore, issueToken } from "./fleet";
@@ -12,7 +12,7 @@ const SESSION_SECONDS = 8 * 3600;
 const username = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{2,31}$/);
 const password = z.string().min(12).max(128);
 const login = z.strictObject({ username, password: z.string().max(256) });
-const registration = z.strictObject({ username, password });
+const registration = z.strictObject({ username, password, language: accountLanguage.optional() });
 const changePassword = z.strictObject({ currentPassword: password, newPassword: password });
 const deletion = z.strictObject({ password });
 const unauthorized = () => new Problem(401, "Sign in to continue.");
@@ -140,7 +140,7 @@ export function protectAdmin(
     return limited(input.username, async () => {
       if (users.find(input.username)) throw new Problem(409, "Username unavailable.");
       const hash = await Bun.password.hash(input.password, "argon2id");
-      return issue(c, users.create(input.username, hash));
+      return issue(c, users.create(input.username, hash, input.language));
     });
   });
   app.post("/api/session", async (c) => {

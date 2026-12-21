@@ -142,6 +142,34 @@ test("viewing is public, registration creates only riders and admin access is ro
   expect(await session()).toEqual(anonymous);
 });
 
+test("registration can set the initial language without importing travel history", async () => {
+  const { client } = await serve();
+  const first = client();
+  const rider = { username: "Rider-ne", password: issueToken() };
+  const register = (extra: object) => first.request("register", "POST", { ...rider, ...extra });
+  for (const extra of [
+    { language: "fr" },
+    { language: null },
+    { language: "ne", saved: choices.saved },
+  ])
+    expect((await register(extra)).status).toBe(422);
+
+  const response = await register({ language: "ne" });
+  const preferences: Preferences = { ...defaults, language: "ne" };
+  expect(await response.json()).toMatchObject({ user: { role: "user", preferences } });
+  const user = await first.user();
+  expect(user.preferences).toEqual(preferences);
+  expect((await register({ language: "en" })).status).toBe(409);
+  const second = client();
+  expect((await second.request("session", "POST", rider)).status).toBe(200);
+  expect(await second.user()).toEqual(user);
+  const saved = await second.request("preferences", "PUT", choices, {
+    [revisionHeader]: user.preferenceRevision,
+  });
+  expect(saved.ok).toBe(true);
+  expect((await first.user()).preferences).toEqual(choices);
+});
+
 test("v1 upgrades preserve fleet data, preferences survive restart and cookies expire on restart", async () => {
   const parent = `.artifacts/accounts/${new Date().toISOString().slice(0, 10)}`;
   mkdirSync(parent, { recursive: true });

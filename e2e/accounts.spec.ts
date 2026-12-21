@@ -62,6 +62,42 @@ test("signing up and visiting settings preserve the planned trip and selected ve
   }
 });
 
+test("signing up in Nepali keeps the language and leaves guest bookmarks on the phone", async ({
+  page,
+  baseURL,
+}) => {
+  const password = randomUUID();
+  const board = page.getByRole("complementary");
+  await page.goto("/?stop=nagarkot");
+  await board.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(board.getByRole("button", { name: "Remove from saved" })).toBeVisible();
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await page.getByRole("button", { name: "नेपालीमा हेर्नुहोस्" }).click();
+  await page.getByLabel("प्रयोगकर्ता नाम", { exact: true }).fill(`ne-${randomUUID().slice(0, 12)}`);
+  await enterPassword(page.getByLabel("पासवर्ड", { exact: true }), password);
+  await page.locator("form").getByRole("button", { name: "खाता बनाउनुहोस्" }).click();
+  await page.waitForURL("/?stop=nagarkot");
+  try {
+    expect((await session(page)).user?.preferences).toMatchObject({
+      language: "ne",
+      saved: [],
+      recent: [],
+    });
+    await expect(board.getByRole("heading", { name: "नगरकोट", exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("link", { name: /मेरो खाता/ })).toBeVisible();
+    await page.getByRole("navigation").getByRole("button", { name: "सुरक्षित" }).click();
+    await expect(board.getByRole("button", { name: "मेरो खातामा राख्नुहोस्" })).toBeVisible();
+  } finally {
+    const deleted = await page.request.delete("/api/account", {
+      headers: { Origin: new URL(baseURL as string).origin },
+      data: { password },
+    });
+    expect(deleted.ok()).toBe(true);
+  }
+});
+
 test("unknown post-login destinations keep the local map link", async ({ page }) => {
   await page.goto("/login?next=%2F%2Fexample.org");
   await expect(page.getByRole("link", { name: "Map", exact: true })).toHaveAttribute("href", "/");

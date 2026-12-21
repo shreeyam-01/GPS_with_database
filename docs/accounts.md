@@ -28,7 +28,7 @@ the same port.
 | Request | Body | Result |
 | --- | --- | --- |
 | `GET /api/session` | — | Current session, including when anonymous |
-| `POST /api/register` | `username`, `password` | Creates a rider, signs in and returns the session |
+| `POST /api/register` | `username`, `password`, optional `language` (`en` or `ne`) | Creates a rider, signs in and returns the session |
 | `POST /api/session` | `username`, `password` | Signs in and returns the session |
 | `DELETE /api/session` | — | Revokes this cookie and returns the anonymous session |
 | `PUT /api/preferences` | Full preferences object | Stores and returns normalized preferences for either role |
@@ -37,11 +37,18 @@ the same port.
 
 Sessions contain `authenticated`, `demoLogin` and `user`. The user is `null`
 when anonymous; otherwise it contains `username`, `role` (`user` or `admin`),
-`preferenceRevision` and `preferences`. New accounts start with:
+`preferenceRevision` and `preferences`. The app uses the language shown
+at sign-up for the new account. Signing in to an existing account restores
+its own language. If a client omits `language` at registration, the initial
+preferences are:
 
 ```json
 {"saved":[],"recent":[],"language":"en","homeStop":null,"mode":"all"}
 ```
+
+In either language, guest bookmarks stay on this browser. To add them to
+the signed-in account, choose **Saved → Copy to my account**. The browser
+keeps its own copy when you sign out.
 
 ### Saving preferences
 

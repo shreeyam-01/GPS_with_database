@@ -34,7 +34,7 @@ export default function AccountPage({ next }: Destination) {
 }
 
 function Login({ next, demo }: Destination & { demo: boolean }) {
-  const { t } = useLanguage();
+  const { ne, t } = useLanguage();
   const [register, setRegister] = useState(false);
   const { run, busy, feedback, reset } = useAction();
   const submit = register ? t("Create account", "खाता बनाउनुहोस्") : t("Sign in", "साइन इन गर्नुहोस्");
@@ -51,6 +51,7 @@ function Login({ next, demo }: Destination & { demo: boolean }) {
       const { user } = await accountRequest<Session>(register ? "register" : "session", "POST", {
         username,
         password,
+        ...(register && { language: ne ? "ne" : "en" }),
       });
       if (!user)
         throw new Error(t("Couldn’t sign in. Try again.", "साइन इन हुन सकेन। फेरि प्रयास गर्नुहोस्।"));
