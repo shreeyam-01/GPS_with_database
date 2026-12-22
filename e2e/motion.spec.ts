@@ -13,7 +13,8 @@ test("Watch a bus follows a moving simulator with an accessible pause and manual
   await expect(recenter).toHaveAttribute("data-follow", "");
   const id = await bus.getAttribute("data-vehicle");
   expect(id).toMatch(/^demo-\d+$/);
-  await expect(page.locator(".vehicle-card")).toContainText(`${id} · Simulated`);
+  await expect(page.locator(".vehicle-card")).toContainText(`Vehicle ID: ${id}`);
+  await expect(page.locator(".vehicle-card")).not.toContainText("Simulated");
   const position = () =>
     bus.evaluate((el) => {
       const { x, y } = el.getBoundingClientRect();

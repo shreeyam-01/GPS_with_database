@@ -1,10 +1,12 @@
 import type { Network } from "@aayo/transit";
+import { asset, base, preview } from "../site";
 
-const record = "aayo-offline-v1";
+const record = preview ? "aayo-pages-v1" : "aayo-offline-v1";
 const prefix = `${record}-`;
-const manifest = "/offline.json";
-const worker = "/offline-worker.js";
-const catalogue = "/api/network";
+const manifest = asset("/offline.json");
+const worker = asset("/offline-worker.js");
+const catalogue = preview ? asset("/network.json") : "/api/network";
+const entry = asset(preview ? "/app.html" : "/index.html");
 type File = { path: string; hash: string; bytes: number };
 type Download = {
   cache: string;
@@ -46,7 +48,7 @@ export async function inspect() {
   if (
     saved &&
     names.includes(saved.cache) &&
-    ownWorker(await navigator.serviceWorker.getRegistration("/"))
+    ownWorker(await navigator.serviceWorker.getRegistration(base))
   ) {
     const entries = await (await caches.open(saved.cache)).keys();
     const keys = new Set(entries.map((entry) => new URL(entry.url).pathname));
@@ -87,9 +89,14 @@ export async function plan(network: Network, signal: AbortSignal) {
   const paths = files.map((file) => file.path);
   const asset = /^\/assets\/[\w-]+\.(css|js|woff2|json)$/;
   if (
-    !paths.includes("/index.html") ||
+    !paths.includes(entry) ||
     !currentBuild(paths) ||
-    !paths.every((path) => path === "/index.html" || path === "/aayo.svg" || asset.test(path))
+    !paths.every(
+      (path) =>
+        path === entry ||
+        path === `${base}aayo.svg` ||
+        (path.startsWith(base) && asset.test(path.slice(base.length - 1))),
+    )
   )
     throw new Error("Build changed");
   // Pin the download to exactly the public catalogue already shown to this
@@ -149,7 +156,7 @@ async function activate(signal: AbortSignal) {
 }
 
 async function unregister() {
-  const registration = await navigator.serviceWorker.getRegistration("/");
+  const registration = await navigator.serviceWorker.getRegistration(base);
   if (registration && ownWorker(registration)) await registration.unregister();
 }
 

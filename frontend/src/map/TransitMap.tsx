@@ -44,6 +44,7 @@ type Props = {
   origin?: Stop;
   destination?: Stop;
   location?: Point;
+  walks?: { point: Point; stop: Stop }[];
   focusKey: string;
   onStop: (stop: Stop) => void;
   onVehicle: (vehicle: TrackedVehicle) => void;
@@ -103,6 +104,7 @@ export function TransitMap(props: Props) {
     reverse,
     vehicle,
     location,
+    walks,
     journey,
     direct,
     picking,
@@ -144,6 +146,16 @@ export function TransitMap(props: Props) {
       const unit = clock && index.demo ? demoAt(line, vehicle, serverNow(clock)) : vehicle;
       return follow(unit, size, previous);
     }
+    if (walks?.length)
+      return fit(
+        [
+          ...walks.flatMap((w) => [w.point, w.stop.point]),
+          ...(journey ? paths.flatMap((p) => p.points) : []),
+        ],
+        size,
+        0.48,
+        true,
+      );
     if (direct?.length) return fitDirect(paths[0].points, direct, size, widths);
     if (line || journey)
       return fit(
@@ -166,6 +178,7 @@ export function TransitMap(props: Props) {
     );
   }, [
     vehicle,
+    walks,
     line,
     journey,
     direct,
@@ -371,6 +384,15 @@ export function TransitMap(props: Props) {
         ctx.stroke(shape);
       }
     }
+    if (walks?.length) {
+      ctx.save();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = "#153c78";
+      ctx.lineWidth = 3 / view.scale;
+      ctx.setLineDash([5 / view.scale, 5 / view.scale]);
+      for (const walk of walks) ctx.stroke(path([[walk.point, walk.stop.point]]));
+      ctx.restore();
+    }
     if (showStops) {
       ctx.globalAlpha = 1;
       for (const { stop, xy, transfer } of symbols) {
@@ -405,6 +427,7 @@ export function TransitMap(props: Props) {
     paintLabels(ctx, size, view, labels, stopNames?.boxes ?? occupied);
   }, [
     shapes,
+    walks,
     traffic,
     selected,
     line,
@@ -460,6 +483,16 @@ export function TransitMap(props: Props) {
       <div {...gestures} className={`map-surface ${dragging ? "moving" : ""}`}>
         <canvas ref={streets.ref} style={{ transform: streets.transform }} />
         <canvas ref={overlay} />
+        {walks?.map(({ point }, i) => {
+          const { x, y } = screen(point, view, size);
+          return (
+            <span
+              key={i === 0 ? "first" : "last"}
+              className="pin-stop"
+              style={{ left: x, top: y, width: 15, height: 15, margin: -7.5, borderWidth: 4 }}
+            />
+          );
+        })}
         {Array.from(stopNames?.buttons ?? stopButtons, ([s, xy]) => {
           const label = stopNames?.captions.get(s);
           const code = transfers.get(s);

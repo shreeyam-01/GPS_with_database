@@ -3,6 +3,19 @@
 <img src="frontend/public/valley-ride.svg" align="right" width="245" alt="A blue bus crossing Kathmandu Valley">
 
 **Find a stop, see the next vehicle and plan a trip across Greater Kathmandu.**
+
+[Open Aayo](https://shreyam1008.github.io/aayo/) · [नेपाली](https://shreyam1008.github.io/aayo/ne.html) · [Plan a trip](https://shreyam1008.github.io/aayo/app.html#/plan)
+
+In **Plan trip**, pin your starting point and destination. Search near a stop
+or move the pin, then choose a boarding or alighting stop. Walking times
+are straight-line estimates; check road crossings and actual paths. The
+planner allows two extra minutes to reach a vehicle. Precise points stay
+in memory. Only the stop pair is saved when you save a trip.
+
+The [hosted web preview](docs/service.md#public-web-preview) runs the fleet
+in a browser worker and supports offline downloads. Run the full server for
+accounts, operator review, device ingestion and private suggestions.
+
 Riders can use the map in English or Nepali for free, without signing in.
 Operators register vehicles, assign GPS devices and check incoming reports.
 The same server runs a local simulation without any hardware. There is no
@@ -170,6 +183,9 @@ and practise stopping the feed. Review the [driver guide](docs/tracker.md#driver
 If a vehicle will skip stops, [disable its feed and notify riders](docs/devices.md#when-a-vehicle-will-skip-stops).
 
 ### Rehearse live GPS without hardware
+
+To test hundreds of readers with a separate authenticated sender process,
+see the [GPS worker](docs/service.md#standalone-gps-worker).
 
 After installing dependencies, run:
 

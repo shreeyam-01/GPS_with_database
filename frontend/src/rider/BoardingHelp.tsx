@@ -115,8 +115,8 @@ function Guide({
         <p>
           {network.source === "pilot"
             ? t(
-                "Pilot route. The pin marks the area. Confirm the signed stop and destination before boarding.",
-                "नमुना मार्ग। चिन्हले क्षेत्र देखाउँछ। चढ्नुअघि तोकिएको बिसौनी र गन्तव्य पक्का गर्नुहोस्।",
+                "The pin marks the area. Confirm the signed stop and destination before boarding.",
+                "चिन्हले क्षेत्र देखाउँछ। चढ्नुअघि तोकिएको बिसौनी र गन्तव्य पक्का गर्नुहोस्।",
               )
             : t(
                 "Check the destination and boarding side. Use a designated stop and wait for the vehicle to stop.",

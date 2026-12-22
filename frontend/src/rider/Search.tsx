@@ -1,5 +1,5 @@
 import { directStops, type Line, type Stop, type TrackedVehicle } from "@aayo/transit";
-import { LocateFixed, Search as Magnifier, SearchX, X } from "lucide-react";
+import { LocateFixed, Search as Magnifier, MapPin, SearchX, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { normalizeQuery } from "../search";
@@ -21,6 +21,7 @@ type Props = {
   onVehicle: (v: TrackedVehicle) => void;
   onLine: (line: Line) => void;
   onLocate: () => void;
+  onPin?: () => void;
   onCoverage: () => void;
 };
 
@@ -41,7 +42,7 @@ export function Modal({
     const dialog = ref.current;
     if (!dialog) return;
     dialog.showModal();
-    dialog.querySelector("input")?.focus();
+    dialog.querySelector<HTMLInputElement>("input:not(.pin-search)")?.focus();
     return () => dialog.close();
   }, []);
   const dialog = (
@@ -155,6 +156,7 @@ export function Search({
   onVehicle,
   onLine,
   onLocate,
+  onPin,
   onCoverage,
 }: Props) {
   const { t } = useLanguage();
@@ -256,6 +258,12 @@ export function Search({
           <button type="button" className="near-button" onClick={onLocate}>
             <LocateFixed />
             {t("Find my nearest stop", "मेरो नजिकको बिसौनी")}
+          </button>
+        )}
+        {onPin && (
+          <button type="button" className="near-button" onClick={onPin}>
+            <MapPin />
+            {t("Drop a pin on the map", "नक्सामा ठाउँ छान्नुहोस्")}
           </button>
         )}
         {recent.length > 0 && (

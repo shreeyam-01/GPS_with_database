@@ -2,10 +2,12 @@
 // previous download; never discard a working map during automatic activation.
 self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+const base = new URL("./", self.location.href).pathname;
+const project = base !== "/";
 
 async function saved(path) {
   try {
-    const record = await caches.match("/offline.json", { cacheName: "aayo-offline-v1" });
+    const record = await caches.match(`${base}offline.json`, { cacheName: project ? "aayo-pages-v1" : "aayo-offline-v1" });
     if (!record) return;
     const { cache } = await record.json();
     return await caches.match(path, { cacheName: cache });
@@ -31,15 +33,16 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || request.headers.has("authorization") ||
       request.headers.has("x-aayo-download") || request.headers.has("range")) return;
   const { origin, pathname, search } = new URL(request.url);
-  if (origin !== self.location.origin) return;
+  if (origin !== self.location.origin || !pathname.startsWith(base)) return;
 
   if (request.mode === "navigate") {
     // Never use a trip URL, a query parameter or a private page as a cache key.
-    if (["/", "/routes", "/plan", "/saved", "/offline"].includes(pathname))
+    if(project && pathname===`${base}app.html`) event.respondWith(fresh(request,pathname));
+    else if (["/", "/routes", "/plan", "/saved", "/offline"].includes(pathname))
       event.respondWith(fresh(request, "/index.html"));
-  } else if (!search && pathname === "/api/network" && request.credentials === "omit") {
+  } else if (!search && pathname === (project?`${base}network.json`:"/api/network") && request.credentials === "omit") {
     event.respondWith(fresh(request, pathname));
-  } else if (!search && (pathname.startsWith("/assets/") || pathname === "/aayo.svg")) {
+  } else if (!search && (pathname.startsWith(`${base}assets/`) || pathname === `${base}aayo.svg`)) {
     event.respondWith(saved(pathname).then((response) => response ?? fetch(request)));
   }
 });

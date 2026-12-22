@@ -48,10 +48,11 @@ export async function website(app: Hono, index: TransitIndex, origin: string) {
         @media(max-width:720px){header{grid-template-columns:1fr;margin-top:2rem}header img{max-height:16rem;object-fit:cover}}
       </style></head><body>
       <nav><a href="/"><img alt="" src="/aayo.svg" width="40" height="40">Aayo</a>
+      ${index.demo ? html`<small>${t("Simulation · check service and fares with the operator", "सिमुलेसन · सेवा र भाडा सञ्चालकसँग पक्का गर्नुहोस्")}</small>` : ""}
       <a lang="${ne ? "en" : "ne"}" href="${ne ? "/about" : "/ne"}">${ne ? "English" : "नेपाली"}</a></nav>
       <main><header><div><h1>${t("Where can I catch a bus in Kathmandu?", "काठमाडौंमा कुन ठाउँबाट बस चढ्ने?")}</h1>
       <p>${description}</p><div class="actions"><a class="go" href="/plan">${t("Plan a trip", "यात्रा योजना")}</a>
-      <a href="/">${index.demo ? t("Try the demo", "डेमो हेर्नुहोस्") : t("Open the map", "नक्सा खोल्नुहोस्")}</a></div>
+      <a href="/">${t("Open the map", "नक्सा खोल्नुहोस्")}</a></div>
       </div><img src="/valley-ride.svg" width="1200" height="800" alt=""></header>
       <section>
       <a href="/fares">${t("Fares and discounts", "भाडा र छुट")} →<small>${t("Check the distance bands and which ID to bring.", "दूरीअनुसारको भाडा र आवश्यक परिचयपत्र हेर्नुहोस्।")}</small></a>
@@ -60,8 +61,7 @@ export async function website(app: Hono, index: TransitIndex, origin: string) {
       </section>
       <h2>${t(`${index.lines.size} routes · ${index.stops.size} stops`, `${index.lines.size} मार्ग · ${index.stops.size} बिसौनी`)}</h2>
       <p>${t("Choose a route for both directions. Check the destination sign before boarding. GPS estimates cover reporting vehicles only.", "दुवै दिशा हेर्न मार्ग छान्नुहोस्। चढ्नुअघि गन्तव्यको बोर्ड हेर्नुहोस्। जीपीएस अनुमान विवरण पठाउने सवारीको मात्र हो।")}</p>
-      ${index.demo ? html`<p>${t("Vehicle positions are simulated.", "सवारीका स्थान सिमुलेसनबाट देखाइएका छन्।")}</p>` : ""}
-      ${index.source === "pilot" ? html`<p>${t("Pilot stops, frequencies and fares are examples. Confirm service with the operator.", "नमुना बिसौनी, समय र भाडा सञ्चालकसँग पक्का गर्नुहोस्।")}</p>` : ""}
+      ${!index.demo && index.source === "pilot" ? html`<p>${t("Pilot stops, frequencies and fares are examples. Confirm service with the operator.", "नमुना बिसौनी, समय र भाडा सञ्चालकसँग पक्का गर्नुहोस्।")}</p>` : ""}
       <ul>${[...index.lines.values()].map(({ route, stops }) => {
         const first = stops[0],
           last = stops[stops.length - 1];

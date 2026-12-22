@@ -1201,6 +1201,102 @@
   flex-wrap: wrap;
   row-gap: 0;
 }
+.pin-search {
+  padding: 10px 14px;
+  width: calc(100% - 28px);
+  margin: 0 14px 10px;
+  border: 1px solid #a8b8d2;
+  border-radius: 12px;
+  font-size: 16px;
+}
+.pin-picker {
+  position: relative;
+  height: clamp(155px, 36dvh, 340px);
+  background: #e7eef2;
+  overflow: hidden;
+}
+.pin-target {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: crosshair;
+}
+.pin-target .lucide-map-pin {
+  position: absolute;
+  bottom: 50%;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 34px;
+  width: 34px;
+  fill: #155bea;
+  color: white;
+  filter: drop-shadow(0 2px 3px #10213c66);
+}
+.pin-stop {
+  position: absolute;
+  pointer-events: none;
+  background: white;
+  border: 2px solid #263a5d;
+  width: 10px;
+  height: 10px;
+  margin: -5px;
+  border-radius: 50%;
+}
+.pin-picker .map-tool {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: grid;
+}
+.pin-picker a {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  padding: 4px;
+  background: #fffe;
+  color: #162d54;
+  font-size: 12px;
+}
+.pin-help,
+.pin-choice,
+.walk-summary {
+  padding: 12px 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #364d67;
+}
+.pin-choice {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  border-top: 1px solid #dee6f0;
+  width: 100%;
+  text-align: left;
+}
+.pin-choice:hover,
+.pin-choice:focus-visible,
+.walk-summary {
+  background: #ecf4ff;
+  color: #153c78;
+}
+.walk-summary {
+  margin: 8px 16px;
+  border-radius: 12px;
+}
+.walk-summary button {
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  min-height: 44px;
+  width: 100%;
+}
+.walk-summary .lucide-footprints {
+  width: 18px;
+  flex: none;
+}
 .rider-modal {
   padding: 0;
   margin: min(14dvh, 110px) auto 0;

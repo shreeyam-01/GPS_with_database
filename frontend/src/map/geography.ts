@@ -58,7 +58,7 @@ function cells(lines: Point[][]) {
 async function readLayer(url: string) {
   // A road tile can identify the area being viewed. Keep account cookies and
   // the selected stop or trip URL off these public asset requests.
-  const response = await fetch(url, {
+  const response = await fetch(import.meta.env.BASE_URL + url.slice(1), {
     mode: "same-origin",
     credentials: "omit",
     referrerPolicy: "no-referrer",

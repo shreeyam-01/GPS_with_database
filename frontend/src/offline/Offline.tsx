@@ -92,7 +92,7 @@ export default function Offline() {
       <div className="offline-wrap">
         <header>
           <Link to="/">
-            <img src="/aayo.svg" width="32" height="32" alt="Aayo" />
+            <img src={`${import.meta.env.BASE_URL}aayo.svg`} width="32" height="32" alt="Aayo" />
             {t("Map", "नक्सा")}
           </Link>
           <button

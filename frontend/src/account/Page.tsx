@@ -1,6 +1,7 @@
 import { Languages, Map as MapIcon, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 import { useLanguage } from "../rider/language";
+import { asset, pageLink } from "../site";
 import "./account.css";
 
 export type Back = string | (() => void);
@@ -15,7 +16,7 @@ export function BackAction({
   className: string;
 }) {
   return typeof back === "string" ? (
-    <a href={back} className={className}>
+    <a href={pageLink(back)} className={className}>
       {children}
     </a>
   ) : (
@@ -31,11 +32,11 @@ export function Page({ back = "/", children }: { back?: Back; children: ReactNod
     <div className="account-page" lang={ne ? "ne" : "en"}>
       <header className="flex items-center gap-3 border-b border-line bg-white px-4 py-3 sm:gap-5 sm:px-6 sm:py-4">
         <a
-          href="/"
+          href={pageLink("/")}
           className="flex items-center gap-2 text-[27px] font-extrabold tracking-[-.058em]"
           lang="en"
         >
-          <img src="/aayo.svg" width="36" height="36" alt="" />
+          <img src={asset("/aayo.svg")} width="36" height="36" alt="" />
           Aayo
         </a>
         <span className="hidden items-center gap-1.5 border-l border-line pl-5 text-[13px] font-medium text-muted sm:flex">

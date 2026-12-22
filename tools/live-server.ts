@@ -133,7 +133,7 @@ export type RequestApi = ReturnType<typeof client>;
 
 export async function live<T>(
   dir: string,
-  run: (request: RequestApi, network: Network) => Promise<T>,
+  run: (request: RequestApi, network: Network, origin: string) => Promise<T>,
 ) {
   const server = await launch(dir, "live");
   check(server, "Live process missing");
@@ -145,7 +145,7 @@ export async function live<T>(
     check((await request("/")).headers.get("Content-Type")?.includes("text/html"), "Missing UI");
     const network = (await (await request("/api/network")).json()) as Network;
     check(network.demo === false, "Network marked as demo");
-    return await run(request, network);
+    return await run(request, network, origin);
   } finally {
     child.kill("SIGTERM");
     const timeout = setTimeout(() => child.kill("SIGKILL"), 5000);

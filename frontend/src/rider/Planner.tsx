@@ -4,6 +4,7 @@ import {
   destination,
   type Journey,
   type Leg,
+  metres,
   type Stop,
 } from "@aayo/transit";
 import {
@@ -12,19 +13,26 @@ import {
   ArrowRight,
   BusFront,
   ChevronRight,
+  Footprints,
+  MapPin,
   Route,
   X,
 } from "lucide-react";
 import { useRef } from "react";
+import { pageLink } from "../site";
 import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Empty, RidesFromHere } from "./common";
 import { DirectRides, FirstRides } from "./DirectRides";
 import { SaveJourney } from "./Journeys";
 import { useLanguage } from "./language";
-import { type Feed, useDepartureTimer, useNetwork } from "./network";
+import { type Feed, useDepartureTimer } from "./network";
 import { PlanStops } from "./PlanStops";
+import type { Walk } from "./walk";
 
 type Props = {
+  start?: Walk;
+  finish?: Walk;
+  pin: (target: "from" | "to") => void;
   from?: Stop;
   to?: Stop;
   feed: Feed;
@@ -43,6 +51,9 @@ type Props = {
 };
 
 export function Planner({
+  start,
+  finish,
+  pin,
   from,
   to,
   feed,
@@ -61,7 +72,25 @@ export function Planner({
 }: Props) {
   const { t, name, changeAt, mode, time, min, money, when } = useLanguage();
   const { loading, now, board } = feed;
-  const { network } = useNetwork();
+  const { distance } = useLanguage();
+  const arrivalWalk = (finish?.minutes ?? 0) * 60000;
+  const onFoot =
+    from && to && from === to && (start || finish)
+      ? metres(start?.point ?? from.point, finish?.point ?? to.point)
+      : undefined;
+  function walking(value: Walk, end: boolean) {
+    return (
+      <button type="button" onClick={() => pin(end ? "to" : "from")}>
+        <Footprints />
+        <span>
+          {end
+            ? t(`Walk from ${name(value.stop)}`, `${name(value.stop)} बाट पैदल`)
+            : t(`Walk to ${name(value.stop)}`, `${name(value.stop)} सम्म पैदल`)}{" "}
+          · {distance(value.metres)} · ~{min(value.minutes)}
+        </span>
+      </button>
+    );
+  }
   const summary = useRef<HTMLDivElement>(null);
   useDepartureTimer(feed, from && to ? board.get(from.id)?.[0]?.at : undefined);
   const current = options[active];
@@ -123,6 +152,32 @@ export function Planner({
           <ArrowDownUp />
         </button>
       </div>
+      {(start || finish) && (
+        <div className="walk-summary">
+          {start && walking(start, false)}
+          {from && to && current && (
+            <strong>
+              {current.legs.map((l) => l.line.route.code).join(" → ")} ·{" "}
+              {min(Math.ceil(current.rideSeconds / 60))} {t("on route", "मार्गमा")}
+            </strong>
+          )}
+          {finish && walking(finish, true)}
+          <p>
+            {t(
+              "Straight-line estimates. Check crossings. Only stops are saved.",
+              "सिधा दूरीको अनुमान। बाटो काट्ने ठाउँ जाँच्नुहोस्। बिसौनी मात्र सुरक्षित हुन्छन्।",
+            )}
+          </p>
+        </div>
+      )}
+      {(!from || !to) && (
+        <button type="button" className="quiet mx-4" onClick={() => pin(from ? "to" : "from")}>
+          <MapPin />
+          {from
+            ? t("Pin your destination", "गन्तव्य छान्नुहोस्")
+            : t("Pin your starting point", "सुरु गर्ने ठाउँ छान्नुहोस्")}
+        </button>
+      )}
       {!from || !to ? (
         <PlanStops
           key={`${from?.id}:${to?.id}`}
@@ -133,8 +188,20 @@ export function Planner({
           pickMap={pickMap}
         />
       ) : from.id === to.id ? (
-        <Empty icon={Route} title={t("You’re already there", "तपाईं पुग्नुभएको छ")}>
-          {t("Choose a different destination.", "अर्को गन्तव्य छान्नुहोस्।")}
+        <Empty
+          icon={Route}
+          title={
+            start || finish
+              ? t("Same stop · no ride needed", "एउटै बिसौनी · सवारी चाहिँदैन")
+              : t("You’re already there", "तपाईं पुग्नुभएको छ")
+          }
+        >
+          {onFoot === undefined
+            ? t("Choose a different destination.", "अर्को गन्तव्य छान्नुहोस्।")
+            : t(
+                `Between your points: ${distance(onFoot)} · ~${Math.ceil(onFoot / 70)} min on foot. Check the walking route.`,
+                `दुई ठाउँबीच ${distance(onFoot)} · पैदल करिब ${Math.ceil(onFoot / 70)} मिनेट। हिँड्ने बाटो जाँच्नुहोस्।`,
+              )}
         </Empty>
       ) : current ? (
         <>
@@ -161,14 +228,13 @@ export function Planner({
               {min(
                 Math.ceil(
                   (current.arrival === null
-                    ? current.rideSeconds
-                    : (current.arrival - now) / 1000) / 60,
+                    ? current.rideSeconds + (start?.minutes ?? 0) * 60
+                    : (current.arrival - now) / 1000) /
+                    60 +
+                    arrivalWalk / 60000,
                 ),
               )}{" "}
-              <span>
-                · {money(current.fare)}
-                {network.source === "pilot" && t(" example", " नमुना")}
-              </span>
+              <span>· {money(current.fare)}</span>
             </h2>
             <p role="status">
               {!!toChange?.[0]?.rides.length &&
@@ -176,7 +242,7 @@ export function Planner({
               {single && `${single.line.route.code} · `}
               {bestRide && `${bestRide.entry.vehicle.name} · `}
               {current.arrival !== null
-                ? `${t("Reach by", "पुग्ने समय")} ${time(current.arrival)} · ${t("Estimated", "अनुमानित")}`
+                ? `${t("Reach by", "पुग्ने समय")} ${time(current.arrival + arrivalWalk)} · ${t("Estimated", "अनुमानित")}`
                 : loading
                   ? t(
                       "Checking departures… Wait time is excluded.",
@@ -190,7 +256,7 @@ export function Planner({
           </div>
           <div className="guide-links">
             <SaveJourney from={from} to={to} />
-            <a href="/fares">{t("Fare rules & discounts", "भाडा र छुट")}</a>
+            <a href={pageLink("/fares")}>{t("Fare rules & discounts", "भाडा र छुट")}</a>
           </div>
           <FirstRides
             key={`${from.id}:${to.id}`}

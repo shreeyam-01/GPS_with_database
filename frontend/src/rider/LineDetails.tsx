@@ -43,7 +43,7 @@ import {
 } from "./common";
 import { useLanguage } from "./language";
 import type { Selection } from "./navigation";
-import { type Feed, useDepartureTimer, useNetwork } from "./network";
+import { type Feed, useDepartureTimer } from "./network";
 import { ServiceDetails } from "./ServiceDetails";
 import { laterRide, tripEnded } from "./scheduled";
 import { VehicleProgress } from "./VehicleProgress";
@@ -205,7 +205,6 @@ export function LineDetails({
   showLine,
 }: Props) {
   const { t, mode, name, changeAt, money, when, time } = useLanguage();
-  const { network } = useNetwork();
   const [list, setList] = useState(false);
   const [earlier, setEarlier] = useState(false);
   // A detour can cross the line in either direction. Keep the selected
@@ -455,8 +454,6 @@ export function LineDetails({
           )}
           <p className="break-all">
             {t("Vehicle ID", "सवारी आईडी")}: {vehicle.id}
-            {network.demo &&
-              ` · ${vehicle.simulated ? t("Simulated", "सिमुलेसन") : t("GPS device", "जीपीएस उपकरण")}`}
           </p>
           <div className="vehicle-links">
             <button
@@ -509,7 +506,6 @@ export function LineDetails({
       <p className="line-meta">
         {mode(route.mode)} <span>·</span> {t(`${stops.length} stops`, `${stops.length} बिसौनी`)}{" "}
         <span>·</span> {(line.length / 1000).toFixed(1)} km <span>·</span> {money(route.fare)}
-        {network.source === "pilot" && t(" example", " नमुना")}
       </p>
       {!missing && !unknownDirection && (
         <ServiceDetails
@@ -619,7 +615,6 @@ export function LineDetails({
               "Select a stop to see departures in both directions.",
               "दुवै दिशाका सवारी हेर्न बिसौनी छान्नुहोस्।",
             )}{" "}
-        {network.source === "pilot" && t("Fares are illustrative.", "भाडा अनुमानित छ।")}
       </p>
     </RideFocus>
   );

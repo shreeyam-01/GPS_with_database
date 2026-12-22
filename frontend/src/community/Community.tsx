@@ -4,6 +4,7 @@ import { Page } from "../account/Page";
 import { useAccount } from "../rider/account";
 import { useLanguage } from "../rider/language";
 import { useNetwork } from "../rider/network";
+import { preview } from "../site";
 import { focusHeading } from "../suggestions/links";
 import { type Field, type Kind, useLabels } from "./labels";
 import { Review } from "./Review";
@@ -98,6 +99,16 @@ function Contribute() {
       return;
     }
     setInvalid(undefined);
+    if (preview) {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(
+        new Blob([JSON.stringify(body, null, 2)], { type: "application/json" }),
+      );
+      link.download = "aayo-route-update.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      return;
+    }
     setStatus("sending");
     try {
       const result = await fetch("/api/contributions", {
@@ -148,12 +159,17 @@ function Contribute() {
           {t("Suggest a route update", "मार्गबारे सुझाव दिनुहोस्")}
         </h1>
         <p className="mt-2 text-muted">
-          {t(
-            "No sign-in needed. Only operators see your suggestion. It won’t change the map automatically.",
-            "साइन इन गर्नुपर्दैन। सञ्चालकले मात्र सुझाव देख्नुहुन्छ। नक्सा आफैँ परिवर्तन हुँदैन।",
-          )}
+          {preview
+            ? t(
+                "Save a draft on this device. This site cannot deliver reports to an operator.",
+                "मस्यौदा यही उपकरणमा राख्नुहोस्। यस साइटबाट सञ्चालकलाई विवरण पठाउन मिल्दैन।",
+              )
+            : t(
+                "No sign-in needed. Only operators see your suggestion. It won’t change the map automatically.",
+                "साइन इन गर्नुपर्दैन। सञ्चालकले मात्र सुझाव देख्नुहुन्छ। नक्सा आफैँ परिवर्तन हुँदैन।",
+              )}
         </p>
-        {network.demo && (
+        {!preview && network.demo && (
           <p className="mt-2 font-medium text-muted">
             {t(
               "Demo: use examples only. Other people may have operator access.",
@@ -248,7 +264,11 @@ function Contribute() {
           )}
           <button type="submit" className="primary">
             <Send />
-            {sending ? t("Sending…", "पठाउँदै…") : t("Send suggestion", "सुझाव पठाउनुहोस्")}
+            {preview
+              ? t("Download draft", "मस्यौदा डाउनलोड गर्नुहोस्")
+              : sending
+                ? t("Sending…", "पठाउँदै…")
+                : t("Send suggestion", "सुझाव पठाउनुहोस्")}
           </button>
         </fieldset>
       </form>

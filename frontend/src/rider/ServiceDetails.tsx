@@ -6,6 +6,7 @@ import {
   travelMs,
 } from "@aayo/transit";
 import { useQuery } from "@tanstack/react-query";
+import { asset, pageLink, preview } from "../site";
 import { useLanguage } from "./language";
 import { useNetwork } from "./network";
 
@@ -18,7 +19,7 @@ export function ServiceDetails({ line, direction, units }: Props) {
   const roster = useQuery({
     queryKey: ["services", network.version],
     queryFn: async ({ signal }): Promise<Roster> => {
-      const response = await fetch("/api/services", {
+      const response = await fetch(preview ? asset("/services.json") : "/api/services", {
         credentials: "omit",
         referrerPolicy: "no-referrer",
         cache: "no-store",
@@ -76,7 +77,7 @@ export function ServiceDetails({ line, direction, units }: Props) {
         ) : (
           <p>{t("Fleet list unavailable.", "सवारी सूची उपलब्ध छैन।")}</p>
         )}
-        <a href="/fares">{t("Fare rules & concessions", "भाडा र सहुलियत")}</a>
+        <a href={pageLink("/fares")}>{t("Fare rules & concessions", "भाडा र सहुलियत")}</a>
       </details>
       {!!sections.length && (
         <details>

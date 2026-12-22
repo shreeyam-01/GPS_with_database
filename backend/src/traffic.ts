@@ -16,6 +16,22 @@ export function observe(
   recorded: number,
   elapsed: number,
 ) {
+  const reading = sectionReading(line, previous, next, elapsed);
+  if (!reading) return;
+  db.query(`INSERT INTO traffic VALUES(?,?,?,?,?,?,?,1)
+    ON CONFLICT DO UPDATE SET metres=metres+excluded.metres,
+    elapsed=elapsed+excluded.elapsed, samples=samples+1`).run(
+    Math.floor(recorded / bin) * bin,
+    network,
+    line.route.id,
+    next.direction,
+    reading.section,
+    reading.metres,
+    elapsed,
+  );
+}
+
+export function sectionReading(line: Line, previous: Reading, next: Reading, elapsed: number) {
   if (
     elapsed < 1000 ||
     elapsed > 45_000 ||
@@ -36,17 +52,7 @@ export function observe(
     line.offsets[section + 1] - end <= 30
   )
     return;
-  db.query(`INSERT INTO traffic VALUES(?,?,?,?,?,?,?,1)
-    ON CONFLICT DO UPDATE SET metres=metres+excluded.metres,
-    elapsed=elapsed+excluded.elapsed, samples=samples+1`).run(
-    Math.floor(recorded / bin) * bin,
-    network,
-    line.route.id,
-    next.direction,
-    section,
-    metres,
-    elapsed,
-  );
+  return { section, metres };
 }
 
 type Speed = { route: string; direction: Direction; section: number; speed: number };

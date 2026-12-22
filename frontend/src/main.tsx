@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
+  createHashHistory,
   createRootRoute,
   createRoute,
   createRouter,
@@ -16,6 +17,7 @@ import { accountSearch, parameters, parseSearch, stringifySearch } from "./rider
 import { Loader, NetworkProvider, useNetwork } from "./rider/network";
 import { Rider } from "./rider/Rider";
 import { riderTabs } from "./rider/tabs";
+import { preview } from "./site";
 import { focusHeading, suggestionSearch, useVehicleCard } from "./suggestions/links";
 import "./index.css";
 
@@ -198,6 +200,7 @@ const offline = createRoute({
   ),
 });
 const router = createRouter({
+  history: preview ? createHashHistory() : undefined,
   parseSearch,
   stringifySearch,
   routeTree: root.addChildren([
@@ -214,6 +217,16 @@ const router = createRouter({
     offline,
   ]),
 });
+if (preview)
+  router.subscribe("onBeforeNavigate", ({ toLocation }) => {
+    if (
+      !["/", "/plan", "/routes", "/saved", "/contribute", "/fares", "/offline"].includes(
+        toLocation.pathname,
+      )
+    ) {
+      location.replace(`${import.meta.env.BASE_URL}app.html#/`);
+    }
+  });
 
 declare module "@tanstack/react-router" {
   interface Register {

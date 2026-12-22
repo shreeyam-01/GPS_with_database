@@ -8,7 +8,7 @@ import {
   type TransitIndex,
   TURN_SECONDS,
 } from "@aayo/transit";
-import { issueToken, type VirtualUnit } from "./fleet";
+import type { VirtualUnit } from "./fleet";
 
 type Segment = { start: number; end: number; from: number; to: number; direction: Direction };
 export type Schedule = { line: Line; segments: Segment[]; cycle: number };
@@ -52,7 +52,10 @@ export function simulate(index: TransitIndex, size: number): Simulated[] {
     const simulated: Simulated = {
       vehicle: { id: `demo-${unit}`, name: `KTM ${unit}`, routeId: line.line.route.id },
       deviceId: `demo-gps-${unit}`,
-      token: issueToken(),
+      token: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+        .replaceAll("+", "-")
+        .replaceAll("/", "_")
+        .replace(/=+$/, ""),
       schedule: line,
       offset: (line.cycle * (Math.floor(i / schedules.length) + 0.5)) / count,
       departAt: (time) => {
@@ -98,7 +101,8 @@ export function sample(unit: Simulated, time: number): Telemetry {
   };
 }
 
-export async function transmit(url: string, unit: Simulated, time = Date.now()) {
+export type ClientTLS = { cert: string; key: string; ca?: string };
+export async function transmit(url: string, unit: Simulated, time = Date.now(), tls?: ClientTLS) {
   const response = await fetch(`${url}/api/telemetry`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${unit.token}` },
@@ -107,6 +111,7 @@ export async function transmit(url: string, unit: Simulated, time = Date.now()) 
     proxy: false,
     verbose: false,
     redirect: "error",
+    tls,
     signal: AbortSignal.timeout(4000),
   });
   await response.arrayBuffer();
@@ -114,31 +119,30 @@ export async function transmit(url: string, unit: Simulated, time = Date.now()) 
 }
 
 /** Warm the fleet once, then stagger requests. Drop missed ticks instead of queuing work. */
-export async function runSimulator(url: string, units: Simulated[]) {
+export async function runSimulator(url: string, units: Simulated[], tls?: ClientTLS) {
   const batchSize = 24;
   for (let i = 0; i < units.length; i += batchSize) {
-    await Promise.all(units.slice(i, i + batchSize).map((u) => transmit(url, u)));
+    await Promise.all(units.slice(i, i + batchSize).map((u) => transmit(url, u, Date.now(), tls)));
   }
   const groups = 50;
   const buckets = Array.from({ length: groups }, () => [] as Simulated[]);
   for (const [i, unit] of units.entries()) buckets[i % groups].push(unit);
   let bucket = 0;
   let failed = 0;
-  let busy = false;
   const tick = async () => {
-    if (busy) return;
-    busy = true;
+    // Each group repeats after 10s. Its 4s request deadline bounds overlap
+    // without making a slow radio hold up every other device.
     const time = Date.now();
-    const results = await Promise.allSettled(
-      buckets[bucket].filter((u) => !u.skip?.(time)).map((u) => transmit(url, u, time)),
-    );
-    failed += results.filter((result) => result.status === "rejected").length;
+    const due = buckets[bucket];
     bucket = (bucket + 1) % groups;
     if (bucket === 0 && failed > 0) {
-      console.warn(`${failed} simulated reports failed in this cycle.`);
+      console.warn(`${failed} GPS reports failed in this cycle.`);
       failed = 0;
     }
-    busy = false;
+    const results = await Promise.allSettled(
+      due.filter((u) => !u.skip?.(time)).map((u) => transmit(url, u, time, tls)),
+    );
+    failed += results.filter((result) => result.status === "rejected").length;
   };
   // Two ticks ensure the initial samples clear the device rate limit.
   let timer: ReturnType<typeof setInterval> | undefined;

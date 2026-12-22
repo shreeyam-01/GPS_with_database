@@ -153,7 +153,6 @@ export function Coverage({ filter, otherStop, pick, close }: Props) {
             {summary}
           </h3>
           <p>
-            {index.source === "pilot" && t("Example routes. ", "नमुना मार्गहरू। ")}
             {t(
               "Service is shown only at listed stops. Roads may continue beyond the last stop.",
               "सूचीमा भएका बिसौनीमा मात्र सेवा देखिन्छ। अन्तिम बिसौनीभन्दा पर पनि सडक हुन सक्छ।",

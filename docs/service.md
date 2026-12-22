@@ -77,6 +77,72 @@ prediction, compare them against held-out trips, in both directions and
 at different times, including missed departures. Measure early and late
 errors separately. The current planner uses recent evidence only.
 
+## Standalone GPS worker
+
+Build with Bun 1.5.0 from the repository root:
+
+```sh
+bun run build
+bun run build:server
+bun run build:worker
+bun run test:load
+```
+
+The test starts its own loopback live server, registers 530 vehicles,
+provisions 307 GPS senders and starts the separate `dist/aayo-gps` process.
+It issues nine bursts of 500 public reads, five seconds apart. It checks
+the reporting fleet, fix age, movement through successive timestamps and
+traffic observations. On Linux x64 on 22 December 2026 all 4,500 reads
+succeeded (28 ms p95, 30 ms maximum). All 307 devices updated. The oldest
+fix in the sampled snapshots was 10,041 ms old. The load client measures
+loopback response time including download, excluding browser rendering.
+This figure does not include handset latency or a production TLS proxy.
+
+For an isolated staging service, [register test vehicles and devices](devices.md).
+Use a separate database and test credentials. Never send generated readings
+to a passenger service. Give the worker **only** the corresponding device
+tokens, never a session or operator password. Pipe a protected JSON document
+to its standard input with this shape (replace every placeholder):
+
+```json
+{
+  "origin":"https://gps.example.org",
+  "version":"version from /api/network",
+  "devices":[{"deviceId":"gps-01","routeId":"B1","token":"device token"}]
+}
+```
+
+Use the bare origin without a trailing slash. A device must already belong
+to the indicated route. The receiver matches its assigned vehicle and route
+independently. The worker checks the catalogue version before reporting,
+refuses redirects and requires HTTPS except at `http://127.0.0.1:PORT`.
+It sends one authenticated `POST /api/telemetry` per device every ten seconds
+in staggered groups. Slow requests time out after four seconds; missed
+readings are dropped. The next report uses its own capture timestamp.
+Stop with Ctrl+C and disable the staging devices after the run.
+
+For mutual TLS, configure a dedicated ingest hostname at the TLS proxy
+to verify client certificates against your fleet CA and allow only
+`GET /api/network` and `POST /api/telemetry` there. Set `GPS_CERT` and
+`GPS_KEY` to paths to the worker's PEM certificate chain and private key.
+Set `GPS_CA` for a private server CA. Restrict file access to the worker
+account and rotate the client certificate separately from device tokens.
+One worker certificate identifies that gateway; each report still needs its
+own bearer token. The [foreground phone](tracker.md) uses the public HTTPS
+origin and short-lived pairing credentials.
+
+## Public web preview
+
+`bun run build:pages` builds `dist/pages/aayo/` for the
+[rider site](https://shreyam1008.github.io/aayo/). Publish only that directory
+at `/aayo/`. The English and Nepali guides, sitemap, public labels and
+catalogue are static files. The browser runs the same variable-speed route
+model in a worker. Traffic summaries use recent readings from that tab.
+Positions can differ between sessions. There is no shared backend on Pages.
+The contribution form downloads a draft locally; it cannot send reports.
+Open the map before saving the offline package and bookmark the planner
+link for offline use. Precise pin coordinates stay out of URLs and saved trips.
+
 ## Before opening a public site
 
 Serve the [live deployment](deployment.md) on its own HTTPS origin.

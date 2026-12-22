@@ -29,7 +29,7 @@ export function Loader({ back }: { back?: () => void }) {
   const { t } = useLanguage();
   return (
     <div className="message">
-      <img src="/aayo.svg" width="46" height="46" alt="" />
+      <img src={`${import.meta.env.BASE_URL}aayo.svg`} width="46" height="46" alt="" />
       <span role="status">{t("Loading Aayo…", "लोड हुँदैछ…")}</span>
       {back && (
         <button type="button" className="min-h-11 font-semibold text-accent" onClick={back}>
@@ -50,7 +50,7 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   if (query.isError && !value)
     return (
       <main className="message">
-        <img src="/aayo.svg" width="46" height="46" alt="Aayo" />
+        <img src={`${import.meta.env.BASE_URL}aayo.svg`} width="46" height="46" alt="Aayo" />
         <h1>{t("We couldn’t load the network", "यातायात सञ्जाल लोड हुन सकेन")}</h1>
         <button type="button" className="primary" onClick={() => query.refetch()}>
           <RefreshCw />

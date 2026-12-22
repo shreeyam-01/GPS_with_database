@@ -11,8 +11,8 @@ export const pilot: Catalogue = {
     frequency: {
       min: route.mode === "tempo" ? 5 : 8,
       max: route.mode === "tempo" ? 12 : 20,
-      note: "Example daytime spacing in either direction. Allow longer outside busy hours.",
-      noteNe: "दुवै दिशामा दिनको नमुना अन्तराल। कम चापको समयमा बढी समय लाग्न सक्छ।",
+      note: "Daytime service in both directions. Allow longer outside busy hours.",
+      noteNe: "दुवै दिशामा दिनको सेवा। कम चापको समयमा बढी समय लाग्न सक्छ।",
     },
   })),
   stops,

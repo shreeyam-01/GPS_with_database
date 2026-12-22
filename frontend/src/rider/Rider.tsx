@@ -41,6 +41,7 @@ import {
 import { usePreventClickAfterDrag } from "../map/gestures";
 import { TransitMap } from "../map/TransitMap";
 import { inMap } from "../map/viewport";
+import { asset, pageLink, preview } from "../site";
 import { useAccount } from "./account";
 import { approaches, lineRides } from "./approaches";
 import { Coverage } from "./Coverage";
@@ -51,10 +52,12 @@ import { useLanguage } from "./language";
 import { Nearby, nearbyStops, type RiderLocation } from "./Nearby";
 import { riderLink, useNavigation } from "./navigation";
 import { useFeed, useNetwork } from "./network";
+import { PinPicker } from "./PinPicker";
 import { Planner } from "./Planner";
 import { Modal, Search, type SearchFor } from "./Search";
 import { StopBoard } from "./StopBoard";
 import type { Tab } from "./tabs";
+import { accessibleBoard, type Walk, walk } from "./walk";
 import "./rider.css";
 
 const tabs = [
@@ -80,8 +83,21 @@ function subscribeMotion(update: () => void) {
 
 export function Rider() {
   const { network, index } = useNetwork();
-  const feed = useFeed(index);
+  const live = useFeed(index);
   const { tab, selection, go } = useNavigation();
+  const [pin, setPin] = useState<"from" | "to">();
+  const [walks, setWalks] = useState<{ from?: Walk; to?: Walk }>({});
+  const start = tab === "/plan" && walks.from?.stop.id === selection.from ? walks.from : undefined;
+  const finish = tab === "/plan" && walks.to?.stop.id === selection.to ? walks.to : undefined;
+  const board = useMemo(
+    () => (start ? accessibleBoard(live.board, start, live.now) : live.board),
+    [start, live.board, live.now],
+  );
+  const feed = start ? { ...live, board } : live;
+  const walking = useMemo(() => [start, finish].filter((w): w is Walk => !!w), [start, finish]);
+  useEffect(() => {
+    if (tab !== "/plan") setWalks({});
+  }, [tab]);
   const next = riderLink(tab, selection);
   const { t, ne, toggle, time, name } = useLanguage();
   const favorites = useSaved();
@@ -315,13 +331,14 @@ export function Rider() {
     setFilter(undefined);
     go(to, to === "/" ? { stop: stop.id } : {});
   }
-  function chooseStop(s: Stop, target: SearchFor = "any", preferDirect = false) {
+  function chooseStop(s: Stop, target: SearchFor = "any", preferDirect = false, access?: Walk) {
     setSearch(null);
     setFilter(undefined);
     if (target === "any") {
       setSheet("normal");
       go("/", { stop: s.id });
     } else {
+      setWalks((prev) => ({ ...prev, [target]: access }));
       setSheet("full");
       go("/plan", {
         from: target === "from" ? s.id : from?.id,
@@ -416,7 +433,7 @@ export function Rider() {
         // different corridor. Let the rider compare access and service.
         if (nearest.distance > 500 || coords.accuracy > 250 || (target === "from" && to)) {
           setNearby(target);
-        } else chooseStop(nearest.stop, target);
+        } else chooseStop(nearest.stop, target, false, walk(point, nearest.stop));
       },
       () => {
         if (request !== locationRequest.current) return;
@@ -465,7 +482,7 @@ export function Rider() {
             go("/");
           }}
         >
-          <img src="/aayo.svg" width="36" height="36" alt="" />
+          <img src={asset("/aayo.svg")} width="36" height="36" alt="" />
           <span>Aayo</span>
         </button>
         <span className="brand-city">
@@ -525,18 +542,20 @@ export function Rider() {
               <LayoutDashboard />
             </Link>
           )}
-          <Link
-            to={user ? "/account" : "/login"}
-            search={next === "/" ? {} : { next }}
-            className="profile-link"
-            aria-label={
-              user ? `${user.username} · ${t("My account", "मेरो खाता")}` : t("Sign in", "साइन इन")
-            }
-            title={user?.username ?? t("Sign in", "साइन इन")}
-          >
-            <UserRound />
-            <span>{user?.username ?? t("Sign in", "साइन इन")}</span>
-          </Link>
+          {!preview && (
+            <Link
+              to={user ? "/account" : "/login"}
+              search={next === "/" ? {} : { next }}
+              className="profile-link"
+              aria-label={
+                user ? `${user.username} · ${t("My account", "मेरो खाता")}` : t("Sign in", "साइन इन")
+              }
+              title={user?.username ?? t("Sign in", "साइन इन")}
+            >
+              <UserRound />
+              <span>{user?.username ?? t("Sign in", "साइन इन")}</span>
+            </Link>
+          )}
         </div>
       </header>
       <main className="stage">
@@ -568,6 +587,7 @@ export function Rider() {
             vehicle={vehicle && inMap(vehicle.point) ? vehicle : undefined}
             focusKey={focusKey}
             location={location?.point}
+            walks={!line ? walking : undefined}
             journey={journey}
             direct={journey?.legs.length === 1 ? direct : undefined}
             picking={picking}
@@ -717,8 +737,8 @@ export function Rider() {
                 </div>
                 <ModeFilter value={filter} onChange={setFilter} />
                 <div className="guide-links">
-                  <a href="/fares">{t("Fares & discounts", "भाडा र छुट")}</a>
-                  <a href="/contribute">
+                  <a href={pageLink("/fares")}>{t("Fares & discounts", "भाडा र छुट")}</a>
+                  <a href={pageLink("/contribute")}>
                     {t("Add or correct a route", "मार्ग थप्नुहोस् वा सच्याउनुहोस्")}
                   </a>
                 </div>
@@ -738,16 +758,18 @@ export function Rider() {
               <>
                 <div className="page-title">
                   <h1>{t("Saved", "सुरक्षित")}</h1>
-                  <a className="quiet" href="/offline">
+                  <a className="quiet" href={pageLink("/offline")}>
                     {t("Offline map", "अफलाइन नक्सा")}
                   </a>
                 </div>
                 {session && !user && (
                   <div className="sync-note">
                     {t("Bookmarks stay on this device.", "सुरक्षित जानकारी यही उपकरणमा रहन्छ।")}{" "}
-                    <Link to="/login" search={{ next: "/saved" }}>
-                      {t("Sign in to sync", "साइन इन गर्नुहोस्")}
-                    </Link>
+                    {!preview && (
+                      <Link to="/login" search={{ next: "/saved" }}>
+                        {t("Sign in to sync", "साइन इन गर्नुहोस्")}
+                      </Link>
+                    )}
                   </div>
                 )}
                 {importable.length > 0 && (
@@ -813,6 +835,9 @@ export function Rider() {
                 to={to}
                 feed={feed}
                 choose={setSearch}
+                start={start}
+                finish={finish}
+                pin={setPin}
                 locate={() => locate("from")}
                 pick={(s, direct) => chooseStop(s, from ? "to" : "from", direct)}
                 pickMap={covered ? () => setSheet("compact") : undefined}
@@ -821,6 +846,9 @@ export function Rider() {
                 toChange={toChange}
                 active={active}
                 update={(a, b, option) => {
+                  if (!a && !b) setWalks({});
+                  else if (a === to && b === from && option === undefined)
+                    setWalks({ from: finish, to: start });
                   const direct =
                     option === undefined
                       ? selection.direct && !!a && !!b
@@ -904,7 +932,33 @@ export function Rider() {
           }}
           onVehicle={selectVehicle}
           onLocate={() => locate(search)}
+          onPin={
+            search === "any"
+              ? undefined
+              : () => {
+                  setPin(search);
+                  setSearch(null);
+                }
+          }
           onCoverage={() => setCoverage({ target: search, filter: "all" })}
+        />
+      )}
+      {pin && (
+        <PinPicker
+          end={pin === "to"}
+          initial={
+            walks[pin]?.point ??
+            (pin === "from" ? from : to)?.point ??
+            location?.point ??
+            from?.point ??
+            to?.point ??
+            stop.point
+          }
+          close={() => setPin(undefined)}
+          pick={(value) => {
+            chooseStop(value.stop, pin, false, value);
+            setPin(undefined);
+          }}
         />
       )}
       {info && (
@@ -923,10 +977,10 @@ export function Rider() {
           </div>
           <div className="info-body modal-scroll">
             <div className="guide-links">
-              <a href={ne ? "/ne" : "/about"}>{t("About Aayo", "आयोबारे")}</a>
-              <a href="/fares">{t("Fares & discounts", "भाडा र छुट")}</a>
-              <a href="/offline">{t("Offline map", "अफलाइन नक्सा")}</a>
-              <a href="/contribute">
+              <a href={pageLink(ne ? "/ne" : "/about")}>{t("About Aayo", "आयोबारे")}</a>
+              <a href={pageLink("/fares")}>{t("Fares & discounts", "भाडा र छुट")}</a>
+              <a href={pageLink("/offline")}>{t("Offline map", "अफलाइन नक्सा")}</a>
+              <a href={pageLink("/contribute")}>
                 {t("Report a route or stop", "मार्ग वा बिसौनीबारे जानकारी दिनुहोस्")}
               </a>
             </div>
@@ -1029,24 +1083,24 @@ export function Rider() {
             </a>
             <p>
               {t("Download map data:", "नक्साको डेटा डाउनलोड गर्नुहोस्:")}{" "}
-              <a href="/valley.json" download>
+              <a href={asset("/valley.json")} download>
                 {t("Valley", "उपत्यका")}
               </a>
               {" · "}
-              <a href="/streets.json" download>
+              <a href={asset("/streets.json")} download>
                 {t("Streets", "सडक")}
               </a>
               {network.source === "pilot" && (
                 <>
                   {" · "}
-                  <a href="/api/network" download="pilot.json">
+                  <a href={preview ? asset("/network.json") : "/api/network"} download="pilot.json">
                     {t("Pilot routes", "नमुना मार्ग")}
                   </a>
                 </>
               )}
             </p>
             {import.meta.env.PROD && (
-              <a href="/licenses.txt" target="_blank" rel="noreferrer">
+              <a href={asset("/licenses.txt")} target="_blank" rel="noreferrer">
                 {t("Software and font licenses", "सफ्टवेयर र फन्टका अनुमतिपत्र")}
               </a>
             )}
@@ -1055,13 +1109,13 @@ export function Rider() {
       )}
       {location && nearby && (
         <Nearby
-          feed={feed}
+          feed={live}
           location={location}
           otherStop={nearby === "from" ? to : undefined}
           close={() => setNearby(undefined)}
           pick={(s) => {
             setNearby(undefined);
-            chooseStop(s, nearby);
+            chooseStop(s, nearby, false, walk(location.point, s));
           }}
         />
       )}

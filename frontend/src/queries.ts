@@ -2,14 +2,42 @@ import type { Network, Session, Snapshot } from "@aayo/transit";
 import { onlineManager, QueryClient, queryOptions } from "@tanstack/react-query";
 import { type TimedSnapshot, timeSnapshot } from "./clock";
 import { isRiderTab } from "./rider/tabs";
+import { asset, preview } from "./site";
 
 export const client = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 2000 } },
 });
 
 type Data = { network: Network; live: Snapshot; session: Session };
+let worker: Worker | undefined;
+async function previewPositions(signal: AbortSignal) {
+  const network = await client.ensureQueryData(networkQuery);
+  signal.throwIfAborted();
+  worker ??= new Worker(new URL("./preview.worker.ts", import.meta.url), {
+    type: "module",
+  });
+  const current = worker;
+  return new Promise<Snapshot>((resolve, reject) => {
+    const fail = () => {
+      current.terminate();
+      worker = undefined;
+      signal.removeEventListener("abort", fail);
+      reject(new Error("Positions unavailable"));
+    };
+    signal.addEventListener("abort", fail, { once: true });
+    current.onerror = fail;
+    current.onmessage = ({ data }) => {
+      signal.removeEventListener("abort", fail);
+      resolve(data);
+    };
+    current.postMessage({ network, now: Date.now() });
+  });
+}
 async function read<K extends keyof Data>(key: K, signal: AbortSignal): Promise<Data[K]> {
-  const res = await fetch(`/api/${key}`, {
+  if (preview && key === "session")
+    return { authenticated: false, user: null, demoLogin: false } as Data[K];
+  if (preview && key === "live") return (await previewPositions(signal)) as Data[K];
+  const res = await fetch(preview ? asset("/network.json") : `/api/${key}`, {
     mode: "same-origin",
     credentials: key === "session" ? "same-origin" : "omit",
     referrerPolicy: "no-referrer",
