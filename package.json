@@ -1,0 +1,44 @@
+{
+  "name": "aayo",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "workspaces": [
+    "backend",
+    "frontend",
+    "packages/*"
+  ],
+  "scripts": {
+    "demo": "bun run build && bun backend/src/main.ts --demo",
+    "dev": "bun tools/dev.ts",
+    "build": "bun run --cwd frontend build",
+    "build:pages": "bun run --cwd frontend build --mode pages --base /aayo/ --outDir ../dist/pages/aayo --emptyOutDir && bun backend/src/pages.ts",
+    "build:server": "bun compile backend/src/main.ts --outfile dist/aayo",
+    "build:worker": "bun compile backend/src/gps-worker.ts --outfile dist/aayo-gps",
+    "test:load": "bun tools/load-riders.ts",
+    "build:portable": "bun run build && bun tools/portable-assets.ts && bun compile backend/src/portable.ts --asset frontend/dist --outfile dist/Aayo-Demo",
+    "start": "bun backend/src/main.ts",
+    "check": "tsc --noEmit && tsc --noEmit -p frontend && biome check .",
+    "format": "biome check --write .",
+    "test:unit": "bun test packages backend frontend/src",
+    "test:journeys": "bun tools/check-journeys.ts",
+    "test:e2e": "playwright test",
+    "test:pages": "playwright test --config tools/pages.config.ts",
+    "smoke:live": "bun tools/live-smoke.ts",
+    "rehearse": "bun tools/rehearse.ts",
+    "smoke:portable": "bun tools/portable-smoke.ts",
+    "network:export": "bun backend/src/main.ts --export-network",
+    "network:check": "bun backend/src/main.ts --check-network",
+    "benchmark": "bun tools/benchmark.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.1",
+    "@types/bun": "1.5.0",
+    "typescript": "7.1.2"
+  }
+}

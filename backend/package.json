@@ -1,0 +1,10 @@
+{
+  "name": "@aayo/server",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aayo/transit": "workspace:*",
+    "hono": "5.0.4",
+    "zod": "4.6.7"
+  }
+}

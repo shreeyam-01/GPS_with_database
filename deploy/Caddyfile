@@ -1,0 +1,20 @@
+# Live mode only. Replace this hostname and match APP_ORIGIN in aayo.env.
+transit.example.org {
+	request_body {
+		max_size 8192
+	}
+
+	# Keep status, duration and size. Drop URLs, client details and headers.
+	log {
+		output stderr
+		format filter {
+			wrap json
+			fields {
+				request delete
+				resp_headers delete
+			}
+		}
+	}
+
+	reverse_proxy 127.0.0.1:3000
+}

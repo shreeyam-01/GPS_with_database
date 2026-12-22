@@ -1,0 +1,625 @@
+.transit-map,
+.map-surface,
+.map-surface canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.transit-map {
+  background: #e9e9e5;
+  container: map / size;
+  overflow: hidden;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+}
+.map-surface {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.map-surface.moving {
+  cursor: grabbing;
+}
+.map-surface canvas {
+  pointer-events: none;
+  transform-origin: top left;
+}
+.map-tool,
+.layer-options {
+  border: 1px solid #15243913;
+  background: white;
+  box-shadow:
+    0 2px 5px #17243b12,
+    0 5px 20px #17243b10;
+  border-radius: 14px;
+}
+.map-buttons,
+.map-layers {
+  position: absolute;
+  right: 22px;
+  z-index: 5;
+}
+/* The layer menu shares the map with search, scale and attribution.
+   Measure only the space left over, including when a warning wraps. */
+.layer-space {
+  position: relative;
+  order: -1;
+  flex: 1;
+  width: 100%;
+  margin-top: 22px;
+  container: layers / size;
+  pointer-events: none;
+  z-index: 6;
+}
+.map-layers {
+  pointer-events: auto;
+}
+.map-buttons {
+  bottom: 36px;
+  display: grid;
+  gap: 10px;
+}
+.map-tool .tool,
+.map-buttons .tool {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+}
+.map-buttons .locate {
+  color: var(--color-accent);
+}
+.map-buttons [data-follow] {
+  background: #155bea;
+  color: white;
+}
+.map-tool :where(button + button) {
+  position: relative;
+}
+.map-tool button + button::before {
+  position: absolute;
+  content: "";
+  height: 1px;
+  background: var(--color-line);
+  width: 26px;
+  top: 0;
+  left: 9px;
+}
+.layer-options {
+  position: absolute;
+  padding: 5px;
+  right: 54px;
+  top: 0;
+  min-width: 152px;
+}
+@media (min-width: 761px) {
+  @container layers (width < calc(32ch + 270px)) {
+    /* The vehicle count occupies the top row beside the layer button. */
+    .layer-options {
+      top: 60px;
+    }
+  }
+}
+.layer-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 13px;
+  font-weight: 570;
+  padding: 11px;
+  min-height: 43px;
+  border-radius: 9px;
+}
+.layer-options button + button::before {
+  width: calc(100% - 18px);
+}
+.layer-options svg {
+  color: var(--color-accent);
+}
+.layer-icon {
+  display: none;
+}
+.map-tool .tool:hover,
+.map-buttons .tool:hover,
+.layer-options button:hover {
+  background: #f3f6fc;
+}
+.map-buttons .tool[data-follow]:hover {
+  background: #104ebd;
+}
+/* Stack the scale above the credit on phones and narrow maps. Both can
+   grow with text zoom without crossing the right-hand tools. */
+.map-credit {
+  position: relative;
+  display: flex;
+  z-index: 6;
+  margin-bottom: var(--sheet-overlap);
+  flex-direction: row-reverse;
+  max-width: calc(100% - 60px);
+  border-top-right-radius: 6px;
+  font-size: 11px;
+  background: #ffffffe8;
+}
+.osm,
+.map-error {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding-inline: 7px;
+  overflow-wrap: anywhere;
+}
+.osm {
+  color: #34465a;
+  line-height: 1.2;
+}
+.osm:hover {
+  text-decoration: underline;
+}
+.map-error {
+  color: #76430a;
+  background: #fff2d9;
+  border-radius: inherit;
+  text-align: center;
+  justify-content: center;
+  font-weight: 600;
+}
+.map-error:lang(ne) {
+  padding-bottom: 0.1em;
+}
+@container map (width < calc(17ch + 114px)) {
+  .map-credit {
+    flex-direction: column;
+  }
+  .osm,
+  .map-error {
+    padding-inline: 3px;
+  }
+  .map-error:lang(en) {
+    line-height: 1.2;
+  }
+}
+.map-bus {
+  position: absolute;
+  top: -19px;
+  left: -19px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  z-index: 2;
+  border-radius: 50%;
+}
+.vehicle-icon {
+  color: white;
+  border: 2.5px solid white;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  box-shadow:
+    0 1px 3px #13274448,
+    0 2px 8px #1327442d;
+  position: relative;
+}
+.vehicle-icon svg.lucide {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.2;
+}
+.map-bus .vehicle-paused {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  padding: 2px;
+  color: white;
+  fill: currentColor;
+  background: #984610;
+  border: 2px solid white;
+  border-radius: 50%;
+}
+.vehicle-link {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 2px;
+  transform-origin: left center;
+  background: currentColor;
+  box-shadow: 0 0 0 1px white;
+  pointer-events: none;
+}
+.vehicle-arrow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1.5px white) drop-shadow(0 1px 1px #18293c33);
+}
+.vehicle-arrow::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 13px;
+  border-bottom: 10px solid currentColor;
+  border-right: 6px solid transparent;
+  border-left: 6px solid transparent;
+}
+.map-bus.active,
+.map-bus:hover,
+.map-bus:focus-visible {
+  z-index: 4;
+}
+.map-bus:is(.active, :hover, :focus-visible) .vehicle-icon {
+  transform: scale(1.23);
+}
+.map-bus.active .vehicle-icon {
+  outline: 7px solid #155bea30;
+  box-shadow: 0 3px 9px #11284a5c;
+}
+.map-bus.active .vehicle-arrow::before {
+  top: -13px;
+  border-bottom: 13px solid var(--color-ink);
+  border-inline-width: 8px;
+  margin-left: -2px;
+  filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px white);
+}
+.vehicle-tag,
+.pin-name {
+  position: absolute;
+  white-space: nowrap;
+  padding: 6px 10px;
+  border-radius: 10px;
+  color: var(--color-ink);
+  font-weight: 680;
+  background: white;
+  box-shadow: 0 2px 9px #15243930;
+  font-size: 12.5px;
+}
+.vehicle-tag {
+  top: 53px;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vehicle-tag.above {
+  top: auto;
+  bottom: 53px;
+}
+.map-pin {
+  position: absolute;
+  margin: -12px;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  background: var(--color-accent);
+  border: 6px solid #fff;
+  box-shadow:
+    0 0 0 8px #155bea25,
+    0 1px 4px #15243966;
+  display: flex;
+  justify-content: center;
+  z-index: 3;
+}
+.map-pin.end {
+  background: #152439;
+  box-shadow:
+    0 0 0 8px #15243922,
+    0 1px 4px #15243966;
+}
+span.map-pin {
+  pointer-events: none;
+  z-index: 0;
+}
+.pin-name {
+  pointer-events: auto;
+  bottom: 23px;
+  color: white;
+  background: var(--color-ink);
+  padding: 8px 12px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.map-pin:not([data-labeled]) .pin-name {
+  visibility: hidden;
+}
+.map-pin[data-labeled]::after {
+  position: absolute;
+  content: "";
+  bottom: 17px;
+  border-top: 7px solid var(--color-ink);
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+}
+.map-pin.below .pin-name {
+  bottom: auto;
+  top: 23px;
+}
+.map-pin.below::after {
+  bottom: auto;
+  top: 17px;
+  transform: rotate(180deg);
+}
+.map-pin[data-side] {
+  align-items: center;
+}
+.map-pin[data-side] .pin-name {
+  bottom: auto;
+}
+.map-pin[data-side]::after {
+  bottom: auto;
+  transform: translateX(-15px) rotate(-90deg);
+}
+.map-pin[data-side="right"]::after {
+  transform: translateX(15px) rotate(90deg);
+}
+.map-here {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  width: 17px;
+  height: 17px;
+  margin: -8px;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #216af3;
+  box-shadow: 0 0 0 15px #155bea30;
+}
+.map-stop {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin: -12px;
+  border-radius: 50%;
+  z-index: 1;
+}
+.map-stop:is(:hover, :focus-visible) {
+  background: #155bea24;
+}
+.stop-caption {
+  position: absolute;
+  /* WebView scales line-height in px independently of the hit area. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #243d61;
+  font-size: 12px;
+  font-weight: 670;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: normal;
+  text-align: center;
+  -webkit-text-stroke: 4px white;
+  paint-order: stroke fill;
+}
+.stop-caption:lang(ne) {
+  font-size: 13px;
+}
+.map-stop[data-transfer] .stop-caption {
+  gap: 4px;
+  border-radius: 8px;
+  color: var(--color-ink);
+  background: white;
+  box-shadow: 0 1px 6px #15243936;
+  -webkit-text-stroke: 0;
+}
+.map-stop[data-transfer] svg.lucide {
+  width: 14px;
+  height: 14px;
+  color: var(--color-accent);
+  stroke-width: 2.4;
+}
+.map-stop:is(:hover, :focus-visible) .stop-caption {
+  text-decoration: underline;
+  color: #1049bf;
+}
+.scale-space {
+  position: relative;
+  left: 10px;
+  margin-bottom: min(3px, var(--sheet-overlap));
+  min-width: 5ch;
+  pointer-events: none;
+}
+.map-scale {
+  position: relative;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 620;
+  line-height: 1.33333;
+  text-shadow: 0 0 4px #fff;
+  border-bottom: 2px solid #53647c;
+  background: #ffffffad;
+  border-radius: 4px 4px 0 0;
+}
+.map-scale::before,
+.map-scale::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 2px;
+  height: 5px;
+  background: #53647c;
+}
+.map-scale::before {
+  left: 0;
+}
+.map-scale::after {
+  right: 0;
+}
+@media (min-width: 761px) {
+  @container layers (height < 260px) {
+    .layer-options button {
+      padding-block: 4px;
+      min-height: 36px;
+    }
+  }
+  .map-credit {
+    max-width: calc(100% - 74px);
+  }
+  @container map (width >= calc(33ch + 110px)) and (height >= 312px) {
+    .scale-space {
+      position: absolute;
+      left: 22px;
+      bottom: 18px;
+    }
+    .map-credit {
+      position: absolute;
+      bottom: 0;
+      right: 0;
+      flex-direction: row;
+      max-width: calc(100% - 110px);
+      border-radius: 6px 0 0;
+    }
+  }
+  /* A service notice or phone inset can shorten the map without resizing
+     the window. Keep zoom clear of the layers button and attribution. */
+  @container map (height < 312px) {
+    .layer-space {
+      margin-top: 10px;
+    }
+    .map-buttons {
+      bottom: max(28px, 2ch);
+      gap: 6px;
+    }
+    .map-tool .tool,
+    .map-buttons .tool {
+      width: 36px;
+      height: 36px;
+    }
+    .map-tool button + button::before {
+      left: 5px;
+    }
+  }
+  @container map (height < 242px) and (height >= 225px) {
+    .map-buttons {
+      bottom: 10px;
+    }
+  }
+  @container map (height < 225px) {
+    .map-credit {
+      max-width: calc(100% - 110px);
+    }
+    .map-buttons {
+      grid-template-columns: auto auto;
+    }
+    .map-buttons > :first-child {
+      grid-row: span 2;
+    }
+    .layer-options {
+      top: 0;
+      right: 96px;
+    }
+  }
+}
+@media (max-width: 760px) {
+  .map-layers,
+  .map-buttons {
+    right: 13px;
+  }
+  .layer-space {
+    margin-top: 72px;
+  }
+  .layer-options {
+    max-height: 100cqh;
+    overflow: auto;
+  }
+  @container layers (height < 235px) or (height < 28ch) {
+    .layer-options {
+      display: grid;
+      grid-template-columns: 1fr 48px;
+      width: min(100cqw - 76px, 210px);
+    }
+    .layer-options button {
+      min-height: 36px;
+      padding: 3px 7px;
+    }
+    .zoom-options {
+      grid-area: 1 / 2 / span 3;
+      display: grid;
+      border-left: 1px solid var(--color-line);
+    }
+    .zoom-options button {
+      justify-content: center;
+    }
+    .zoom-options button span {
+      display: none;
+    }
+  }
+}
+/* When even three rows won't fit, keep the switches on one row.
+   Phones have two extra actions for zoom. */
+@container layers (height < 122px) or (height < calc(7ch + 35px)) or (width < calc(7ch + 200px)) {
+  .layer-options {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+  }
+  @media (max-width: 760px) {
+    .layer-options {
+      width: min(100cqw - 73px, 226px);
+    }
+  }
+  .zoom-options {
+    display: contents;
+  }
+  .layer-options button {
+    justify-content: center;
+    padding: 0;
+    min-height: 34px;
+  }
+  .layer-options button + button::before,
+  .layer-options button span,
+  .layer-options .lucide-check {
+    display: none;
+  }
+  .layer-options .layer-icon {
+    display: block;
+    color: var(--muted);
+  }
+  /* Touch browsers may keep :hover on the last pressed icon. */
+  .layer-options button[aria-pressed="true"] {
+    background: var(--color-accent);
+    outline-color: white;
+  }
+  .layer-options [aria-pressed="true"] .layer-icon {
+    color: white;
+  }
+}
+@media (max-width: 760px) {
+  .map-buttons {
+    bottom: 36px;
+    gap: 7px;
+  }
+  .map-tool .tool,
+  .map-buttons .tool {
+    width: 40px;
+    height: 40px;
+  }
+  .map-tool button + button::before {
+    left: 7px;
+  }
+  .map-buttons > .map-tool:first-child {
+    display: none;
+  }
+  .map-credit {
+    font-size: 10px;
+  }
+  .vehicle-icon {
+    width: 29px;
+    height: 29px;
+  }
+  .vehicle-arrow {
+    inset: 2px;
+  }
+  .vehicle-arrow::before {
+    left: 11px;
+  }
+}

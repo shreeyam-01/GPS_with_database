@@ -2,11 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kathmandu Transit Tracker</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="description" content="Explore Kathmandu Valley bus, microbus, minibus and tempo routes, positions and estimated arrival times." />
+    <link rel="icon" type="image/svg+xml" href="/aayo.svg" />
+    <title>Aayo · Kathmandu Valley transit</title>
   </head>
-  <body class="bg-slate-100">
+  <body>
+    <noscript><a href="/about">Kathmandu bus routes and stops</a> · <a lang="ne" href="/ne">काठमाडौंका बस मार्ग र बिसौनी</a>. Enable JavaScript to see vehicle locations and arrivals.</noscript>
     <div id="root"></div>
+    <script type="module" src="/src/queries.ts"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

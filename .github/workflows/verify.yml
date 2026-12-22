@@ -1,0 +1,145 @@
+name: Verify Aayo
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aayo-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Bun, SQLite and GPS ingestion
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - name: Check the bundled map and transit catalogue
+        run: |
+          python3 tools/geography/check.py
+          bun run network:check
+      - run: bun run test:unit
+      - run: bun run test:journeys
+      - name: Build the web app and compile the Bun server
+        run: |
+          bun run build
+          bun run build:server
+          bun run build:worker
+          bun run build:pages
+      - run: bun run smoke:live
+      - name: Rehearse live ingestion and recovery with 530 test devices
+        run: bun run rehearse
+      - run: bun run test:load
+
+  browser:
+    name: Web journeys (${{ matrix.project }})
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, phone, firefox, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run build:server
+      - run: bunx playwright install --with-deps ${{ matrix.project == 'phone' && 'chromium' || matrix.project }}
+      - run: bun run test:e2e --project=${{ matrix.project }}
+      - name: Check the static site and saved journeys offline
+        if: matrix.project == 'chromium'
+        run: |
+          bun run build:pages
+          bun run test:pages
+
+  windows:
+    name: Standalone Windows demo and Edge
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - name: Extract the source archive that ships with the demo
+        shell: pwsh
+        run: |
+          git archive --format=zip --prefix=Aayo/ -o "$env:RUNNER_TEMP/source.zip" HEAD
+          if ($LASTEXITCODE) { throw 'Could not archive source' }
+          Expand-Archive "$env:RUNNER_TEMP/source.zip" -DestinationPath "$env:RUNNER_TEMP/source"
+      - run: bun install --frozen-lockfile
+        working-directory: ${{ runner.temp }}/source/Aayo
+      - run: bun run check
+        working-directory: ${{ runner.temp }}/source/Aayo
+      - name: Build the standalone demo twice on the same runner
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/source/Aayo
+        run: |
+          bun run build:portable
+          if ($LASTEXITCODE) { throw 'First portable build failed' }
+          $first = (Get-FileHash dist/Aayo-Demo.exe).Hash
+          bun run build:portable
+          if ($LASTEXITCODE) { throw 'Second portable build failed' }
+          if ((Get-FileHash dist/Aayo-Demo.exe).Hash -ne $first) {
+            throw 'Rebuilding the same demo changed the executable'
+          }
+          "Both Windows builds matched: $first"
+      - run: bun run smoke:portable --browser
+        working-directory: ${{ runner.temp }}/source/Aayo
+      - name: Collect the tested executable, source and notices
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/source/Aayo
+        run: |
+          New-Item -ItemType Directory -Path dist/review | Out-Null
+          Copy-Item dist/Aayo-Demo.exe dist/review/
+          Copy-Item docs/windows.md dist/review/START-HERE.txt
+          Copy-Item frontend/dist/licenses.txt dist/review/
+          Copy-Item backend/node_modules/hono/LICENSE dist/review/Hono-LICENSE.txt
+          Copy-Item backend/node_modules/zod/LICENSE dist/review/Zod-LICENSE.txt
+          Invoke-WebRequest https://raw.githubusercontent.com/oven-sh/bun/bun-v1.5.0/LICENSE.md -OutFile dist/review/Bun-LICENSE.md
+          if ((Get-FileHash dist/review/Bun-LICENSE.md).Hash -ne '16f24303cf09bbea532339982d76693e126fc8baa86238279419fa86926eb1ff') {
+            throw 'Unexpected Bun notices'
+          }
+          Copy-Item "$env:RUNNER_TEMP/source.zip" dist/review/
+          $sha = (Get-FileHash dist/review/Aayo-Demo.exe).Hash
+          "$sha  Aayo-Demo.exe" | Tee-Object -FilePath dist/review/SHA256.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          name: Aayo-Windows-x64
+          path: ${{ runner.temp }}/source/Aayo/dist/review/
+          if-no-files-found: error
+          retention-days: 14

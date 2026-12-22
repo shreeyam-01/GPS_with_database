@@ -1,15 +1,140 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* An extracted source archive has no Git metadata. Keep dependencies and
+   previous build output out of the utility scan there too. */
+@import "tailwindcss" source(".");
+@source "../index.html";
 
-:root {
-  color-scheme: light;
+@font-face {
+  font-family: "Inter Variable";
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
 }
-
-body {
-  @apply font-sans text-slate-800 bg-slate-100;
+@font-face {
+  font-family: "Noto Sans Devanagari Variable";
+  src: url("@fontsource-variable/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-wght-normal.woff2")
+    format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
 }
-
+@theme {
+  --font-sans: "Inter Variable", "Noto Sans Devanagari Variable", sans-serif;
+  --color-ink: #152439;
+  --color-accent: #155bea;
+  --color-soft: #f5f7fb;
+  --color-muted: #53647c;
+  --color-line: #e1e7f0;
+}
+html,
+body,
 #root {
-  @apply min-h-screen;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+/* Keep the usable viewport consistent across the rider, driver and fleet
+   screens. Fixed navigation and native dialogs also need the viewport insets. */
+#root {
+  --safe-area: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  --safe-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  --safe-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+  height: 100dvh;
+  padding: var(--safe-area);
+  container: usable / size;
+}
+dialog:modal {
+  inset: var(--safe-area);
+}
+body {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background: white;
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+button,
+a,
+input,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+button:not(:disabled),
+select {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+:focus-visible {
+  outline: 3px solid #4680ec;
+  outline-offset: 2px;
+}
+svg.lucide {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  stroke-width: 1.9;
+}
+.message {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+.message h1 {
+  font-size: 20px;
+  font-weight: 650;
+}
+.message a {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+.guide-links,
+.route-service {
+  margin: 4px 16px 10px;
+  color: var(--color-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.guide-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.guide-links a,
+.route-service a,
+.route-service summary {
+  color: var(--color-accent);
+  font-weight: 620;
+  cursor: pointer;
+  padding-block: 11px;
+}
+.route-service a {
+  display: inline-block;
+}
+.route-service p {
+  margin-bottom: 6px;
+}
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: white;
+  background: var(--color-accent);
+  font-weight: 620;
+  padding: 10px 16px;
+  min-height: 42px;
+  border-radius: 12px;
+}
+.primary:hover {
+  background: #0c4bcf;
 }

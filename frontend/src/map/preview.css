@@ -1,0 +1,22 @@
+.route-preview {
+  position: relative;
+  height: 165px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #e9e9e5;
+}
+.route-preview :where(canvas, svg) {
+  position: absolute;
+  inset: 0;
+  transform-origin: top left;
+}
+.route-preview a {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  padding: 5px 8px;
+  font-size: 11px;
+  color: #34465a;
+  background: #fffffff5;
+  border-top-left-radius: 7px;
+}

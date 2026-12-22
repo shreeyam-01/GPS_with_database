@@ -1,0 +1,617 @@
+# How Aayo works
+
+A rider downloads the network and a small, changing list of vehicle positions.
+The phone calculates nearby stops, departures and connections. A single Bun
+process accepts device reports, maintains the fleet and serves the website.
+The same [transit package](../packages/transit/src) defines geometry and units
+on both sides.
+
+## Deployment and boundaries
+
+```mermaid
+flowchart TB
+  Rider["Rider browser<br/>Map and trip planner"] -->|Public reads, optional account| TLS
+  Admin["Operator browser<br/>Fleet dashboard"] -->|Session cookie| TLS
+  Device["GPS unit or mounted phone"] -->|Device token| TLS
+  subgraph Host["Linux host"]
+    TLS["Caddy · HTTPS"] -->|Loopback| API["Bun AOT · Hono"]
+    Web["Vite build<br/>UI, fonts and street layers"] -->|Load at boot| API
+    Routes["Bundled pilot or NETWORK_PATH"] -->|Validate and index| API
+    API <-->|Transactions| DB[("SQLite + WAL")]
+    API -->|Mode and cleanup| Health["GET /healthz"]
+  end
+```
+
+The diagram shows [live mode](deployment.md). The [local demo](simulation.md)
+uses plain HTTP on loopback, a separate database and an in-process simulator
+that sends real HTTP requests. A live server never starts the simulator.
+The network's `demo` flag describes the process mode; `source` describes
+the catalogue. A live GPS report can still refer to an illustrative route.
+
+The Bun workspace contains three packages:
+
+- `@aayo/server` uses [Bun.serve and Hono](../backend/src/main.ts) for one
+  origin, `bun:sqlite` for storage and Zod for the wire formats. It performs
+  the map matching once per report, so readers share the result.
+- `@aayo/web` uses [TanStack Router](../frontend/src/main.tsx) for map, route,
+  saved and trip URLs. Account, operator and tracker screens load on demand.
+  TanStack Query owns remote data, refreshes, cancellation and pending
+  preference changes. TanStack Table sorts and pages the filtered fleet.
+  Tailwind and component CSS handle the phone sheet and desktop side panel.
+- `@aayo/transit` exports [types](../packages/transit/src/types.ts),
+  [geometry](../packages/transit/src/geometry.ts), [departures](../packages/transit/src/arrivals.ts)
+  and [planning](../packages/transit/src/planner.ts). The server imports
+  `@aayo/transit/network` separately. The browser receives the active catalogue
+  over HTTP so an operator can replace the pilot without a client rebuild.
+
+## One GPS report
+
+```mermaid
+sequenceDiagram
+  participant D as Assigned device
+  participant H as Hono
+  participant F as Fleet store
+  participant S as SQLite
+  participant R as Rider browser
+  D->>H: POST /api/telemetry with Bearer token
+  H->>H: Check JSON, bounds and clock
+  H->>F: Validated reading and device credential
+  F->>S: Begin immediate, read assignment and latest fix
+  alt Disabled, unassigned, out of order or too frequent
+    F->>S: Roll back
+    F-->>H: Reject report
+    H-->>D: 401, 409 or 429
+  else Exact retry of latest fix
+    F->>S: End transaction without writing
+    H-->>D: 202 duplicate
+  else New fix
+    F->>F: Project onto assigned route and infer direction
+    F->>S: Replace device fix and commit
+    H-->>D: 202 accepted
+  end
+  par Catalogue
+    R->>H: GET /api/network
+    H-->>R: Stops, routes, mode, source and version
+  and First GPS snapshot
+    R->>H: GET /api/live
+    H-->>R: Shared snapshot with networkVersion
+  end
+  R->>R: Match versions before calculating predictions
+  loop Visible rider page, every 5 seconds
+    R->>H: GET /api/live
+    H-->>R: Shared snapshot with networkVersion
+    R->>R: Check version, age fixes and update predictions
+  end
+```
+
+The [device protocol](devices.md#send-a-gps-fix) uses ISO 8601 capture time
+and separate latitude and longitude fields. Responses use Unix milliseconds
+and WGS84 `[longitude, latitude]`. Speeds are km/h, headings are degrees
+clockwise from north, and distances are metres. The interface displays Nepal
+time (`Asia/Kathmandu`, UTC+05:45).
+
+The server resolves the vehicle and route from the enabled device. It checks
+the assignment, reading order and minimum reporting interval under one write
+lock. Identical retries retain their original age. Device IDs, token hashes,
+receipt timestamps and administrative events stay out of the public feed.
+The [fleet store](../backend/src/fleet.ts) records both the original position
+and its distance along the assigned shape.
+
+### Public reads
+
+| Path | Response | Use |
+| --- | --- | --- |
+| `GET /api/network` | `Network`: `routes`, `stops`, `source`, `demo`, `version` | Load once, build an index and revalidate when service changes. |
+| `GET /api/live` | `Snapshot`: `time`, `networkVersion`, `vehicles` | Replace the previous snapshot. An empty list is valid. |
+| `GET /valley.json`, `GET /streets.json` | WGS84 paths and labels | Download the [street databases](geography.md) for reuse. |
+| `GET /assets/valley-<hash>.json`, `GET /assets/streets-<hash>.json` | Overview and detail indexes | Draw the major roads, land and water; look up labels and road tiles for the current view. |
+| `GET /assets/local-<hash>.json`, `GET /assets/detail-<hash>.json` | Encoded paths | Load the whole roads in each group as the rider pans and zooms. The indexes supply the URLs. |
+| `GET /healthz` | `status` and, on success, `mode` | Check [readiness](maintenance.md), independently of vehicle freshness. |
+
+Each vehicle includes public `id`, `name`, `routeId`, `point`, `recordedAt`,
+`speed`, `heading`, `distance`, `direction`, `offRoute` and `simulated`.
+`distance` is the offset from the first vertex even when `direction` is `-1`.
+`1` follows the listed stop order; `-1` follows the reverse order. When
+`offRoute` is true, the projection and direction are provisional. Omit
+that vehicle from departure boards and trip estimates. A stopped simulator
+unit may include `departAt`. Inspect real response shapes locally
+with `curl -fsS http://127.0.0.1:3000/api/network` and
+`curl -fsS http://127.0.0.1:3000/api/live`.
+
+As in [GTFS Realtime vehicle positions](https://gtfs.org/documentation/realtime/feed-entities/vehicle-positions/),
+the time the device took a reading (`recordedAt`) is separate from the
+time the server assembled the feed (`time`). A fresh response can contain
+an old fix. Aayo uses its own JSON protocol; a GTFS consumer would need an
+adapter and a mapping to the operator's trips.
+
+## From positions to a trip
+
+Riders can start with either end of the journey. [OneBusAway](https://developer.onebusaway.org/api/where/methods/arrivals-and-departures-for-stop/)
+groups arrivals and departures by stop. [Transit](https://help.transitapp.com/article/94-plan-a-trip-from-a-to-b)
+lets a rider enter the destination first. In Aayo, choosing New Baneshwor
+first gives 56 possible boarding stops for a direct ride. Choosing Babar
+Mahal then narrows the list to five routes. Both steps work from the
+catalogue even before any vehicle reports a position.
+
+```mermaid
+flowchart TD
+  Start["Network and latest snapshot"] --> Version{"Versions agree?"}
+  Version -->|No| Reload["Refresh catalogue and withhold mismatched positions"]
+  Version -->|Yes| Age{"Age and route match"}
+  Age -->|Over 5 min| Gone["Remove from public results"]
+  Age -->|Over 45 s or off route| Last["Show signal status, suppress predictions"]
+  Age -->|Fresh and on route| Times["Forecast arrival and departure at each stop"]
+  Times --> Board["Index departures by stop and direction"]
+  Start --> Both["Find every line serving both stops"]
+  Both --> Direct["Show each direct route, including untimed options"]
+  Board -->|Boarding direction only| Direct
+  Board --> Pick["Select feasible rides and advance one boarding"]
+  Pick -->|Better arrival at another stop| Next["Allow 4 min to transfer at that stop"]
+  Next --> Pick
+  Pick -->|Search complete| Found{"Timed path to destination?"}
+  Found -->|Yes| Trip["Compare arrival times and fewer changes"]
+  Found -->|No| Static["Search route geometry with nominal times and no waits"]
+  Static -->|Trip with changes| First["Find every direct line to the first change"]
+  Board --> First
+  First -->|Departures available| Partial["Show first rides separately, with no onward estimate"]
+```
+
+1. **Match.** The index accumulates distances in a local plane at 27.7° N.
+   The [matcher](../packages/transit/src/geometry.ts) starts with the closest
+   segment on the assigned route. At a shared vertex, prefer the segment
+   aligned with the heading. More than 60 m from the line
+   [pauses predictions](#returning-from-a-diversion).
+   On a bend, the [previous fix](#distinguishing-nearby-stretches-of-road)
+   can help choose between nearby segments. The feed retains the reported
+   coordinates. A changed route shape triggers a new match on startup.
+2. **Forecast.** Use [recent directed section speeds](service.md#traffic-and-retention)
+   when available. Otherwise the nominal speed is the catalogue speed. With an observed
+   speed of at least 3 km/h, use `0.75 × nominal + 0.25 × min(observed, 2 × nominal)`.
+   Travel time is `metres × 3600 / speed` milliseconds. Add a 12 s dwell at
+   intermediate stops. Arrival on the vehicle timeline and the last boarding
+   time on the stop board differ by the dwell. For GPS, proximity within
+   30 m below 3 km/h or 5 m at 3 km/h and above approximates presence at a
+   stop. The [forecast](../packages/transit/src/arrivals.ts) supplies the
+   next stop for both the vehicle card and the stop list. A reading just
+   past that stop can still qualify. In that case the remaining distance
+   reads zero until the forecast advances. A GPS reading does not tell us
+   whether the doors opened. The same calculation applies to fixed and
+   request stops. See [slower trips and skipped stops](verification.md#when-a-bus-runs-slowly-or-passes-a-stop).
+3. **Handle terminals.** A GPS fix predicts only as far as the current
+   terminal. Only the scheduled test profile has a known 45 s turn and repeat interval.
+   The board represents one cycle per unit and computes later departures
+   on demand. A rider viewing a future boarding can switch to the vehicle's
+   current trip. After two turns the same vehicle can face the same way
+   again. The [vehicle card](../frontend/src/rider/scheduled.ts) compares
+   the selected boarding time with the latest fix. Once half a cycle has
+   elapsed, even a terminal-to-terminal ride in the original direction
+   has finished. This rule applies only to the simulator. A real GPS
+   reading has no trip identifier or known repeat interval, so a single
+   fix cannot distinguish a long delay from a later trip in that direction.
+   Predictions stop when a fix is over 45 seconds old or off route.
+4. **Find direct rides.** The [direct route index](../packages/transit/src/direct.ts)
+   uses the ordered stops on every line serving the origin. Both directions
+   are available in the catalogue. For each destination, stop order selects
+   a single direction per line. Keep each vehicle in departure order and
+   calculate its arrival using the same segment and dwell times as the
+   planner. The first vehicle to arrive can depart later. The UI identifies
+   it even when it falls outside the first two departures. A simulated run
+   after a turn carries its own label. The [journey map](../frontend/src/rider/approaches.ts)
+   includes vehicles approaching the boarding point on **any** direct line
+   serving both stops. On the stop board, a marker offers boarding only if
+   the vehicle still calls at that stop on its current run. Choosing the
+   same vehicle again from the map, list or search keeps the selected ride.
+   For a different vehicle, `lineRides()` checks the selected line, ordered
+   stops and direction against current departures. The **Vehicles** list
+   shows matching runs first with **Board at** and a time. Matching a
+   direct ride needs only the departure board. For a transfer, look up the
+   same leg in the current plan and apply the map's connection rules.
+   During an untimed trip, replacements can serve the first change on
+   another line. The rider can still inspect a vehicle that has passed or
+   is going the other way without receiving boarding instructions for it.
+   The [vehicle card](../frontend/src/rider/LineDetails.tsx) updates the
+   departure estimate with each report and rechecks departures between
+   polls. After boarding, the destination stays visible while the vehicle
+   is still heading there. An open [boarding guide](../frontend/src/rider/BoardingHelp.tsx)
+   remembers its stop and direction if the time expires or GPS disappears.
+   It prompts the rider to check departures and restores focus to the
+   button, vehicle card or route heading when dismissed.
+5. **Plan.** Start at the chosen stop and relax downstream arrivals one
+   boarding at a time. Keep an improvement only when it reaches a stop earlier.
+   Changing vehicles requires a shared stop ID and 240 s. Equal-speed simulated
+   services need only the earliest feasible unit per line and direction.
+   Evaluate GPS units individually because a faster vehicle can overtake
+   another. Offer the fastest arrival first and retain alternatives that
+   require fewer changes. Sum flat NPR fares once per leg. The map checks
+   each alternative against both neighbouring legs of the selected trip.
+   Its current run must leave at least four minutes after the previous
+   arrival and reach the next change at least four minutes before the
+   connecting vehicle departs. Use each vehicle's own estimated speed.
+   Later runs still appear in the list. A timed trip can have no current
+   markers, for example when both vehicles must first turn around.
+6. **Continue at a change.** [Opening a leg](../frontend/src/rider/Rider.tsx)
+   keeps its boarding stop, alighting stop and direction in the URL even
+   when no vehicle has an estimate. **Back** recalculates from the original
+   origin. A bus leaving a stop cannot establish whether the rider boarded.
+   Tapping **Rides from here** starts a new search from the named interchange,
+   keeping the destination and discarding the previous vehicle, time and
+   option. It looks for departures from now, even if the original plan
+   reaches the interchange later. For the planned connection, tap the
+   interchange on the map. The rider can start a new search after the first
+   vehicle passes the change, turns or loses signal. Later changes still
+   require 240 s each.
+7. **Degrade gracefully.** Without a complete timed path, run the search on
+   route geometry and nominal speeds, include transfer allowances and label
+   the result as excluding waits. A disconnected pair has no itinerary.
+   For a trip with changes, look up every direct departure to the first
+   change. The [first ride list](../frontend/src/rider/DirectRides.tsx)
+   and the map share these results. The map excludes later simulated runs.
+   On Koteshwor → Nagarkot, for example, a B12 can take the rider to Jagati
+   even when the route summary shows B9 → S6 and neither line has a time.
+   Keep the summary fare with its route codes and show the fare for each
+   first ride separately. The open list keeps Jagati as its destination
+   through GPS updates. If a complete forecast appears, the rider can
+   close the list to see the new plan.
+   Stop boards list the directions that lack estimates separately, using the
+   catalogue to exclude departures past a terminal. Even with a timed
+   transfer, the direct list stays available if its vehicles lose signal.
+   Choosing **Direct** preserves that preference across updates and sign-in.
+   A service interruption still ages the last snapshot against elapsed client
+   time. A new catalogue version forces a refresh before projections are reused.
+
+The [planner](../packages/transit/src/planner.ts) uses the round-based
+approach described by Delling, Pajor and Werneck in
+[*Round-Based Public Transit Routing*](https://www.microsoft.com/en-us/research/publication/round-based-public-transit-routing/).
+Each round allows one more boarding. Aayo scans departures at each improved
+stop, so the same route can be examined several times in a round. The
+separate direct list keeps slower one-seat rides visible even when they
+cannot improve the earliest arrival.
+
+The planner does not model walking paths between different stops or bays,
+service calendars or traffic predictions. Each is a separate
+data requirement. The [reference check](simulation.md#check-the-journeys)
+measures agreement with the simulator. Field accuracy requires observed trips.
+
+### Distinguishing nearby stretches of road
+
+On S6 towards Nagarkot, a position error of 30 m can place the minibus
+closer to a stretch it passed over 600 m ago. That can reverse the apparent
+direction and put the vehicle on the wrong departure board. To check the
+match, the [ingestion transaction](../backend/src/fleet.ts) reads the one
+stored fix before replacing it. It keeps no track history.
+
+- To check a bend, use consecutive on-route observations at most
+  45 s apart. To consider a different segment, both observations must
+  be within 30 m of their respective segments, allowing 1 mm for rounding.
+  Keep a position already on the line within that rounding tolerance.
+- Estimate possible travel from elapsed time and the fastest of the route
+  speed and the two reported speeds. Allow 30 m of error at each end.
+  A jump beyond this range, a change of direction away from a terminal
+  or a vehicle waiting near a terminal prompts a second look.
+- Compare reachable segments in both directions. For a moving vehicle,
+  prefer the best heading match within 45°; if the closest segment is
+  reachable, changing the match requires a better alignment. Below 3 km/h
+  keep the previous direction away from terminals. Allow a turn at either
+  end, including when a short bend separates the vehicle from the stop.
+
+The result estimates distance along the route and direction. A cold start,
+a poor heading or two parallel roads can still give the wrong answer.
+[OSRM Match](https://project-osrm.org/docs/v5.24.0/api/#match-service)
+and [Newson and Krumm](https://www.microsoft.com/en-us/research/publication/hidden-markov-map-matching-noise-sparseness/)
+describe approaches for longer traces. Aayo uses the assigned shape and
+one previous observation, with no external matching service.
+
+### Returning from a diversion
+
+A T1 tempo going via Sundhara can cross its assigned route at an angle
+that makes it look bound for the opposite terminal. Once a fix is over
+60 m from the route, `offRoute` stays true until two consecutive fixes
+pass these checks:
+
+1. Both are within 60 m of the route and at most 45 seconds apart.
+2. The second reports at least 3 km/h. Its projection has moved forward
+   in the indicated direction by more than 1 mm and no farther than the
+   travel allowance used for bends, including 30 m of error at each end.
+3. Each moving reading points within 30° of its own segment in that same
+   direction. Ignore the previous course if its speed was below 3 km/h.
+
+Distances allow 1 mm for rounding. The server stores the pause on the
+latest fix. A reporting gap, restart or change of route geometry cannot
+by itself clear it. If the route shape changed, a fix below 3 km/h also
+starts paused: the old direction can refer to a different stop order.
+On upgrade, the server checks stored distances against the new limit.
+An assignment reset or expiry of the retained fix
+removes this history. The [250 m allowance for boarding bays](network.md#give-riders-directions)
+measures a bay's distance from its stop area, separately from vehicle GPS.
+
+On the rider's map the marker stays at the reported position. A pause
+symbol replaces the direction arrow and the button name includes **Off
+route**. A selected ride keeps its intended terminal and stop order
+through **Show full route**. Opening the vehicle without a selected
+direction shows **Direction unknown** and both terminals. Another
+vehicle can still provide a departure.
+
+These are pilot settings. Nearby roads can coincide, GPS can drift,
+and a vehicle can pass a stop without serving it. Before a known bypass,
+[suspend the feed and notify riders](devices.md#when-a-vehicle-will-skip-stops).
+
+## Storage and identity
+
+```mermaid
+erDiagram
+  VEHICLES o|--o| DEVICES : "assigned to"
+  DEVICES ||--o| FIXES : "latest reading"
+  VEHICLES ||--o| SUGGESTION_BOXES : "one recipient"
+  ACCOUNTS ||--o{ SUGGESTION_BOXES : "accepts"
+  ACCOUNTS ||--o{ SUGGESTIONS : "receives"
+  VEHICLES {
+    text id PK
+    text name
+    text route_id
+    text mode
+    int simulated
+    text revision
+  }
+  DEVICES {
+    text id PK
+    text token_hash UK
+    text vehicle_id FK,UK
+    int assigned_at
+    int enabled
+    int simulated
+    text revision
+  }
+  FIXES {
+    text device_id PK,FK
+    int recorded_at
+    int received_at
+    real lon
+    real lat
+    real speed
+    real heading
+    real distance
+    int direction
+    int off_route
+    text shape_version
+  }
+  ACCOUNTS {
+    int id PK
+    text username UK
+    text password_hash
+    text preferences
+  }
+  SUGGESTION_BOXES {
+    text id PK
+    text vehicle_id FK,UK
+    int owner_id FK
+    text office
+    text public_key
+    int invited_at
+  }
+  SUGGESTIONS {
+    text id PK
+    int owner_id FK
+    text box_id
+    text vehicle_id
+    text route_id
+    int sent_at
+    text envelope
+  }
+  EVENTS {
+    int id PK
+    int at
+    text action
+    text subject
+  }
+  SETTINGS {
+    int singleton PK
+    int demo
+  }
+```
+
+[SQLite schema v8](../backend/src/database.ts) uses strict tables, foreign
+keys, WAL and `synchronous=NORMAL`. A power failure can lose recent commits.
+The `settings` row locks a file to one mode. Routes live in the catalogue;
+startup checks all actual `route_id` references and vehicle types. Each nullable assignment is
+unique and each device has at most one fix. The server normally removes
+fixes older than 24 h within one minute. The last 500 fleet changes retain
+the action and subject ID; the dashboard reads the newest 100.
+Schema v7 adds [community review](community.md). Schema v8 adds
+[directional traffic aggregates](service.md#traffic-and-retention).
+
+| Principal | State and permitted writes |
+| --- | --- |
+| Guest | Public reads, local bookmarks and language, encrypted suggestions to opted-in vehicles. Nearest-stop coordinates stay on the device. |
+| Rider | Optional username and Argon2id password hash. Own preferences, password and deletion. Selected stop IDs can reveal travel habits. |
+| Recipient | A non-operator account can accept invitations. One browser per invitation holds the reading key. Notes stay with the original account through a change of vehicle ownership. |
+| Operator | Reserved `admin` row; external password. Own preferences plus vehicle, device, assignment and invitation changes. No inbox access. |
+| Sender | A random 32-byte token for one device. Hardware key digests persist in SQLite. [Browser pairing](devices.md#pairing-protocol) uses a five-minute single-use code and a temporary key, with digests in in-memory SQLite temporary tables. |
+
+The [session layer](../backend/src/auth.ts) reads the account role on the
+server and checks the origin of browser writes. Cookies refer to process-local
+sessions that expire after eight hours or a restart. The [preference API](accounts.md#saving-preferences)
+compares a revision in the same transaction as the update. Other devices
+can refresh without losing unrelated edits. [Fleet changes](devices.md#administrative-api)
+use a quoted `If-Match` revision. Routine telemetry does not change editor
+revisions. Moving or disabling a device, rotating a key or changing a vehicle's
+route clears the previous fix. Use [online backups and offline restores](backup.md)
+and protect every copy.
+
+The [suggestion workflow](suggestions.md) uses a different identity from
+device pairing. A GPS token cannot read notes. The service checks the vehicle,
+route and active suggestion box before recording an encrypted message for
+its owner. A printed link names a particular box and stops working on
+disconnect. Notes contain the original IDs as historical context. Only
+the account reference is a foreign key, so replacing a box cannot move
+delivered notes into its successor.
+
+Opening the [form](../frontend/src/suggestions/Suggest.tsx) from a vehicle
+card pushes a TanStack Router history entry with the vehicle ID, route ID
+and box ID. The previous entry already identifies the selected ride.
+Returning to it preserves the boarding stop, change and final destination
+without copying those fields into the form URL or submission. If the route
+has changed since the card was displayed, the form asks the rider to check
+the vehicle again. A scanned sign has no previous card, so it links to the
+current vehicle on the map.
+
+## Caching and drawing
+
+- The [HTTP layer](../backend/src/responses.ts) serves only known build files.
+  At startup it verifies the map file hashes and checks that every referenced
+  road tile exists. Fingerprinted assets have a one-year immutable lifetime.
+  HTML, notices, the original map downloads and the catalogue revalidate
+  with weak ETags. Eligible payloads over 1 KiB are gzip-compressed once per
+  representation.
+- The server shares a serialized live snapshot for up to one second. Fleet
+  edits invalidate it immediately. Live, session, admin and health responses
+  use `no-store`.
+- The [rider clock](../frontend/src/clock.ts) starts at the snapshot time
+  and counts elapsed time on the handset. A second rider can receive a
+  snapshot prepared just before a bus left. For the same catalogue, keep
+  counting from the previous estimate if the new snapshot lags by at most
+  the cache lifetime plus the request duration. A larger gap, a backward
+  server timestamp or a different catalogue resets the clock. The original
+  snapshot and GPS timestamps stay intact.
+- A [small script](../frontend/src/queries.ts) starts the session and catalogue
+  reads while the rest of the interface downloads. Only visible rider pages
+  also request positions. The public catalogue and GPS reads omit cookies and
+  referrers. Starting the session check early lets a returning rider's
+  language and home stop arrive in time for the first view. Public browsing
+  still works if the session check fails.
+- The interface uses the same TanStack Query client to reuse pending reads
+  and fresh results. It rechecks positions older than two seconds on mount,
+  then [polls](../frontend/src/rider/network.tsx) every five seconds while
+  visible. If a departure falls between polls, a timer updates the visible
+  board, itinerary or vehicle just after the boarding deadline, without
+  requesting more data. Distance updates once a second on a simulated
+  vehicle card without recalculating the fleet. A slow first report leaves
+  route directions available while the planner checks departures. The
+  catalogue stays fresh for five minutes.
+  A new network version in the feed forces a refresh. The dashboard checks
+  the fleet every ten seconds.
+- The startup script listens for interruptions before it requests GPS.
+  When the page becomes hidden or the phone goes offline it cancels the
+  pending read, even if the catalogue or interface is still downloading.
+  Otherwise the response could offer a bus withdrawn in the meantime.
+  The rider view subscribes to TanStack Query's visibility and connection
+  state. Becoming visible starts the polling timer even when a recent
+  response can supply the first view. On [switching back or
+  reconnecting](verification.md#switching-apps-during-a-gps-update), or
+  returning from another page, check the age of the cached response. If
+  it is at least five seconds old, wait for the first online refresh
+  before showing markers and boarding times. **Checking GPS…** keeps the
+  route and planned change available. If a visible focused control disappears
+  along with the vehicle card, move focus to the route heading. Restore the
+  card only if the rider leaves focus and the scroll position there.
+- Regular polls leave the last reading visible. Offline or after a failed
+  request, the page warns that updates have stopped. If the first GPS
+  request fails, show the directions from the catalogue without times.
+  TanStack Query marks a retry as pending when there is no cached
+  response. Check whether a request already finished before displaying
+  the loading state. This keeps the warning, route list and keyboard
+  focus in place while retrying. An empty successful response clears the
+  warning and leaves the routes untimed.
+  Estimates expire after 45 seconds and positions after five minutes. If the selected
+  vehicle is off route, delayed or missing, **Other departures** opens the
+  vehicle list only if another run can still serve both selected stops.
+  The list puts eligible rides first, in departure order.
+- [Line details](../frontend/src/rider/LineDetails.tsx) record the focused
+  action before React updates the page. **Rides from here** and **Other
+  departures** can move between the route and the vehicle card. If the
+  browser loses focus during that move, return it to the same action,
+  falling back to the card or the heading. An open boarding guide keeps
+  its own focus and directions until the rider closes it.
+  The travel panel listens for keyboard focus on its buttons and links
+  and scrolls the nearest edge into view. This keeps a stop or departure
+  clear of the bottom navigation on short phones.
+  If a focused stop becomes hidden after departure, focus moves to
+  **Show earlier stops**. If that button disappears, focus moves to
+  **Stops**. A vehicle leaving the list takes focus back to **Vehicles**.
+  When a rider scrolls away from a control to read another stop, keep
+  the row at the centre of the panel in place if it still exists. If
+  the old control disappears, focus the panel without scrolling back.
+- [Canvas rendering](../frontend/src/map/TransitMap.tsx) separates the streets
+  from the transit overlay. The [street queries](../frontend/src/map/useStreets.ts)
+  fetch road tiles for a canvas slightly larger than the map. A short pan
+  moves this canvas without new requests. Small zooms scale it temporarily
+  and redraw at full resolution after 130 ms of inactivity. Going beyond
+  the buffer starts a new drawing immediately. Detailed streets load around
+  zoom 16. A missing tile leaves the other roads visible and shows a warning
+  beside the attribution.
+  The [map indexes and tiles](geography.md#downloads-and-browser-delivery)
+  and fonts all come from this server. The map fetches omit cookies and
+  referrers. Their URLs can still reveal which area is in view, so keep
+  request details out of access logs.
+- [Marker placement](../frontend/src/map/markers.ts) uses the same map space
+  for controls, terminal names, vehicles, stop buttons and street labels.
+  A `ResizeObserver` measures the controls. The browser measures English or
+  Nepali terminal names when the selection, language, map dimensions,
+  controls or font change. Closing a ride preview can uncover a pin even
+  when the width stays the same. Panning and GPS updates reuse the measurements.
+  Stop captions use the reserved box’s top and left edges directly to avoid
+  rounding into a neighbouring control.
+- The [direct trip view](../frontend/src/map/journey.ts) highlights the
+  recommended ride over the other direct lines. It tries to include up to
+  1 km of road before boarding on each approach. If the stop names would
+  overlap, it tries half that distance and then the ride alone. Fitting
+  uses the route geometry, so a moving bus does not pull the camera away
+  from the stops. The count includes eligible vehicles outside the view.
+- For a trip with changes, the [map](../frontend/src/map/TransitMap.tsx)
+  reserves the interchange rings before placing vehicles. Tapping a change
+  opens the same connecting ride as the planner, or its route if there
+  is no full timed connection. Both stops and the selected option stay in
+  the URL. At Valley scale the overview shows the changes first. Zooming in
+  reveals intermediate stops along the selected legs, then other nearby
+  stops as local roads appear. Tapping an ordinary stop changes the destination.
+- [Vehicle motion](../frontend/src/map/motion.ts) follows the bends in the
+  route. Simulator units move for up to 15 s from a fix using the schedule
+  and stop waits. A real sender needs two consecutive forward fixes within
+  15 m of the line, at most 20 s apart, with plausible separation. That
+  transition lasts 40% of the interval, capped at 1.8 s. No display position
+  feeds back into predictions. The camera stays still while a selected
+  vehicle crosses the centre. Pan or zoom to take control; recenter to follow.
+- The map reserves space along the marker's path when placing other vehicles,
+  labels and stop buttons. If space is tight, the marker updates without
+  animation. Changing the view cancels the movement. **Pause motion** and
+  reduced motion keep GPS updates and skip smooth transitions.
+- The map prioritizes a selected vehicle and shows at most 48 vehicle symbols.
+  On a route it reserves the endpoints, then tries to fit a vehicle and an
+  intermediate stop before filling the remaining space. If every visible
+  vehicle is covered, a line can connect one displaced symbol to its GPS fix.
+  Stop dots stay at their coordinates. A transparent 24 × 24 CSS pixel button
+  can move up to 6 px around its dot. If it cannot fit, the map draws a smaller
+  dot. For closely spaced interchanges or endpoints, the name can act as a
+  separate button. A line connects each change label to its location. If
+  the name would overlap another target, the next route code or change
+  icon can stand in for it. The button's accessible name and the trip list
+  retain the full stop name. The map measures the current text size and
+  reserves room for the labels, scale and OpenStreetMap credit. On short
+  screens the layer switches use icons in a single row. The buttons keep
+  their labels for screen readers and expose their on/off state.
+  Zoom, layer controls, search and the route list
+  give riders other ways to find a stop when buttons cannot fit.
+- The [GPS reporting area](devices.md#send-a-gps-fix) extends beyond the
+  [street extract](geography.md#drawing-conventions). Selecting a vehicle
+  outside that extract shows its last coordinates and the assigned route.
+  The marker returns when the vehicle re-enters the mapped area.
+
+See [performance](performance.md) for measured load and limits.
+
+## Moving from the starter
+
+This replaces the in-memory Flask app, sample sender, standalone map and
+earlier frontend. The starter kept the five sample positions in process;
+there is no durable starter database to migrate. Keep a copy of any external
+operator data and configuration. Build from the lockfile in the repository
+root and switch the UI, server and sender configuration together.
+
+| Earlier integration | Replacement |
+| --- | --- |
+| `/api/metadata`, `/api/stops`, `/api/routes` and detail URLs | Read `/api/network` and index its stops and routes by ID. |
+| `/api/vehicles` | Read `/api/live` and compare `networkVersion` with the catalogue. |
+| Route ETA and `/api/trip-plan` endpoints | Compute `departures` and `plan` in `@aayo/transit`, or open `/plan?from=sankhu&to=aakashdhara`. |
+| Sender posting to `/gps` or the old telemetry body | [Register and assign](devices.md) each device, then use the authenticated `/api/telemetry` contract. |
+| Flask development server and separate client | One origin for the built site and API, or the [Vite development proxy](../tools/dev.ts). |
+
+Old clients need these changes. There is no compatibility shim. Test in an
+isolated deployment before redirecting a fleet.

@@ -1,0 +1,42 @@
+B1 bus #1463e8 40 21 ratna-park bhrikutimandap bhadrakali singha-durbar maitighar babar-mahal new-baneshwor shantinagar tinkune koteshwor jadibuti lokanthali kausaltar gatthaghar thimi radhe-radhe srijananagar sallaghari suryabinayak bhaktapur
+B2 bus #087765 30 18 ratna-park ghantaghar jamal lainchaur lazimpat panipokhari teaching-hospital maharajgunj bansbari hattigauda chapali deuba-chowk budhanilkantha
+B3 bus #7538bb 35 18 ratna-park putalisadak dillibazar maitidevi old-baneshwor gaushala jayabageshwori chabahil chuchepati boudha jorpati attarkhel hanuman-chowk gokarna
+B4 bus #bf4c0b 35 22 kalanki khasibazar balkhu sanepa nakkhu-dobato ekantakuna satdobato bnb-hospital balkumari koteshwor tinkune gairigaun sinamangal tribhuvan-airport
+B5 bus #b92456 35 20 gongabu gongabu-chowk samakhusi basundhara maharajgunj chappal-karkhana dhumbarahi sukedhara gopi-krishna chabahil jayabageshwori gaushala tribhuvan-airport sinamangal gairigaun tinkune koteshwor
+B6 bus #12648c 30 19 kalanki bafal sitapaila swayambhu thulo-bharyang dhungedhara banasthali balaju gongabu gongabu-chowk samakhusi basundhara maharajgunj
+M1 micro #993c98 25 17 ratna-park bhrikutimandap sundhara tripureshwor teku kalimati balkhu tu-gate naya-bato panga-dobato kirtipur
+M2 micro #008284 25 18 ratna-park ghantaghar jamal lainchaur sorhakhutte balaju gongabu
+M3 micro #3647ac 30 18 kalanki kalimati teku tripureshwor thapathali kupondole pulchowk jawalakhel kumaripati patan lagankhel
+M4 micro #ad3931 25 19 ratna-park putalisadak dillibazar maitidevi old-baneshwor gaushala tribhuvan-airport
+T1 tempo #976109 20 14 ratna-park bhrikutimandap bhadrakali singha-durbar maitighar thapathali kupondole pulchowk jawalakhel kumaripati patan lagankhel
+T2 tempo #36752b 20 15 ratna-park putalisadak kamalpokhari naxal gairidhara baluwatar
+S1 minibus #663a96 30 19 lagankhel satdobato bnb-hospital balkumari koteshwor jadibuti pepsicola suncity
+S2 minibus #1b5883 25 17 ratna-park bhrikutimandap sundhara tripureshwor teku kalimati kalanki bafal sitapaila swayambhu
+B7 bus #9e4028 25 20 kalanki naikap satungal thankot-checkpost thankot
+B8 bus #5246b0 35 20 chabahil chuchepati boudha jorpati tiwari-tol thali danchhi karkigaun pukhulachhi sankhu
+B9 bus #087b53 35 23 koteshwor jadibuti lokanthali kausaltar gatthaghar thimi radhe-radhe srijananagar sallaghari suryabinayak adarsha jagati bansghari nalinchowk palase sanga
+B10 bus #ad336a 35 19 lagankhel satdobato khumaltar hattiban harisiddhi thaiba taukhel godawari
+B11 bus #1763a3 35 18 lagankhel satdobato chapagaun-dobato dholahiti sunakothi thecho bajra-barahi chapagaun charghare tika-bhairab
+S3 minibus #8a5910 30 18 lagankhel satdobato bnb-hospital gwarko imadol siddhipur lubhu lamatar
+S4 minibus #9f2a3c 25 18 koteshwor jadibuti sano-thimi magar-gaun dhunche-height bode
+S5 minibus #087278 25 16 suryabinayak adarsha jagati chyamasingh kamal-binayak mahalaxmi pakunepati pikhel changu-narayan
+M5 micro #7a3183 20 17 gongabu gongabu-chowk samakhusi basundhara dhapasi shubha-homes tokha
+M6 micro #a24605 20 16 chabahil saat-tale kapan aakashdhara
+B12 bus #8740a3 55 22 ratna-park bhrikutimandap bhadrakali singha-durbar maitighar babar-mahal buddhanagar new-baneshwor minbhawan shantinagar tinkune koteshwor jadibuti lokanthali kausaltar gatthaghar thimi radhe-radhe srijananagar sallaghari suryabinayak adarsha jagati bansghari nalinchowk palase sanga krishna-chowk spinal-centre bansdol janagal banepa
+B13 bus #0b7253 40 19 ratna-park putalisadak dillibazar maitidevi old-baneshwor gaushala jayabageshwori chabahil chuchepati boudha jorpati attarkhel hanuman-chowk gokarna bhumisthali nayapati sundarijal
+B14 bus #a2324e 45 19 ratna-park nac sundhara tripureshwor teku kalimati balkhu tu-gate naya-bato chobhar-gate lausi-ko-bot taudaha chalnakhel pharping-dallu pharping
+B15 bus #00747d 30 18 kalanki kalimati teku tripureshwor maitighar babar-mahal buddhanagar new-baneshwor minbhawan shantinagar tinkune gairigaun sinamangal tribhuvan-airport
+B16 bus #6546b2 50 21 thankot thankot-checkpost satungal naikap kalanki bafal sitapaila swayambhu thulo-bharyang dhungedhara banasthali balaju gongabu gongabu-chowk samakhusi basundhara maharajgunj bansbari hattigauda chapali deuba-chowk budhanilkantha shivapuri
+B17 bus #8a4d19 50 19 jamal nac sundhara thapathali kupondole pulchowk jawalakhel kumaripati patan lagankhel satdobato chapagaun-dobato dholahiti sunakothi thecho bajra-barahi chapagaun charghare tika-bhairab lele
+B18 bus #23658e 40 18 ratna-park nac sundhara thapathali kupondole pulchowk jawalakhel kumaripati patan lagankhel satdobato khumaltar hattiban harisiddhi thaiba taukhel godawari
+B19 bus #ac3267 35 20 kalanki naikap satungal thankot-checkpost thankot nagdhunga pipalmod
+S6 minibus #4c6b21 45 16 suryabinayak adarsha jagati chyamasingh kamal-binayak bansbari-bhaktapur ghumaune kharipati muhan-pokhari telkot nagarkot
+S7 minibus #6039a6 35 17 ekantakuna nakkhu bhaisepati naya-bazaar-sainbu sorhakhutte-lalitpur chunikhel-lalitpur chhampi tika-bhairab
+S8 minibus #aa4417 30 18 gongabu balaju lekhnath-sadak mudkhu tinpiple
+S9 minibus #1e578d 45 17 jorpati tiwari-tol thali danchhi karkigaun pukhulachhi sankhu pauwa pangrebas
+S10 minibus #0d7571 30 18 ratna-park bhrikutimandap sundhara tripureshwor teku kalimati balkhu tu-gate naya-bato panga-dobato kirtipur bhatkepati
+M7 micro #14677b 25 17 gongabu balaju lekhnath-sadak sesmati dhakaltar padamsal bhedi-goth debasthali kavresthali
+M8 micro #5847ac 20 16 kalanki naikap satungal matatirtha
+M9 micro #a13661 25 17 ratna-park ghantaghar jamal lainchaur sorhakhutte balaju lekhnath-sadak phutung
+B20 bus #09634d 70 22 ratna-park bhrikutimandap bhadrakali singha-durbar maitighar babar-mahal buddhanagar new-baneshwor minbhawan shantinagar tinkune koteshwor jadibuti lokanthali kausaltar gatthaghar thimi radhe-radhe srijananagar sallaghari suryabinayak adarsha jagati bansghari nalinchowk palase sanga krishna-chowk spinal-centre bansdol janagal banepa banepa-chardobato godam-chowk kavre-it-park sos-kavre khadpu chaukot naikintar dhalmale subbagaun bansghari-panauti thadobato panauti
+B21 bus #984415 65 22 ratna-park bhrikutimandap bhadrakali singha-durbar maitighar babar-mahal buddhanagar new-baneshwor minbhawan shantinagar tinkune koteshwor jadibuti lokanthali kausaltar gatthaghar thimi radhe-radhe srijananagar sallaghari suryabinayak adarsha jagati bansghari nalinchowk palase sanga krishna-chowk spinal-centre bansdol janagal banepa banepa-chardobato budol 28-kilo bansghari-dhulikhel bp-junction dhulikhel

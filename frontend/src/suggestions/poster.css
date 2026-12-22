@@ -1,0 +1,28 @@
+@media print {
+  /* The map normally locks the viewport. Let a large sign paginate instead
+     of silently cutting off the recipient, emergency guidance or domain. */
+  :is(html, body, #root):has(.suggestion-sign) {
+    height: auto;
+    overflow: visible;
+  }
+  .suggestion-sign article {
+    break-inside: avoid;
+  }
+}
+
+@media print and (max-width: 650px), print and (max-height: 860px) {
+  .suggestion-sign article {
+    padding: 12px;
+    gap: 8px;
+  }
+  .suggestion-sign article svg {
+    width: 52mm;
+  }
+  .suggestion-sign article :is(strong, div, p) {
+    font-size: 11pt;
+    line-height: 1.35;
+  }
+  .suggestion-sign h1 {
+    font-size: 16pt;
+  }
+}

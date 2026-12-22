@@ -1,0 +1,10 @@
+{
+  "name": "@aayo/transit",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./geometry": "./src/geometry.ts",
+    "./network": "./src/network.ts"
+  }
+}

@@ -1,0 +1,31 @@
+import { loadCatalogue, pilot } from "./catalogue";
+import { settings } from "./config";
+import { finish, start } from "./server";
+
+async function main() {
+  if (process.platform !== "win32") process.umask(0o077);
+  const args = process.argv.slice(2);
+  if (args[0] === "--export-network" && args.length === 1) {
+    console.log(JSON.stringify(pilot, null, 2));
+    return;
+  }
+  if (args[0] === "--check-network" && args.length <= 2) {
+    const index = await loadCatalogue(args[1] || process.env.NETWORK_PATH, false);
+    console.log(
+      `Valid ${index.source} catalogue: ${index.lines.size} route${index.lines.size === 1 ? "" : "s"}, ${index.stops.size} stops · ${index.version}`,
+    );
+    return;
+  }
+  if (args.some((arg) => !["--demo", "--api-only"].includes(arg))) {
+    throw new Error(
+      "Usage: aayo [--demo] [--api-only] | --check-network [file] | --export-network",
+    );
+  }
+  const config = await settings(process.env, args.includes("--demo"));
+  await start(config, args.includes("--api-only"));
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : "Server startup failed.");
+  finish(1);
+});
