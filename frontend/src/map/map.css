@@ -8,9 +8,13 @@
 }
 .transit-map {
   background: #e9e9e5;
-  container-type: size;
+  container: map / size;
   overflow: hidden;
   isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
 }
 .map-surface {
   cursor: grab;
@@ -40,9 +44,20 @@
   right: 22px;
   z-index: 5;
 }
-.map-layers {
-  top: 22px;
+/* The layer menu shares the map with search, scale and attribution.
+   Measure only the space left over, including when a warning wraps. */
+.layer-space {
+  position: relative;
+  order: -1;
+  flex: 1;
+  width: 100%;
+  margin-top: 22px;
+  container: layers / size;
+  pointer-events: none;
   z-index: 6;
+}
+.map-layers {
+  pointer-events: auto;
 }
 .map-buttons {
   bottom: 36px;
@@ -84,10 +99,10 @@
   min-width: 152px;
 }
 @media (min-width: 761px) {
-  @container (width < 550px) {
+  @container layers (width < calc(32ch + 270px)) {
     /* The vehicle count occupies the top row beside the layer button. */
     .layer-options {
-      top: 56px;
+      top: 60px;
     }
   }
 }
@@ -108,6 +123,9 @@
 .layer-options svg {
   color: var(--color-accent);
 }
+.layer-icon {
+  display: none;
+}
 .map-tool .tool:hover,
 .map-buttons .tool:hover,
 .layer-options button:hover {
@@ -116,14 +134,16 @@
 .map-buttons .tool[data-follow]:hover {
   background: #104ebd;
 }
+/* Stack the scale above the credit on phones and narrow maps. Both can
+   grow with text zoom without crossing the right-hand tools. */
 .map-credit {
-  position: absolute;
+  position: relative;
   display: flex;
   z-index: 6;
-  bottom: var(--sheet-overlap);
-  right: 0;
-  max-width: calc(100% - 110px);
-  border-top-left-radius: 6px;
+  margin-bottom: var(--sheet-overlap);
+  flex-direction: row-reverse;
+  max-width: calc(100% - 60px);
+  border-top-right-radius: 6px;
   font-size: 11px;
   background: #ffffffe8;
 }
@@ -133,10 +153,11 @@
   align-items: center;
   min-height: 24px;
   padding-inline: 7px;
+  overflow-wrap: anywhere;
 }
 .osm {
   color: #34465a;
-  white-space: nowrap;
+  line-height: 1.2;
 }
 .osm:hover {
   text-decoration: underline;
@@ -146,8 +167,23 @@
   background: #fff2d9;
   border-radius: inherit;
   text-align: center;
-  line-height: 12px;
+  justify-content: center;
   font-weight: 600;
+}
+.map-error:lang(ne) {
+  padding-bottom: 0.1em;
+}
+@container map (width < calc(17ch + 114px)) {
+  .map-credit {
+    flex-direction: column;
+  }
+  .osm,
+  .map-error {
+    padding-inline: 3px;
+  }
+  .map-error:lang(en) {
+    line-height: 1.2;
+  }
 }
 .map-bus {
   position: absolute;
@@ -348,9 +384,10 @@ span.map-pin {
 }
 .stop-caption {
   position: absolute;
-  transform: translate(-50%, -50%);
-  height: 24px;
-  line-height: 24px;
+  /* WebView scales line-height in px independently of the hit area. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: #243d61;
   font-size: 12px;
   font-weight: 670;
@@ -366,9 +403,6 @@ span.map-pin {
   font-size: 13px;
 }
 .map-stop[data-transfer] .stop-caption {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   gap: 4px;
   border-radius: 8px;
   color: var(--color-ink);
@@ -387,9 +421,10 @@ span.map-pin {
   color: #1049bf;
 }
 .scale-space {
-  position: absolute;
-  left: 22px;
-  bottom: 18px;
+  position: relative;
+  left: 10px;
+  margin-bottom: min(3px, var(--sheet-overlap));
+  min-width: 5ch;
   pointer-events: none;
 }
 .map-scale {
@@ -398,7 +433,7 @@ span.map-pin {
   text-align: center;
   font-size: 10.5px;
   font-weight: 620;
-  line-height: 14px;
+  line-height: 1.33333;
   text-shadow: 0 0 4px #fff;
   border-bottom: 2px solid #53647c;
   background: #ffffffad;
@@ -420,14 +455,38 @@ span.map-pin {
   right: 0;
 }
 @media (min-width: 761px) {
+  @container layers (height < 260px) {
+    .layer-options button {
+      padding-block: 4px;
+      min-height: 36px;
+    }
+  }
+  .map-credit {
+    max-width: calc(100% - 74px);
+  }
+  @container map (width >= calc(33ch + 110px)) and (height >= 312px) {
+    .scale-space {
+      position: absolute;
+      left: 22px;
+      bottom: 18px;
+    }
+    .map-credit {
+      position: absolute;
+      bottom: 0;
+      right: 0;
+      flex-direction: row;
+      max-width: calc(100% - 110px);
+      border-radius: 6px 0 0;
+    }
+  }
   /* A service notice or phone inset can shorten the map without resizing
      the window. Keep zoom clear of the layers button and attribution. */
-  @container (height < 312px) {
-    .map-layers {
-      top: 10px;
+  @container map (height < 312px) {
+    .layer-space {
+      margin-top: 10px;
     }
     .map-buttons {
-      bottom: 28px;
+      bottom: max(28px, 2ch);
       gap: 6px;
     }
     .map-tool .tool,
@@ -439,7 +498,15 @@ span.map-pin {
       left: 5px;
     }
   }
-  @container (height < 242px) {
+  @container map (height < 242px) and (height >= 225px) {
+    .map-buttons {
+      bottom: 10px;
+    }
+  }
+  @container map (height < 225px) {
+    .map-credit {
+      max-width: calc(100% - 110px);
+    }
     .map-buttons {
       grid-template-columns: auto auto;
     }
@@ -457,23 +524,22 @@ span.map-pin {
   .map-buttons {
     right: 13px;
   }
-  .map-layers {
-    top: 72px;
+  .layer-space {
+    margin-top: 72px;
   }
   .layer-options {
-    max-height: calc(100cqh - var(--sheet-overlap) - 102px);
+    max-height: 100cqh;
     overflow: auto;
   }
-  @container (height < 345px) {
-    /* Keep every layer switch visible above the attribution on short phones. */
+  @container layers (height < 235px) or (height < 28ch) {
     .layer-options {
       display: grid;
       grid-template-columns: 1fr 48px;
-      width: clamp(180px, 100cqw - 144px, 210px);
+      width: min(100cqw - 76px, 210px);
     }
     .layer-options button {
-      min-height: 41px;
-      padding-block: 6px;
+      min-height: 36px;
+      padding: 3px 7px;
     }
     .zoom-options {
       grid-area: 1 / 2 / span 3;
@@ -487,10 +553,47 @@ span.map-pin {
       display: none;
     }
   }
-  .scale-space {
-    left: 10px;
-    bottom: 40px;
+}
+/* When even three rows won't fit, keep the switches on one row.
+   Phones have two extra actions for zoom. */
+@container layers (height < 122px) or (height < calc(7ch + 35px)) or (width < calc(7ch + 200px)) {
+  .layer-options {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
   }
+  @media (max-width: 760px) {
+    .layer-options {
+      width: min(100cqw - 73px, 226px);
+    }
+  }
+  .zoom-options {
+    display: contents;
+  }
+  .layer-options button {
+    justify-content: center;
+    padding: 0;
+    min-height: 34px;
+  }
+  .layer-options button + button::before,
+  .layer-options button span,
+  .layer-options .lucide-check {
+    display: none;
+  }
+  .layer-options .layer-icon {
+    display: block;
+    color: var(--muted);
+  }
+  /* Touch browsers may keep :hover on the last pressed icon. */
+  .layer-options button[aria-pressed="true"] {
+    background: var(--color-accent);
+    outline-color: white;
+  }
+  .layer-options [aria-pressed="true"] .layer-icon {
+    color: white;
+  }
+}
+@media (max-width: 760px) {
   .map-buttons {
     bottom: 36px;
     gap: 7px;
@@ -507,15 +610,7 @@ span.map-pin {
     display: none;
   }
   .map-credit {
-    left: 0;
-    right: auto;
-    flex-direction: row-reverse;
-    max-width: 100%;
     font-size: 10px;
-    border-radius: 0 6px 0 0;
-  }
-  .transit-map:has(.map-error) .map-buttons {
-    bottom: calc(var(--sheet-overlap) + 28px);
   }
   .vehicle-icon {
     width: 29px;

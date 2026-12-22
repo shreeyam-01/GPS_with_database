@@ -119,6 +119,16 @@ export function Rider() {
   const [locating, setLocating] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const showOutage = feed.unavailable && !dismissed && !saveError && !notice && !locating;
+  const outage = feed.mismatch
+    ? t("Routes changed.", "मार्गहरू फेरिए।")
+    : feed.vehicles.length
+      ? t("Updates paused.", "अद्यावधिक रोकियो।")
+      : t("Vehicle updates unavailable.", "सवारीको विवरण उपलब्ध छैन।");
+  const outageDetail = feed.mismatch
+    ? t("Refreshing the network…", "सञ्जाल अद्यावधिक हुँदैछ…")
+    : feed.vehicles.length
+      ? t("Showing last known positions.", "पछिल्लो स्थान देखाइएको छ।")
+      : t("Routes still work.", "मार्ग हेर्न सकिन्छ।");
   useEffect(() => {
     if (!feed.unavailable) setDismissed(false);
   }, [feed.unavailable]);
@@ -455,7 +465,7 @@ export function Rider() {
           }}
         >
           <img src="/aayo.svg" width="36" height="36" alt="" />
-          Aayo
+          <span>Aayo</span>
         </button>
         <span className="brand-city">
           <MapPin />
@@ -617,7 +627,19 @@ export function Rider() {
             <small>{sheetLabel}</small>
             {sheet === "full" ? <ChevronDown /> : <ChevronUp />}
           </button>
-          <div className="panel-body" ref={panel} tabIndex={-1}>
+          <div
+            className="panel-body"
+            ref={panel}
+            tabIndex={-1}
+            onFocusCapture={(e) => {
+              // Tab can leave a stop or departure partly below a short sheet.
+              if (
+                e.currentTarget.contains(e.target) &&
+                e.target.matches("button:focus-visible, a:focus-visible")
+              )
+                e.target.scrollIntoView({ block: "nearest" });
+            }}
+          >
             {line ? (
               <LineDetails
                 key={`${line.route.id}:${selection.vehicle ?? ""}`}
@@ -812,19 +834,17 @@ export function Rider() {
           <span>
             {saveError ||
               notice ||
-              (locating
-                ? t("Getting your location…", "स्थान खोज्दै…")
-                : feed.mismatch
-                  ? t("Routes changed. Refreshing the network…", "मार्गहरू फेरिए। सञ्जाल अद्यावधिक हुँदैछ…")
-                  : feed.vehicles.length
-                    ? t(
-                        "Updates paused. Showing last known positions.",
-                        "अद्यावधिक रोकियो। पछिल्लो स्थान देखाइएको छ।",
-                      )
-                    : t(
-                        "Vehicle updates unavailable. Routes still work.",
-                        "सवारीको विवरण उपलब्ध छैन। मार्ग हेर्न सकिन्छ।",
-                      ))}
+              (locating ? (
+                t("Getting your location…", "स्थान खोज्दै…")
+              ) : feed.mismatch || feed.vehicles.length ? (
+                outage
+              ) : (
+                <>
+                  <span className="outage-long">{outage}</span>
+                  <span className="outage-short">{t("No updates.", "विवरण आएन।")}</span>
+                </>
+              ))}
+            {showOutage && <span className="outage-detail"> {outageDetail}</span>}
           </span>
           {notice && outside && !saveError && (
             <button
@@ -892,17 +912,22 @@ export function Rider() {
           </div>
           <div className="info-body modal-scroll">
             {feed.unavailable && (
-              <button
-                type="button"
-                className="quiet"
-                onClick={() => {
-                  setDismissed(false);
-                  setInfo(false);
-                  void feed.retry();
-                }}
-              >
-                <WifiOff /> {t("Retry vehicle updates", "सवारीको विवरण फेरि खोज्नुहोस्")}
-              </button>
+              <>
+                <p>
+                  {outage} {outageDetail}
+                </p>
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() => {
+                    setDismissed(false);
+                    setInfo(false);
+                    void feed.retry();
+                  }}
+                >
+                  <WifiOff /> {t("Retry vehicle updates", "सवारीको विवरण फेरि खोज्नुहोस्")}
+                </button>
+              </>
             )}
             <h2>
               {network.demo ? t("Simulated service", "सिमुलेसन सेवा") : t("GPS service", "जीपीएस सेवा")}
@@ -938,6 +963,12 @@ export function Rider() {
               {t(
                 "Times are in Nepal time (NPT). Arrival estimates use current speed, route distance and typical stop times.",
                 "समय नेपालको स्थानीय समय हो। आगमनको अनुमान गति, दूरी र बिसौनीमा लाग्ने समयबाट गरिन्छ।",
+              )}
+            </p>
+            <p>
+              {t(
+                "“Due” means less than 35 seconds by the latest estimate. The vehicle may already have left. Check the route sign and wait for the vehicle to stop before boarding.",
+                "“आउँदै” भनेको पछिल्लो अनुमानअनुसार ३५ सेकेन्डभन्दा कम समय बाँकी छ। सवारी छुटिसकेको पनि हुन सक्छ। रुटको बोर्ड हेर्नुहोस् र सवारी रोकिएपछि मात्र चढ्नुहोस्।",
               )}
             </p>
             <p>

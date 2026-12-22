@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import {
   Component,
-  createRef,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -71,34 +70,87 @@ function reveal(target: HTMLElement | null) {
   target?.scrollIntoView({ block: "nearest" });
 }
 
-// A keyed row can lose native focus when React moves or removes its DOM
-// node. Capture focus before that happens, and leave other controls alone.
-class VehicleList extends Component<{
-  children: ReactNode;
-  button: RefObject<HTMLButtonElement | null>;
-}> {
-  private list = createRef<HTMLDivElement>();
+type FocusTarget = RefObject<HTMLElement | null>;
+type RideFocusState =
+  | { active: HTMLElement; fallback: FocusTarget; visible: boolean }
+  | { panel: HTMLElement; row: HTMLElement | null; offset: number; hadFocus: boolean };
 
-  getSnapshotBeforeUpdate() {
-    const row = document.activeElement;
-    return row instanceof HTMLButtonElement && this.list.current?.contains(row)
-      ? { row, top: row.offsetTop }
-      : null;
+// A GPS update can reorder buses, fold earlier stops or move an action
+// outside the card. Capture focus before React moves or removes the node.
+class RideFocus extends Component<{
+  children: ReactNode;
+  card: FocusTarget;
+  heading: FocusTarget;
+  change: FocusTarget;
+  other: FocusTarget;
+  vehicles: FocusTarget;
+  stops: FocusTarget;
+  earlier: FocusTarget;
+}> {
+  getSnapshotBeforeUpdate(): RideFocusState | null {
+    const active = document.activeElement;
+    const { heading, card, change, other, vehicles, stops, earlier } = this.props;
+    const panel = heading.current?.closest<HTMLElement>(".panel-body");
+    if (!panel || !(active instanceof HTMLElement)) return null;
+    const hadFocus = panel.contains(active);
+    if (!hadFocus && !panel.scrollTop) return null;
+    // After a manual scroll, keep the row being read in place. Returning
+    // to a button the rider left behind can skip an entire screen of stops.
+    const bounds = panel.getBoundingClientRect();
+    const rect = hadFocus ? active.getBoundingClientRect() : bounds;
+    const half = Math.min(rect.height, bounds.height) / 2;
+    if (
+      !hadFocus ||
+      active === panel ||
+      rect.bottom - half <= bounds.top ||
+      rect.top + half >= bounds.bottom
+    ) {
+      const row = document
+        .elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+        ?.closest<HTMLElement>(".timeline-row, .list-row");
+      return {
+        panel,
+        hadFocus,
+        row: row && panel.contains(row) ? row : null,
+        offset: (row?.offsetTop ?? 0) - panel.scrollTop,
+      };
+    }
+    let fallback: FocusTarget;
+    if (active === change.current) fallback = change;
+    else if (active === other.current) fallback = other;
+    else if (card.current?.contains(active)) fallback = card;
+    else if (active.matches(".timeline-row")) fallback = earlier;
+    else if (active === earlier.current || active === stops.current) fallback = stops;
+    else if (active === vehicles.current || active.matches(".list-row")) fallback = vehicles;
+    else return null;
+    const visible =
+      active.matches("button:focus-visible, a:focus-visible") &&
+      rect.top >= bounds.top - 1 &&
+      rect.bottom <= bounds.bottom + 1;
+    return { active, fallback, visible };
   }
 
-  componentDidUpdate(
-    _props: unknown,
-    _state: unknown,
-    before: { row: HTMLButtonElement; top: number } | null,
-  ) {
+  componentDidUpdate(_props: unknown, _state: unknown, before: RideFocusState | null) {
     if (!before) return;
-    const { row, top } = before;
-    if (!row.isConnected) reveal(this.props.button.current);
-    else if (row !== document.activeElement || row.offsetTop !== top) reveal(row);
+    if ("panel" in before) {
+      const { panel, row, offset, hadFocus } = before;
+      if (hadFocus && document.activeElement === document.body)
+        panel.focus({ preventScroll: true });
+      if (row?.isConnected) panel.scrollTop = row.offsetTop - offset;
+      return;
+    }
+    const { active, fallback, visible } = before;
+    if (document.activeElement === document.body) {
+      const { earlier, stops, card, heading } = this.props;
+      const target = fallback === earlier ? stops : card;
+      reveal(active.isConnected ? active : (fallback.current ?? target.current ?? heading.current));
+    } else if (visible && document.activeElement === active) {
+      active.scrollIntoView({ block: "nearest" });
+    }
   }
 
   render() {
-    return <div ref={this.list}>{this.props.children}</div>;
+    return this.props.children;
   }
 }
 
@@ -107,6 +159,7 @@ function useRideFocus(routeId: string, vehicleId: string | undefined, loading: b
   const heading = useRef<HTMLHeadingElement>(null);
   const card = useRef<HTMLElement>(null);
   const waitingAt = useRef<number | undefined>(undefined);
+  const fallback = useCallback(() => card.current ?? heading.current, []);
   useLayoutEffect(() => {
     if (!vehicleId) return;
     return router.subscribe("onRendered", ({ fromLocation }) => {
@@ -114,13 +167,15 @@ function useRideFocus(routeId: string, vehicleId: string | undefined, loading: b
       const from = fromLocation.state.vehicleCard;
       if (from?.id !== vehicleId || from.routeId !== routeId) return;
       // The signal may have expired while the rider was writing.
-      reveal(card.current ?? heading.current);
+      reveal(fallback());
       if (loading) waitingAt.current = heading.current?.closest(".panel-body")?.scrollTop;
     });
-  }, [router, routeId, vehicleId, loading]);
+  }, [router, routeId, vehicleId, loading, fallback]);
   useLayoutEffect(() => {
-    // Reloading the form clears the cached feed. When the first fix arrives,
-    // leave the rider alone if they have already moved on or scrolled.
+    // When GPS returns, restore the card only if the rider has left
+    // focus and the scroll position alone while waiting.
+    if (loading && document.activeElement === heading.current)
+      waitingAt.current = heading.current?.closest(".panel-body")?.scrollTop;
     if (loading || waitingAt.current === undefined) return;
     const scroll = waitingAt.current;
     waitingAt.current = undefined;
@@ -128,7 +183,7 @@ function useRideFocus(routeId: string, vehicleId: string | undefined, loading: b
     if (document.activeElement === heading.current && panel?.scrollTop === scroll)
       reveal(card.current);
   }, [loading]);
-  return { heading, card };
+  return { heading, card, fallback };
 }
 
 export function LineDetails({
@@ -159,8 +214,12 @@ export function LineDetails({
   const scheduled = laterRide(selection, matched, feed.board, feed.now);
   const direction = scheduled?.direction ?? matched?.direction ?? (selection.reverse ? -1 : 1);
   const route = line.route;
-  const { heading, card } = useRideFocus(route.id, selection.vehicle, feed.loading);
+  const { heading, card, fallback } = useRideFocus(route.id, selection.vehicle, feed.loading);
+  const changeButton = useRef<HTMLButtonElement>(null);
+  const otherButton = useRef<HTMLButtonElement>(null);
   const listButton = useRef<HTMLButtonElement>(null);
+  const stopsButton = useRef<HTMLButtonElement>(null);
+  const earlierButton = useRef<HTMLButtonElement>(null);
   const Icon = icons[route.mode];
   const stops = direction === 1 ? line.stops : [...line.stops].reverse();
   const units = feed.fresh.filter((v) => v.routeId === route.id);
@@ -178,7 +237,6 @@ export function LineDetails({
     (!ended && selection.boarding && selection.boarding !== stops.at(-1)?.id
       ? current.find((p) => p.stop.id === selection.boarding)
       : undefined);
-  const fallback = useCallback(() => card.current ?? heading.current, [card, heading]);
   const guide = useBoardingHelp(
     boarding ? { line, direction, stop: boarding.stop } : undefined,
     fallback,
@@ -215,8 +273,22 @@ export function LineDetails({
   const onward = onContinue && change && change.id !== selection.from && (
     <div className="transfer-row">
       {instruction || <strong>{name(change)}</strong>}
-      <RidesFromHere stop={change} select={onContinue} />
+      <RidesFromHere ref={changeButton} stop={change} select={onContinue} />
     </div>
+  );
+  const otherDepartures = !!alternatives?.size && (
+    <button
+      ref={otherButton}
+      type="button"
+      className="quiet"
+      onClick={() => {
+        setList(true);
+        listButton.current?.focus({ preventScroll: true });
+        listButton.current?.scrollIntoView({ block: "start" });
+      }}
+    >
+      {t("Other departures", "अरू सवारी हेर्नुहोस्")} <ChevronRight />
+    </button>
   );
   let deadline = scheduled?.departAt ?? current[0]?.departAt;
   const replacement = (v: TrackedVehicle) =>
@@ -261,7 +333,15 @@ export function LineDetails({
         ? t("Estimated arrivals for this vehicle", "यो सवारीको अनुमानित आगमन")
         : t("Next departure at each stop", "हरेक बिसौनीबाट अर्को प्रस्थान");
   return (
-    <>
+    <RideFocus
+      card={card}
+      heading={heading}
+      change={changeButton}
+      other={otherButton}
+      vehicles={listButton}
+      stops={stopsButton}
+      earlier={earlierButton}
+    >
       <div className="line-header">
         <div className={`detail-bar${selection.vehicle ? " tracking-bar" : ""}`}>
           <button type="button" onClick={back} className="quiet" aria-label={t("Back", "पछाडि")}>
@@ -336,12 +416,15 @@ export function LineDetails({
             </p>
           )}
           {vehicle.offRoute || stale ? (
-            <p className="warning flex items-center gap-2">
-              <TriangleAlert />
-              {stale
-                ? t("Signal delayed. Last position only.", "पछिल्लो स्थान मात्र।")
-                : t("Off route. Predictions paused.", "मार्ग बाहिर। समय उपलब्ध छैन।")}
-            </p>
+            <div className="vehicle-alert">
+              <p className="warning flex items-center gap-2" role="status">
+                <TriangleAlert />
+                {stale
+                  ? t("Signal delayed. Last position only.", "पछिल्लो स्थान मात्र।")
+                  : t("Off route. Predictions paused.", "मार्ग बाहिर। समय उपलब्ध छैन।")}
+              </p>
+              {otherDepartures}
+            </div>
           ) : scheduled ? (
             <>
               <p>
@@ -418,19 +501,7 @@ export function LineDetails({
               ? t("Checking GPS…", "जीपीएस जाँच्दैछौँ…")
               : t("Vehicle signal unavailable", "सवारीको स्थान उपलब्ध छैन")}
           </p>
-          {!!alternatives?.size && (
-            <button
-              type="button"
-              className="quiet"
-              onClick={() => {
-                setList(true);
-                listButton.current?.focus({ preventScroll: true });
-                listButton.current?.scrollIntoView({ block: "start" });
-              }}
-            >
-              {t("Other departures", "अरू सवारी हेर्नुहोस्")} <ChevronRight />
-            </button>
-          )}
+          {otherDepartures}
         </div>
       )}
       {!vehicle && onward}
@@ -439,7 +510,7 @@ export function LineDetails({
         <span>·</span> {(line.length / 1000).toFixed(1)} km <span>·</span> {money(route.fare)}
       </p>
       <div className="segmented">
-        <button type="button" aria-pressed={!list} onClick={() => setList(false)}>
+        <button type="button" ref={stopsButton} aria-pressed={!list} onClick={() => setList(false)}>
           {t("Stops", "बिसौनीहरू")}
         </button>
         <button type="button" ref={listButton} aria-pressed={list} onClick={() => setList(true)}>
@@ -451,6 +522,7 @@ export function LineDetails({
       {!list && passedCount > 1 && (
         <button
           type="button"
+          ref={earlierButton}
           className="quiet earlier-stops"
           aria-expanded={earlier}
           onClick={() => setEarlier(!earlier)}
@@ -461,7 +533,7 @@ export function LineDetails({
         </button>
       )}
       {list ? (
-        <VehicleList button={listButton}>
+        <div>
           {feed.loading ? (
             <LoadingVehicles />
           ) : units.length ? (
@@ -481,7 +553,7 @@ export function LineDetails({
           ) : (
             <Empty icon={BusFront} title={t("No recent signals", "नयाँ विवरण छैन")} />
           )}
-        </VehicleList>
+        </div>
       ) : (
         <ol className="timeline" aria-label={timelineLabel}>
           {stops.map((s, i) => {
@@ -539,6 +611,6 @@ export function LineDetails({
             )}{" "}
         {network.source === "pilot" && t("Fares are illustrative.", "भाडा अनुमानित छ।")}
       </p>
-    </>
+    </RideFocus>
   );
 }

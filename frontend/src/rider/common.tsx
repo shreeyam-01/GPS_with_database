@@ -18,7 +18,7 @@ import {
   MapPin,
   Van,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { useAccount } from "./account";
 import { useLanguage } from "./language";
 import { useNetwork } from "./network";
@@ -65,7 +65,7 @@ export function ModeFilter({
       </div>
     );
   return (
-    <fieldset className="modes hide-scroll" aria-label={label}>
+    <fieldset className="modes" aria-label={label}>
       <button type="button" aria-pressed={value === "all"} onClick={() => onChange("all")}>
         {t("All", "सबै")}
       </button>
@@ -90,11 +90,20 @@ export function Badge({ route }: { route: Route }) {
   );
 }
 
-export function RidesFromHere({ stop, select }: { stop: Stop; select: (stop: Stop) => void }) {
+export function RidesFromHere({
+  stop,
+  select,
+  ref,
+}: {
+  stop: Stop;
+  select: (stop: Stop) => void;
+  ref?: Ref<HTMLButtonElement>;
+}) {
   const { t, name } = useLanguage();
   const label = t("Rides from here", "यहाँबाट जाने सवारी");
   return (
     <button
+      ref={ref}
       type="button"
       className="quiet onward"
       aria-label={`${label} · ${name(stop)}`}

@@ -1,6 +1,6 @@
 import type { Point, Stop } from "@aayo/transit";
 import { decode, type Label, type Valley, valleyPaths } from "./coordinates";
-import { type Box, nearestBox, type SymbolPoint } from "./markers";
+import { type Box, nearestBox, type SymbolPoint, type Viewport } from "./markers";
 import { CELL_METRES, type Tile, visibleArea } from "./tiles";
 import { type Camera, type Size, world, type XY } from "./viewport";
 
@@ -163,7 +163,7 @@ let ruler: CanvasRenderingContext2D | null | undefined;
 /** Keep each label inside its stop button so tapping the name works too.
  * Reserve it before painting street labels, clear of controls and vehicles. */
 export function placeStopNames(
-  size: Size,
+  size: Viewport,
   symbols: SymbolPoint[],
   stops: ReadonlyMap<Stop, XY>,
   occupied: Box[],
@@ -175,21 +175,22 @@ export function placeStopNames(
   const boxes = [...occupied];
   ruler ??= document.createElement("canvas").getContext("2d");
   if (!ruler) return { boxes, captions, buttons };
-  ruler.font = `670 ${ne ? 13 : 12}px "Inter Variable", "Noto Sans Devanagari Variable", sans-serif`;
+  const font = (ne ? 13 : 12) * (size.textScale ?? 1);
+  ruler.font = `670 ${font}px "Inter Variable", "Noto Sans Devanagari Variable", sans-serif`;
+  const h = Math.max(12, Math.ceil(font * 0.8));
   for (const { xy, stop, transfer } of symbols) {
     if (!transfer && !stops.has(stop)) continue;
     const text = ne ? stop.nameNe : stop.name;
     const w = ruler.measureText(text).width / 2 + (transfer ? 14 : 5);
-    const h = 12;
     const positions = [
-      [0, -30],
-      [0, 30],
+      [0, -h - 18],
+      [0, h + 18],
       [w + 19, 0],
       [-w - 19, 0],
     ];
     if (transfer) {
       // Slide the name along the row or past a waiting vehicle.
-      for (const dy of [-26, 26, -36, 36]) {
+      for (const dy of [-h - 14, h + 14, -h - 24, h + 24]) {
         positions.push([w - 9, dy], [9 - w, dy], [w + 20, dy], [-w - 20, dy]);
       }
     }
@@ -219,7 +220,8 @@ export function placeStopNames(
       }
       if (!candidate && !buttons.has(stop)) {
         compact = "";
-        candidate = nearby(12);
+        // This target contains just the icon, even with enlarged text.
+        candidate = nearestBox(ring, size, [...boxes, ring], 105);
       }
     }
     if (!candidate) continue;

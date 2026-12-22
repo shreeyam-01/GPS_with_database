@@ -125,6 +125,7 @@
     gap: 8px;
   }
   & .aa-bar {
+    flex-wrap: wrap;
     min-height: 66px;
     font-size: 13px;
   }
@@ -136,6 +137,7 @@
     color: var(--blue);
   }
   & .aa-brand {
+    white-space: nowrap;
     font-size: 22px;
     font-weight: 760;
     letter-spacing: -0.055em;
@@ -179,6 +181,7 @@
   }
   & .aa-switch button {
     flex: 1;
+    white-space: normal;
     min-height: 36px;
     font-size: 13px;
     color: var(--muted);
@@ -226,6 +229,7 @@
   & .aa-stats span {
     color: var(--muted);
     font-size: 12px;
+    white-space: normal;
   }
   & .aa-stats svg {
     color: var(--tone, var(--blue));
@@ -280,7 +284,7 @@
   & .aa-count {
     font-size: 12px;
     color: var(--muted);
-    margin-left: 54px;
+    margin-left: max(54px, 4.5ch + 12px);
   }
   & .aa-lines :where(button) > svg {
     color: var(--muted);
@@ -288,7 +292,7 @@
   }
   & .aa-summary {
     display: grid;
-    grid-template-columns: 42px minmax(0, 1fr);
+    grid-template-columns: max(42px, 4ch) minmax(0, 1fr);
     align-items: center;
     gap: 12px;
     line-height: 1.4;
@@ -316,6 +320,8 @@
     height: 100%;
   }
   & .route-preview a {
+    max-width: 100%;
+    white-space: normal;
     min-height: 26px;
     padding: 4px 7px;
     font-size: 11px;
@@ -380,8 +386,9 @@
   }
   & .aa-stop-order :where(li) > span {
     flex-shrink: 0;
-    width: 28px;
-    height: 28px;
+    width: max(28px, 2.5ch);
+    aspect-ratio: 1;
+    align-self: flex-start;
     display: grid;
     place-items: center;
     border-radius: 50%;
@@ -427,6 +434,7 @@
   }
   & .aa-tracker {
     color: var(--blue);
+    white-space: normal;
     padding-inline: 0;
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -677,12 +685,14 @@
     justify-content: space-between;
   }
 
-  @media (max-width: 439px) {
+  /* On Android, larger system text can need the small-screen layout
+     even when the viewport is wide enough for the usual desktop table. */
+  @container usable (width < 440px) or (width < 48ch) {
     & .aa-tabs svg {
       display: none;
     }
   }
-  @media (max-width: 365px) {
+  @container usable (width < 366px) or (width < 40ch) {
     & .aa-line-bar h2 {
       font-size: 19px;
     }
@@ -691,7 +701,40 @@
       display: none;
     }
   }
-  @media (min-width: 640px) {
+  @container usable (width < 32ch) {
+    & .aa-bar {
+      padding-block: 8px;
+    }
+    & .aa-brand {
+      width: 100%;
+    }
+    & .aa-bar a {
+      margin: 0 auto 0 0;
+    }
+    & .aa-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+    }
+    & .aa-tabs button {
+      padding-block: 10px;
+    }
+    & .aa-stats {
+      display: flex;
+      flex-direction: column;
+    }
+    & .aa-stats button {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 12px;
+    }
+    & .aa-stats strong {
+      font-size: 17px;
+    }
+    & .aa-tools select {
+      flex-basis: 100%;
+    }
+  }
+  @container usable (width >= 640px) and (width >= 66ch) {
     & main {
       padding-top: 36px;
     }
@@ -761,7 +804,7 @@
       grid-column: auto;
     }
   }
-  @media (min-width: 720px) {
+  @container usable (width >= 720px) and (width >= 74ch) {
     & .aa-search {
       max-width: 380px;
       flex: 1;
@@ -771,9 +814,9 @@
       flex: none;
     }
   }
-  @media (min-width: 800px) {
+  @container usable (width >= 800px) and (width >= 80ch) {
     & .aa-row {
-      grid-template-columns: 1.4fr 1.2fr 1fr 110px 86px 42px;
+      grid-template-columns: 1.4fr 1.2fr 1fr max(110px, 11ch) max(86px, 8ch) 42px;
       min-height: 72px;
       padding-block: 10px;
     }

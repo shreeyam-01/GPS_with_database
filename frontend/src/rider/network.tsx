@@ -6,7 +6,7 @@ import {
   type Network,
   type TransitIndex,
 } from "@aayo/transit";
-import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
+import { focusManager, onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import {
   createContext,
@@ -71,18 +71,22 @@ export function useNetwork() {
 export function useFeed(index: TransitIndex) {
   const client = useQueryClient();
   const online = useSyncExternalStore(onlineManager.subscribe, () => onlineManager.isOnline());
+  const visible = useSyncExternalStore(focusManager.subscribe, () => focusManager.isFocused());
   const query = useQuery({
     ...liveQuery,
+    enabled: visible,
     refetchInterval: POLL_MS,
     refetchIntervalInBackground: false,
   });
-  // A bus can divert or be withdrawn while a rider writes a suggestion.
-  // If we missed a poll, wait for the first refresh before offering boarding
-  // again. Keep the last reading during ordinary polls and offline use.
-  const [missedPoll] = useState(
-    () => query.isRefetching && Date.now() - query.dataUpdatedAt >= POLL_MS,
-  );
-  const catchingUp = missedPoll && online && query.isRefetching && !query.isFetchedAfterMount;
+  // A bus can divert or be withdrawn while the rider is away. If we missed
+  // a poll, wait for one refresh before offering boarding again. An ordinary
+  // poll or a failed connection still leaves the last reading available.
+  const [resumedAt, setResumedAt] = useState(Date.now);
+  const catchingUp =
+    online &&
+    !!query.data &&
+    resumedAt - query.dataUpdatedAt >= POLL_MS &&
+    query.errorUpdatedAt < resumedAt;
   // An open tab can survive a service restart and a change of route geometry.
   // Never combine projected distances from one catalogue with another.
   const mismatch = !!query.data && query.data.networkVersion !== index.version;
@@ -91,7 +95,9 @@ export function useFeed(index: TransitIndex) {
       void client.invalidateQueries({ queryKey: ["network"] }, { cancelRefetch: false });
   }, [client, index.version, online, query.data]);
   const snapshot = mismatch || catchingUp ? undefined : query.data;
-  const unavailable = !online || query.isError || mismatch;
+  // With no cached positions, Query goes back to pending on every retry.
+  // Keep the outage warning and untimed routes until a response succeeds.
+  const unavailable = !online || (query.isFetched && !query.isSuccess) || mismatch;
   // A lost connection freezes simulated motion, but the clock for expiring
   // boarding and alighting instructions still runs from the last snapshot.
   const clock = snapshot?.clock;
@@ -99,10 +105,16 @@ export function useFeed(index: TransitIndex) {
   const updateTime = useCallback(() => setWallTime(Date.now()), []);
   useEffect(() => {
     const timer = window.setInterval(updateTime, POLL_MS);
-    document.addEventListener("visibilitychange", updateTime);
+    const availabilityChanged = () => {
+      updateTime();
+      if (!document.hidden && onlineManager.isOnline()) setResumedAt(Date.now());
+    };
+    document.addEventListener("visibilitychange", availabilityChanged);
+    const unsubscribe = onlineManager.subscribe(availabilityChanged);
     return () => {
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", updateTime);
+      document.removeEventListener("visibilitychange", availabilityChanged);
+      unsubscribe();
     };
   }, [updateTime]);
   // Advance even if polling fails. A handset's clock can be minutes ahead of a GPS clock.
@@ -123,7 +135,7 @@ export function useFeed(index: TransitIndex) {
     updateTime,
     mismatch,
     unavailable,
-    loading: (query.isPending && online) || catchingUp,
+    loading: (!query.isFetched && online) || catchingUp,
     retry: query.refetch,
   };
 }

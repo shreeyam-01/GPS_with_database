@@ -1,5 +1,5 @@
 import type { Network, Session, Snapshot } from "@aayo/transit";
-import { QueryClient, queryOptions } from "@tanstack/react-query";
+import { onlineManager, QueryClient, queryOptions } from "@tanstack/react-query";
 import { type TimedSnapshot, timeSnapshot } from "./clock";
 import { isRiderTab } from "./rider/tabs";
 
@@ -49,9 +49,18 @@ export const liveQuery = queryOptions({
   structuralSharing: false,
 });
 
+// The first GPS read can outlive a switch to another app even before React
+// loads. Cancel it here so it cannot serve as the refresh on return.
+function pauseGPS() {
+  if (document.hidden || !onlineManager.isOnline())
+    void client.cancelQueries({ queryKey: liveQuery.queryKey });
+}
+document.addEventListener("visibilitychange", pauseGPS);
+onlineManager.subscribe(pauseGPS);
+
 // This small entry runs while the interface downloads. The same QueryClient
 // supplies React with the pending reads or fresh results. Start preferences
 // alongside the catalogue so the first view can use the rider's home stop.
 void client.prefetchQuery(sessionQuery);
 void client.prefetchQuery(networkQuery);
-if (isRiderTab(location.pathname)) void client.prefetchQuery(liveQuery);
+if (!document.hidden && isRiderTab(location.pathname)) void client.prefetchQuery(liveQuery);

@@ -5,11 +5,23 @@
   flex-direction: column;
   background: var(--color-soft);
   letter-spacing: -0.012em;
+  overflow-wrap: anywhere;
 }
 .account-page:lang(ne) {
   letter-spacing: normal;
   line-height: 1.6;
-  overflow-wrap: anywhere;
+}
+.account-page header {
+  flex-wrap: wrap;
+}
+.account-page header > * {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+@container usable (width < 66ch) {
+  .account-page header > span {
+    display: none;
+  }
 }
 .account-page main {
   flex-shrink: 0;

@@ -5,7 +5,7 @@ import { type Camera, type Size, screen, type XY } from "./viewport";
 // Centre and half-extents in CSS pixels. Only vehicle transforms round to
 // whole pixels, so reserve 20px for their 19px radius. Other edges can meet.
 export type Box = XY & { w: number; h: number };
-export type Viewport = Size & { controls: Box[] };
+export type Viewport = Size & { controls: Box[]; textScale?: number };
 export type SymbolPoint = { stop: Stop; xy: XY; transfer?: string };
 
 export function visible({ x, y }: XY, size: Size, margin: number) {
@@ -35,8 +35,9 @@ function caption(
 ): Caption | undefined {
   const below = position === "below";
   const side = position === "left" || position === "right" ? position : undefined;
-  const y = pin.y + (side ? 0 : below ? 34 : -34);
-  const h = 18;
+  // The pin pointer stays attached to the near edge as its name grows.
+  const h = Math.ceil(8 + 10 * (size.textScale ?? 1));
+  const y = pin.y + (side ? 0 : (below ? 1 : -1) * (16 + h));
   if (y - h < 0 || y + h > size.height) return;
   let left = 5;
   let right = size.width - 5;
@@ -47,6 +48,8 @@ function caption(
     else right = Math.min(right, box.x - box.w - 4);
   }
   if (side) {
+    // A long label centred on the other side can extend across this pin.
+    if (position === "left" ? right < pin.x - 18 : left > pin.x + 18) return;
     const space = (side === "left" ? pin.x - left : right - pin.x) - 18;
     if (space < 44) return;
     const w = Math.min(width, space) / 2;
@@ -190,9 +193,15 @@ export function nearestBox(target: Box, size: Size, occupied: Box[], limit: numb
   return best;
 }
 
-function vehicleTag({ x, y, w, h }: Box, size: Size, occupied: Box[]) {
+function vehicleTag({ x, y, w, h }: Box, size: Viewport, occupied: Box[]) {
+  const half = Math.ceil(7 + 10 * (size.textScale ?? 1));
   for (const side of ["below", "above"] as const) {
-    const box = { x, y: y + (side === "below" ? 49 : -49), w: 96 + w - 20, h: 17 + h - 20 };
+    const box = {
+      x,
+      y: y + (side === "below" ? 1 : -1) * (32 + half),
+      w: 96 + w - 20,
+      h: half + h - 20,
+    };
     if (x < box.w || x > size.width - box.w || box.y < box.h || box.y > size.height - box.h)
       continue;
     if (!clear(box, occupied)) continue;

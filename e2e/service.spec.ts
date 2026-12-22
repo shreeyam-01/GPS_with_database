@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import type { Network, Session, Snapshot, TrackedVehicle } from "../packages/transit/src";
+import {
+  along,
+  indexNetwork,
+  type Network,
+  type Session,
+  type Snapshot,
+  type TrackedVehicle,
+} from "../packages/transit/src";
 
 async function network(page: Page) {
   return (await (await page.request.get("/api/network")).json()) as Network;
@@ -29,6 +36,242 @@ function report(data: Network, overrides: Partial<TrackedVehicle> = {}): Snapsho
     ],
   };
 }
+
+// Approximate Android text zoom, which enlarges type without widening the screen.
+async function doubleText(page: Page, selector: string) {
+  await page.evaluate(async (selector) => {
+    await document.fonts.ready;
+    const labels = document.querySelectorAll<HTMLElement>(selector);
+    const sizes = Array.from(labels, (el) => Number.parseFloat(getComputedStyle(el).fontSize));
+    labels.forEach((el, i) => {
+      el.style.fontSize = `${2 * sizes[i]}px`;
+    });
+  }, selector);
+}
+
+test("double-sized text keeps the phone header and vehicle filters in reach", async ({ page }) => {
+  for (const ne of [false, true]) {
+    await page.setViewportSize({ width: 412, height: 815 });
+    await page.goto("/?stop=new-baneshwor");
+    await expect(page.getByRole("heading", { name: "New Baneshwor" })).toBeVisible();
+    if (ne) await page.getByRole("button", { name: "नेपालीमा हेर्नुहोस्" }).click();
+    await doubleText(
+      page,
+      "body, .brand, .feed-status, .switch-language, .navigation button, .stop-head h1, .directions, .modes button, .sheet-handle small",
+    );
+    const skip = page.locator(".skip-map");
+    await expect(skip).not.toBeInViewport();
+    await skip.focus();
+    await expect(skip).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.locator(".search-trigger")).toBeFocused();
+    const header = page.getByRole("banner");
+    const signIn = header.getByRole("link", { name: ne ? "साइन इन" : "Sign in" });
+    await expect(signIn).toBeInViewport({ ratio: 0.99 });
+    const home = header.getByRole("button", { name: ne ? "Aayo गृहपृष्ठ" : "Aayo home" });
+    const status = header.getByRole("button", { name: ne ? "सिमुलेसन" : "Simulation" });
+    await expect(home).toBeVisible();
+    const right = await home.evaluate((el) => el.getBoundingClientRect().right);
+    expect(await status.evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThan(right);
+    const dialog = page.getByRole("dialog");
+    const close = dialog.getByRole("button", { name: ne ? "बन्द" : "Close", exact: true });
+    await status.click();
+    const estimate = dialog.getByText(ne ? /“आउँदै”.*३५ सेकेन्ड/ : /“Due”.*35 seconds/);
+    await expect(estimate).toContainText(
+      ne ? "सवारी छुटिसकेको पनि हुन सक्छ" : "The vehicle may already have left",
+    );
+    await estimate.scrollIntoViewIfNeeded();
+    await expect(estimate).toBeInViewport();
+    await close.click();
+    const filters = page.getByRole("group", { name: ne ? "सवारीको प्रकार" : "Vehicle type" });
+    expect(await filters.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    const mini = filters.getByRole("button", { name: ne ? "मिनीबस" : "Minibus" });
+    await mini.click();
+    await expect(mini).toHaveAttribute("aria-pressed", "true");
+    await filters.getByRole("button", { name: ne ? "सबै" : "All", exact: true }).click();
+    // In Android WebView, going straight to the planner missed a failure
+    // after switching filters and closing the boarding guide.
+    const panel = page.getByRole("complementary");
+    await panel.getByRole("button", { name: ne ? "कहाँ चढ्ने?" : "Where to board" }).click();
+    await expect(dialog).toContainText(ne ? "बुद्धनगर" : "Buddhanagar");
+    await close.click();
+    await panel.getByRole("button", { name: ne ? "कहाँसम्म?" : "Where to?" }).click();
+    await expect(page).toHaveURL("/plan?from=new-baneshwor");
+    await expect(
+      panel.getByRole("button", { name: ne ? "सिधा (39)" : "Direct (39)" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.setViewportSize({ width: 320, height: 499 });
+    const handle = panel.locator(".sheet-handle");
+    await expect(handle.locator("small")).toBeVisible();
+    const grip = await handle.locator("span").evaluate((el) => el.getBoundingClientRect().right);
+    expect(
+      await handle.locator("small").evaluate((el) => el.getBoundingClientRect().left),
+    ).toBeGreaterThan(grip);
+    await header.locator(".switch-language").focus();
+    await page.keyboard.press("Tab");
+    await expect(signIn).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "आयोमा साइन इन गर्नुहोस्" })).toBeVisible();
+});
+
+test("double-sized text keeps the Chabahil change readable and tappable", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 815 });
+  await page.goto("/plan?from=sankhu&to=aakashdhara");
+  const map = page.getByRole("region", { name: "Transit map" });
+  const change = map.getByRole("button", { name: "Change at Chabahil · M6" });
+  const label = change.getByText("Chabahil");
+  await expect(label).toBeVisible();
+  await doubleText(page, "body, .pin-name, .stop-caption, .map-credit, .map-scale");
+  await expect(label).toHaveCSS("font-size", "24px");
+  await expect
+    .poll(() => label.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await label.click();
+  const selection = page.locator(".vehicle-card");
+  await expect(selection).toContainText("Board at Chabahil");
+  await expect(selection).toContainText("Get off at Aakashdhara");
+  await page.setViewportSize({ width: 520, height: 360 });
+  const credit = map.getByRole("link", { name: /OpenStreetMap contributors/ });
+  await expect(credit).toBeInViewport({ ratio: 0.99 });
+  const nearest = map.getByRole("button", { name: "Nearest stop" });
+  const edge = await nearest.evaluate((el) => el.getBoundingClientRect().left);
+  expect(await credit.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThan(edge);
+  await map.getByRole("button", { name: "Map layers" }).click();
+  const menu = map.locator(".layer-options");
+  await expect(menu.getByRole("button")).toHaveCount(5);
+  await doubleText(page, ".layer-options button");
+  const bottom = await menu.evaluate((el) => {
+    if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
+      return Infinity;
+    return el.getBoundingClientRect().bottom;
+  });
+  expect(bottom).toBeLessThanOrEqual(await credit.evaluate((el) => el.getBoundingClientRect().top));
+  const routes = menu.getByRole("button", { name: "Routes" });
+  await expect(routes.locator(".layer-icon")).toBeVisible();
+  const active = await routes.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await routes.click();
+  await expect(routes).toHaveAttribute("aria-pressed", "false");
+  await expect(routes).not.toHaveCSS("background-color", active);
+  await routes.click();
+  await expect(routes).toHaveAttribute("aria-pressed", "true");
+  await expect(routes).toHaveCSS("background-color", active);
+  await page.keyboard.press("Escape");
+  await expect(map.getByRole("button", { name: "Map layers" })).toBeFocused();
+});
+
+test("double-sized text keeps the Koteshwor change visible after a ride preview", async ({
+  page,
+}) => {
+  // Hold four vehicles at their terminals so only the available map space changes.
+  const data = await network(page);
+  const { lines } = indexNetwork(data);
+  const time = Date.now();
+  const vehicles = ["S6", "B9", "B4", "B14"].map((id): TrackedVehicle => {
+    const line = lines.get(id);
+    if (!line) throw new Error(`Missing ${id}`);
+    const distance = id === "B14" ? 0 : line.length;
+    return {
+      id,
+      name: id,
+      routeId: id,
+      distance,
+      direction: distance ? -1 : 1,
+      ...along(line, distance),
+      speed: 0,
+      recordedAt: time,
+      departAt: time + 30_000,
+      offRoute: false,
+      simulated: true,
+    };
+  });
+  await page.clock.setFixedTime(time);
+  await page.route("**/api/live", (r) =>
+    r.fulfill({ json: { time, networkVersion: data.version, vehicles } }),
+  );
+  await page.route("**/assets/valley-*.json", (r) => r.fulfill({ status: 503 }));
+  await page.addInitScript(() => localStorage.setItem("aayo:language", "ne"));
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto("/plan?from=nagarkot&to=pharping");
+  const map = page.getByRole("region", { name: "यातायात नक्सा" });
+  await expect(map.getByRole("status")).toHaveText("सडक नक्सा खुलेन");
+  // The map recreates these labels when returning from the vehicle.
+  await page.addStyleTag({
+    content: `
+    body { font-size: 28px }
+    .stop-caption:lang(ne) { font-size: 26px }
+    .pin-name { font-size: 25px }
+    .map-credit, .osm { font-size: 20px }
+    .map-scale { font-size: 21px }
+  `,
+  });
+  const change = map.getByRole("button", { name: "कोटेश्वर · B4 मा बदल्नुहोस्" });
+  await expect(change).toContainText("B4");
+  await map.getByRole("button", { name: "जगाती · B9 मा बदल्नुहोस्" }).click();
+  const panel = page.getByRole("complementary");
+  await expect(panel.locator(".boarding-selection")).toContainText("जगाती");
+  await panel.getByRole("button", { name: "पछाडि", exact: true }).click();
+  await panel.getByRole("button", { name: "नक्सा हेर्नुहोस्" }).click();
+  await change.getByText("B4").click();
+  await expect(panel.locator(".boarding-selection")).toContainText("कोटेश्वर");
+  await expect(panel.locator(".alight-selection")).toContainText("बल्खु");
+});
+
+test("double-sized text leaves room to retry when both GPS and streets fail", async ({ page }) => {
+  let offline = true;
+  await page.route("**/assets/valley-*.json", (route) => route.fulfill({ status: 503 }));
+  await page.route("**/api/live", (route) =>
+    offline ? route.fulfill({ status: 503 }) : route.continue(),
+  );
+  await page.setViewportSize({ width: 480, height: 320 });
+  await page.goto("/routes?line=B1");
+  const map = page.getByRole("region", { name: "Transit map" });
+  await expect(map.getByRole("status")).toHaveText("Streets unavailable");
+  await expect(page.getByText(/Vehicle updates unavailable/)).toBeVisible();
+  await doubleText(page, "body, .service-notice, .navigation button, .map-scale, .map-credit");
+  await map.getByRole("button", { name: "Map layers" }).click();
+  const menu = map.locator(".layer-options");
+  await doubleText(page, ".layer-options button");
+  await expect(menu.getByRole("button")).toHaveCount(5);
+  expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await map.getByRole("button", { name: "Zoom out" }).click();
+  await page.keyboard.press("Escape");
+  const notice = page.locator(".service-notice");
+  await expect(notice.getByText("No updates.")).toBeVisible();
+  await expect(notice.getByRole("button", { name: "Retry" })).toBeInViewport({ ratio: 0.99 });
+  const edge = await notice.evaluate((el) => el.getBoundingClientRect().bottom);
+  const nav = page.getByRole("navigation", { name: "Main" });
+  expect(edge).toBeLessThanOrEqual(await nav.evaluate((el) => el.getBoundingClientRect().top));
+  await page.getByRole("button", { name: "Offline", exact: true }).click();
+  const info = page.getByRole("dialog");
+  await expect(info).toContainText("Vehicle updates unavailable. Routes still work.");
+  offline = false;
+  await info.getByRole("button", { name: "Retry vehicle updates" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(map.getByRole("status")).toHaveText("Streets unavailable");
+});
+
+test("double-sized text leaves room to sign in and open every fleet tab", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 815 });
+  await page.goto("/login?next=%2Fplan%3Fto%3Dnew-baneshwor");
+  await expect(page.getByRole("link", { name: "Back to trip" })).toBeVisible();
+  await doubleText(page, "body, .account-page header > *");
+  const home = page.getByRole("link", { name: "Aayo", exact: true });
+  expect(await home.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.getByRole("button", { name: "Try demo operator" }).click();
+  const tabs = page.locator(".aa-tabs");
+  await expect(tabs).toBeVisible();
+  await doubleText(page, "body, .aa-bar, .aa-brand, .aa-stats :is(span, strong), .aa-tabs button");
+  for (const target of [tabs, page.locator(".aa-stats"), page.locator(".aayo-admin")]) {
+    expect(await target.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  for (const name of ["Vehicles", "Devices", "Routes", "Events"]) {
+    const tab = tabs.getByRole("button", { name });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-pressed", "true");
+    await expect(tab).toBeInViewport({ ratio: 0.99 });
+  }
+});
 
 test("a crowded phone map exposes clear stop targets with vehicles hidden or after zoom", async ({
   page,
@@ -353,16 +596,18 @@ test("a slow first report keeps directions usable without claiming the feed is e
 test("catalogue and live requests recover independently, including the first empty feed", async ({
   page,
 }) => {
+  await page.clock.install();
   let failed = true;
-  let noFeed = true;
   const data = await network(page);
   await page.route("**/api/network", (route) =>
     failed ? route.fulfill({ status: 503 }) : route.continue(),
   );
   let liveReads = 0;
-  await page.route("**/api/live", (route) => {
+  const retry = Promise.withResolvers<void>();
+  await page.route("**/api/live", async (route) => {
     liveReads++;
-    return noFeed
+    if (liveReads === 2) await retry.promise;
+    return liveReads <= 2
       ? route.fulfill({ status: 503 })
       : route.fulfill({ json: { ...report(data), vehicles: [] } });
   });
@@ -370,17 +615,38 @@ test("catalogue and live requests recover independently, including the first emp
   await expect(page.getByRole("heading", { name: "We couldn’t load the network" })).toBeVisible();
   failed = false;
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByText(/Vehicle updates unavailable/)).toBeVisible();
+  const warning = page.getByText(/Vehicle updates unavailable/);
+  await expect(warning).toBeVisible();
   expect(liveReads).toBe(1);
   await expect(page.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
   const panel = page.getByRole("complementary");
   const untimed = panel.getByRole("button", { name: /^B1 Bhaktapur Bus · View stops/ });
   await expect(untimed).toBeVisible();
   await expect(panel.getByRole("button", { name: /^B1 Ratna Park/ })).toHaveCount(0);
-  noFeed = false;
-  await page.getByRole("button", { name: "Retry" }).click();
+  // A poll with no previous successful response must leave the routes in place.
+  const offline = page.getByRole("button", { name: "Offline" });
+  await untimed.focus();
+  const failure = page.waitForResponse("**/api/live");
+  try {
+    await Promise.all([page.waitForRequest("**/api/live"), page.clock.fastForward(5100)]);
+    await page.clock.runFor(160);
+    await expect(untimed).toBeFocused();
+    await expect(panel.getByRole("button", { name: /View stops/ })).toHaveCount(15);
+    await expect(offline).toBeVisible();
+    await expect(warning).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await page.getByRole("button", { name: "Dismiss" }).click();
+  } finally {
+    retry.resolve();
+  }
+  expect((await failure).status()).toBe(503);
+  await page.clock.runFor(160);
+  await expect(warning).toHaveCount(0);
+  await offline.click();
+  await page.getByRole("button", { name: "Retry vehicle updates" }).click();
   await expect(panel.getByText("No estimates", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Vehicle updates unavailable/)).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
+  await expect(offline).toHaveCount(0);
   await untimed.click();
   await expect(panel.getByRole("list", { name: "Route stops" })).toBeVisible();
   await expect(panel.getByRole("listitem").first()).toContainText("Ratna Park");
@@ -570,7 +836,8 @@ test("a GPS fix outside street coverage shows coordinates and returns to the map
   await page.goto("/routes?line=B1&vehicle=probe-1");
   const panel = page.getByRole("complementary");
   const map = page.getByRole("region", { name: "Transit map" });
-  await expect(panel.getByRole("status")).toContainText("Outside map coverage");
+  const warnings = panel.getByRole("status");
+  await expect(warnings).toHaveText([/Outside map coverage/, "Off route. Predictions paused."]);
   await expect(panel.getByText("27.70500° N, 85.55000° E")).toBeVisible();
   await expect(map.locator(".map-bus.active")).toHaveCount(0);
   await expect(map.getByRole("button", { name: "Bhaktapur" })).toBeInViewport();
@@ -579,10 +846,12 @@ test("a GPS fix outside street coverage shows coordinates and returns to the map
   await page.clock.fastForward(5100);
   await expect(map.locator(".map-bus.active")).toBeInViewport();
   await expect(panel.getByText(/Outside map coverage/)).toHaveCount(0);
-  await expect(panel.getByText("Off route. Predictions paused.")).toBeVisible();
+  await expect(warnings).toHaveText("Off route. Predictions paused.");
+  await expect(warnings).toBeVisible();
   snapshot = report(data);
   await page.clock.fastForward(5100);
   await expect(panel.getByText("Next stop", { exact: true })).toBeVisible();
+  await expect(warnings).toHaveCount(0);
 });
 
 test("a changed network refreshes before matching a new snapshot", async ({ page }) => {

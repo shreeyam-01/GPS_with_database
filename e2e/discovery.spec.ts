@@ -480,6 +480,70 @@ test("returning after a missed poll waits for GPS before offering boarding again
   await expect(button(card, "Rides from here · Jagati")).toBeVisible();
 });
 
+function setVisible(page: Page, visible: boolean) {
+  return page.evaluate((show) => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: !show });
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: show ? "visible" : "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  }, visible);
+}
+
+for (const interruption of ["switching apps", "losing the connection"]) {
+  test(`a missed poll after ${interruption} waits for GPS on the open trip`, async ({ page }) => {
+    const { ride, card, snapshot } = await selectBusWithSuggestions(page);
+    const hide = interruption === "switching apps";
+    // Tab scrolls the whole guide button into view, even while the phone
+    // panel is resizing from the trip list to the selected vehicle.
+    await expect(card).toBeFocused();
+    await page.keyboard.press("Tab");
+    const guide = card.locator(".boarding-help");
+    await expect(guide).toBeFocused();
+    await expect(guide).toBeInViewport({ ratio: 0.98 });
+    if (hide) {
+      // Leave in the middle of a poll. A response to that request cannot
+      // tell us about a withdrawal that happened while the page was hidden.
+      const finish = await holdRequest(page, "**/api/live");
+      try {
+        await Promise.all([page.waitForRequest("**/api/live"), page.clock.fastForward(5100)]);
+        await setVisible(page, false);
+        await page.clock.fastForward(6000);
+      } finally {
+        finish();
+      }
+    } else await page.context().setOffline(true);
+    await page.clock.fastForward(hide ? 2500 : 8000);
+    await expect(card).toContainText("Board at Koteshwor");
+    if (!hide) await expect(page.getByText(/Updates paused/)).toBeVisible();
+    await expect(guide).toBeFocused();
+    await expect(guide).toBeInViewport({ ratio: 0.98 });
+    snapshot.time += hide ? 13_600 : 8000;
+    snapshot.vehicles = [];
+    const release = await holdRequest(page, "**/api/live");
+    try {
+      await Promise.all([
+        page.waitForRequest("**/api/live"),
+        hide ? setVisible(page, true) : page.context().setOffline(false),
+      ]);
+      await expect(panel(page).getByText("Checking GPS…")).toBeInViewport();
+      await expect(card).toHaveCount(0);
+      await expect(page.locator(".map-bus.active")).toHaveCount(0);
+      await expect(panel(page).locator(".line-title h1")).toBeFocused();
+      await expect(button(panel(page), "Rides from here · Jagati")).toBeVisible();
+    } finally {
+      release();
+    }
+    await expect(panel(page).getByText("Vehicle signal unavailable")).toBeInViewport();
+    await expect(panel(page).locator(".line-title h1")).toBeFocused();
+    await expect(page).toHaveURL(ride);
+    await expect(card).toHaveCount(0);
+    await button(panel(page), "Rides from here · Jagati").click();
+    await expect(page).toHaveURL("/plan?from=jagati&to=nagarkot");
+  });
+}
+
 test("a failed suggestion form download keeps the ride and can be retried", async ({ page }) => {
   const { ride, card, address } = await selectBusWithSuggestions(page);
   await button(page, "नेपालीमा हेर्नुहोस्").click();
@@ -744,6 +808,89 @@ test("a diversion keeps the selected direction and both stops on the full route"
   await expect(card).toContainText("Get off at Ratna Park");
 });
 
+test("a delayed or diverted bus offers other departures for the same change", async ({ page }) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const index = indexNetwork(network);
+  const bus = index.lines.get("B15");
+  const tempo = index.lines.get("T1");
+  if (!bus || !tempo) throw new Error("Missing Maitighar connection");
+  const start = bus.offsets[bus.route.stops.indexOf("babar-mahal")];
+  const time = Date.now();
+  const selected = vehicle(bus, "first", time, start + 225, -1);
+  const snapshot: Snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [selected, vehicle(tempo, "tempo", time, 100)],
+  };
+  await serve(page, network, snapshot);
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto("/plan?from=babar-mahal&to=thapathali");
+  const trip = panel(page);
+  await trip.getByRole("button", { name: /B15 .*Valley first/ }).click();
+  const card = trip.locator(".vehicle-card");
+  const other = button(card, "Other departures");
+  const onward = button(trip, "Rides from here · Maitighar");
+  await expect(card).toContainText("Board at Babar Mahal");
+  await expect(other).toHaveCount(0);
+
+  await card.locator(".boarding-help").focus();
+  selected.offRoute = true;
+  await page.clock.fastForward(5100);
+  await expect(card).toContainText("Off route");
+  await expect(card).toBeFocused();
+  await expect(other).toHaveCount(0);
+  snapshot.vehicles.push(vehicle(bus, "second", time, start + 390, -1));
+  // The last B15 would leave only 204 seconds to catch the tempo.
+  snapshot.vehicles.push(vehicle(bus, "late", time, start + 725, -1));
+  await page.clock.fastForward(5100);
+  await expect(other).toBeInViewport({ ratio: 1 });
+  await expect(onward).toBeInViewport({ ratio: 1 });
+  await expect(card).not.toContainText("Board at");
+
+  // Both actions move outside the card when the selected bus disappears.
+  await other.focus();
+  snapshot.vehicles.shift();
+  await page.clock.fastForward(5100);
+  await expect(card).toHaveCount(0);
+  await expect(button(trip, "Other departures")).toBeFocused();
+  // The first stop can be partly behind the bottom navigation on a short phone.
+  await button(trip, "Vehicles (2)").focus();
+  await page.keyboard.press("Tab");
+  const firstStop = trip.locator(".timeline-row").first();
+  await expect(firstStop).toBeFocused();
+  await expect(firstStop).toBeInViewport({ ratio: 0.98 });
+  await onward.focus();
+  snapshot.vehicles.unshift(selected);
+  await page.clock.fastForward(5100);
+  await expect(other).toBeVisible();
+  await expect(onward).toBeFocused();
+
+  // A poll can withdraw the alternative while the rider is about to choose it.
+  await other.focus();
+  const rides = snapshot.vehicles.splice(2);
+  await page.clock.fastForward(5100);
+  await expect(other).toHaveCount(0);
+  await expect(card).toBeFocused();
+  snapshot.vehicles.push(...rides);
+  selected.offRoute = false;
+  selected.recordedAt = time - FRESH_MS - 1;
+  await page.clock.fastForward(5100);
+  await expect(card.getByText(/Signal delayed/)).toBeInViewport({ ratio: 1 });
+  await expect(other).toBeInViewport({ ratio: 1 });
+  await other.press("Enter");
+  await expect(button(trip, "Vehicles (2)")).toBeFocused();
+  const second = trip.getByRole("button", { name: /Valley second/ });
+  await expect(second).toBeInViewport({ ratio: 1 });
+  await expect(second).toContainText("Board at Babar Mahal");
+  await expect(trip.getByRole("button", { name: /Valley late/ })).not.toContainText("Board at");
+  await second.click();
+  await expect(card).toHaveAccessibleName("Valley second");
+  await expect(card).toContainText("Board at Babar Mahal");
+  await expect(card).toContainText("Change at Maitighar");
+  await expect(other).toHaveCount(0);
+});
+
 test("another S6 can serve Telkot while the selected minibus has lost GPS", async ({ page }) => {
   const network: Network = await (await page.request.get("/api/network")).json();
   network.demo = false;
@@ -797,6 +944,13 @@ test("another S6 can serve Telkot while the selected minibus has lost GPS", asyn
   await expect(replacement).toBeInViewport();
   await button(trip, "Stops").click();
 
+  await button(trip, "Other departures").focus();
+  const others = snapshot.vehicles;
+  snapshot.vehicles = [];
+  await page.clock.fastForward(5100);
+  await expect(button(trip, "Other departures")).toHaveCount(0);
+  await expect(trip.locator(".line-title h1")).toBeFocused();
+  snapshot.vehicles = others;
   snapshot.time += 5000;
   snapshot.vehicles.push(vehicle(line, "33", snapshot.time, telkot + 720));
   await page.clock.fastForward(5100);
@@ -1343,12 +1497,111 @@ async function renderReport(page: Page, age: Locator) {
     .toBe(true);
 }
 
+const busLink =
+  "/plan?from=new-baneshwor&to=shantinagar&line=B1&vehicle=east&reverse=false&boarding=new-baneshwor&alight=shantinagar";
+
+test("switching apps during download cancels the first GPS read", async ({ page }) => {
+  const snapshot = await pauseAtNewBaneshwor(page, 12_000);
+  const start = await holdRequest(page, "**/assets/app-*.js");
+  const first = Promise.withResolvers<void>();
+  const old = structuredClone(snapshot);
+  await page.route(
+    "**/api/live",
+    async (route) => {
+      await first.promise;
+      await route.fulfill({ json: old });
+    },
+    { times: 1 },
+  );
+  try {
+    await Promise.all([
+      page.waitForRequest("**/api/live"),
+      page.goto(busLink, { waitUntil: "commit" }),
+    ]);
+    await expect(panel(page)).toHaveCount(0);
+    await setVisible(page, false);
+    await page.clock.fastForward(6200);
+    snapshot.time += 6200;
+    snapshot.vehicles = [];
+    await setVisible(page, true);
+    // Return while both the app script and the original GPS read are in flight.
+    const release = await holdRequest(page, "**/api/live");
+    try {
+      start();
+      await renderReport(page, panel(page).getByText("Checking GPS…"));
+      first.resolve();
+      await page.clock.runFor(1200);
+      await expect(panel(page).getByText("Checking GPS…")).toBeVisible();
+      await expect(panel(page).locator(".vehicle-card")).toHaveCount(0);
+      await expect(page.locator(".map-bus.active")).toHaveCount(0);
+    } finally {
+      release();
+    }
+    await renderReport(page, panel(page).getByText("Vehicle signal unavailable"));
+  } finally {
+    start();
+    first.resolve();
+  }
+});
+
+for (const language of ["en", "ne"]) {
+  test(`returning before the cached GPS expires starts regular polling (${language})`, async ({
+    page,
+  }) => {
+    const ne = language === "ne";
+    if (ne) {
+      // Match the phone on which WebView closed when the Nepali trip opened
+      // behind the Android launcher and the rider came straight back.
+      await page.setViewportSize({ width: 412, height: 815 });
+      await page.addInitScript(() => localStorage.setItem("aayo:language", "ne"));
+    }
+    const snapshot = await pauseAtNewBaneshwor(page, 12_000);
+    const release = await holdRequest(page, "**/api/network");
+    let reads = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/live")) reads++;
+    });
+    try {
+      const [gps] = await Promise.all([page.waitForResponse("**/api/live"), page.goto(busLink)]);
+      await gps.finished();
+      await page.clock.runFor(200);
+      await setVisible(page, false);
+    } finally {
+      release();
+    }
+    // The vehicle card mounts in the background with an up-to-date report.
+    const boarding = panel(page).getByText(ne ? "चढ्ने बिसौनी नयाँ बानेश्वर" : "Board at New Baneshwor");
+    await renderReport(page, boarding);
+    await setVisible(page, true);
+    await page.clock.runFor(250);
+    await expect(boarding).toBeVisible();
+    const header = page.getByRole("banner");
+    await expect(header.getByRole("link", { name: ne ? "साइन इन" : "Sign in" })).toBeInViewport();
+    expect(reads).toBe(1);
+
+    const vehicles = snapshot.vehicles;
+    snapshot.time += 5000;
+    snapshot.vehicles = [];
+    await page.clock.fastForward(5100);
+    const missing = panel(page).getByText(
+      ne ? "सवारीको स्थान उपलब्ध छैन" : "Vehicle signal unavailable",
+    );
+    await renderReport(page, missing);
+    await expect(boarding).toHaveCount(0);
+    expect(reads).toBe(2);
+
+    snapshot.time += 5000;
+    snapshot.vehicles = vehicles;
+    await page.clock.fastForward(5100);
+    await renderReport(page, boarding);
+    await expect(missing).toHaveCount(0);
+    expect(reads).toBe(3);
+  });
+}
+
 test("the boarding guide stays readable when the selected bus leaves", async ({ page }) => {
   await pauseAtNewBaneshwor(page);
-  await page.goto(
-    "/plan?from=new-baneshwor&to=shantinagar&line=B1&vehicle=east&reverse=false&boarding=new-baneshwor&alight=shantinagar",
-    { waitUntil: "networkidle" },
-  );
+  await page.goto(busLink, { waitUntil: "networkidle" });
   await page.clock.runFor(100);
   const card = panel(page).locator(".vehicle-card");
   const guide = page.getByRole("dialog", { name: "Where to board" });
@@ -1372,22 +1625,33 @@ test("live departures reorder the vehicle list without losing keyboard focus", a
   const later = { ...first, id: "later", name: "Later", departAt: snapshot.time + 10_000 };
   snapshot.vehicles.unshift(later);
   await page.setViewportSize({ width: 320, height: 480 });
-  await page.goto(
-    "/plan?from=new-baneshwor&to=shantinagar&line=B1&vehicle=later&reverse=false&boarding=new-baneshwor&alight=shantinagar",
-    { waitUntil: "networkidle" },
-  );
-  await page.clock.runFor(100);
   const trip = panel(page);
+  // A late first report shrinks the sheet as we enter the vehicle list.
+  const release = await holdRequest(page, "**/api/live");
+  try {
+    await page.goto(
+      "/plan?from=new-baneshwor&to=shantinagar&line=B1&vehicle=later&reverse=false&boarding=new-baneshwor&alight=shantinagar",
+    );
+    await renderReport(page, trip.getByText("Checking GPS…"));
+  } finally {
+    release();
+  }
+  await renderReport(page, trip.locator(".vehicle-card"));
   await button(trip, "Vehicles (2)").press("Enter");
   const names = trip.locator(".list-row strong");
   const east = trip.getByRole("button", { name: /Valley east/ });
   await expect(names).toHaveText(["Valley east", "Later"]);
   await expect(east).toContainText("Board at New Baneshwor");
-  await east.focus();
+  await page.keyboard.press("Tab");
+  await expect(east).toBeFocused();
+  await expect(east).toBeInViewport({ ratio: 0.99 });
   // A different bus leaves before the selected one and the next GPS poll.
   await page.clock.runFor(1700);
   await expect(names).toHaveText(["Later", "Valley east"]);
   await expect(east).not.toContainText("Board at");
+  await trip.evaluate(async (el) => {
+    await Promise.allSettled(el.getAnimations().map((animation) => animation.finished));
+  });
   await expect(east).toBeFocused();
   await expect(east).toBeInViewport({ ratio: 0.99 });
   snapshot.vehicles = [later];
@@ -1415,6 +1679,90 @@ test("live departures reorder the vehicle list without losing keyboard focus", a
   await expect(guide.getByRole("status")).toContainText("Check departures");
   await page.keyboard.press("Escape");
   await expect(trip.getByRole("heading", { name: "Bhaktapur" })).toBeFocused();
+});
+
+test("the stop list keeps keyboard focus as a bus moves and loses GPS", async ({ page }) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const line = indexNetwork(network).lines.get("B15");
+  if (!line) throw new Error("Missing Maitighar connection");
+  const start = line.offsets[line.route.stops.indexOf("babar-mahal")];
+  const time = Date.now();
+  const snapshot: Snapshot = {
+    networkVersion: network.version,
+    time,
+    vehicles: [vehicle(line, "west", time, start + 25, -1)],
+  };
+  await serve(page, network, snapshot);
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto(
+    "/plan?from=babar-mahal&to=thapathali&line=B15&vehicle=west&reverse=true&boarding=babar-mahal&alight=maitighar",
+  );
+  const trip = panel(page);
+  const next = trip.locator(".timeline-row.next");
+  const earlier = trip.locator(".earlier-stops");
+  await expect(next).toContainText("Babar Mahal");
+  await next.focus();
+  snapshot.time += 5000;
+  snapshot.vehicles = [vehicle(line, "west", snapshot.time, start - 60, -1)];
+  await page.clock.fastForward(5100);
+  await expect(next).toContainText("Maitighar");
+  await expect(earlier).toBeFocused();
+  await expect(earlier).toBeInViewport({ ratio: 0.98 });
+
+  // The missing signal restores all the earlier rows above the focused stop.
+  await page.keyboard.press("Tab");
+  const change = trip.locator(".timeline-row").filter({ hasText: "Maitighar" });
+  await expect(change).toBeFocused();
+  snapshot.time += 5000;
+  snapshot.vehicles = [];
+  await page.clock.fastForward(5100);
+  await expect(earlier).toHaveCount(0);
+  await expect(change).toBeFocused();
+  await expect(change).toBeInViewport({ ratio: 0.98 });
+
+  // On a short screen the panel shrinks when the warning goes away.
+  const stops = button(trip, "Stops");
+  await trip.locator(".panel-body").evaluate((body) => body.scrollTo(0, 0));
+  await stops.focus();
+  await expect(stops).toBeInViewport({ ratio: 0.98 });
+  snapshot.time += 5000;
+  snapshot.vehicles = [vehicle(line, "west", snapshot.time, start - 90, -1)];
+  await page.clock.fastForward(5100);
+  await expect(next).toContainText("Maitighar");
+  await trip.evaluate(async (el) => {
+    await Promise.allSettled(el.getAnimations().map((animation) => animation.finished));
+  });
+  await expect(stops).toBeFocused();
+  await expect(stops).toBeInViewport({ ratio: 0.98 });
+
+  // Scrolling away from the card to read the end of the route is different
+  // from following a focused stop. Losing the bus must not jump to the top.
+  await trip.locator(".vehicle-card").focus();
+  const end = trip.locator(".timeline-row").last();
+  await end.scrollIntoViewIfNeeded();
+  await expect(end).toContainText("Kalanki");
+  snapshot.time += 5000;
+  snapshot.vehicles = [];
+  await page.clock.fastForward(5100);
+  await expect(earlier).toHaveCount(0);
+  await expect(end).toBeInViewport({ ratio: 0.98 });
+  await expect(trip.locator(".panel-body")).toBeFocused();
+
+  // A link opened on a phone can also be scrolled with no focused control.
+  await trip.locator(".panel-body").blur();
+  const teku = trip.locator(".timeline-row").filter({ hasText: "Teku" });
+  await teku.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(teku).toBeInViewport({ ratio: 0.98 });
+  snapshot.time += 5000;
+  snapshot.vehicles = [vehicle(line, "west", snapshot.time, start - 120, -1)];
+  await page.clock.fastForward(5100);
+  await expect(next).toContainText("Maitighar");
+  await expect(teku).toBeInViewport({ ratio: 0.98 });
+  await expect(page.locator("body")).toBeFocused();
+  await change.focus();
+  await page.keyboard.press("Enter");
+  await expect(trip.getByRole("heading", { name: "Maitighar" })).toBeVisible();
 });
 
 test("a simulated departure clears the alighting stop before the next GPS poll", async ({

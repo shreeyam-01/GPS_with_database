@@ -1,14 +1,17 @@
 import type { DirectRoute, Journey, Line, Point, Stop, TrackedVehicle } from "@aayo/transit";
 import {
   ArrowLeftRight,
+  BusFront,
   Check,
   Crosshair,
   Focus,
   Layers,
   LocateFixed,
+  MapPin,
   Minus,
   Pause,
   Plus,
+  Route,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Clock, serverNow } from "../clock";
@@ -65,7 +68,8 @@ function useViewport() {
       if (!width || !height) return;
       const controls: Box[] = [];
       // The sheet handle moves during expansion. Its resting edge stays fixed.
-      const overlap = Number.parseFloat(getComputedStyle(map).getPropertyValue("--sheet-overlap"));
+      const style = getComputedStyle(map);
+      const overlap = Number.parseFloat(style.getPropertyValue("--sheet-overlap"));
       if (overlap)
         controls.push({ x: width / 2, y: height - overlap / 2, w: width / 2, h: overlap / 2 });
       for (const el of overlays) {
@@ -80,7 +84,10 @@ function useViewport() {
       }
       // In a landscape phone layout the search field moves beside the map.
       const clearTop = controls.every((box) => box.x - box.w >= width / 2 || box.y - box.h >= 65);
-      setSize({ width, height, controls, clearTop });
+      // Android can enlarge DOM text independently of canvas measurements.
+      // The map inherits the 14px body size; reserve the same scale for labels.
+      const textScale = Number.parseFloat(style.fontSize) / 14;
+      setSize({ width, height, controls, clearTop, textScale });
     });
     observer.observe(map);
     for (const el of overlays) observer.observe(el);
@@ -207,6 +214,8 @@ export function TransitMap(props: Props) {
   }, [line, vehicle, reverse, stop, origin, destination]);
   const pins = useMemo(() => marked.map((s) => screen(s.point, view, size)), [marked, view, size]);
   const captions = useMemo(() => marked.map((s) => (ne ? s.nameNe : s.name)), [marked, ne]);
+  // Returning from a ride can uncover a pin when the map gains height
+  // or a control moves, even if the width and font size stay the same.
   useLayoutEffect(() => {
     if (!captions.length || !size.width) return;
     const watched = new Set<FontFace>();
@@ -215,13 +224,15 @@ export function TransitMap(props: Props) {
       if (!current) return;
       // A text range includes the portion hidden by an ellipsis.
       const range = document.createRange();
-      setWidths(
-        captions.map((_, i) => {
-          const el = container.current?.querySelector(`[data-pin="${i}"] .pin-name`);
-          if (!el) return 180;
-          range.selectNodeContents(el);
-          return Math.min(260, Math.ceil(range.getBoundingClientRect().width) + 25);
-        }),
+      const measured = captions.map((_, i) => {
+        const el = container.current?.querySelector(`[data-pin="${i}"] .pin-name`);
+        if (!el) return 180;
+        range.selectNodeContents(el);
+        const width = Math.ceil(range.getBoundingClientRect().width) + 25;
+        return Math.min(260 * (size.textScale ?? 1), width);
+      });
+      setWidths((old) =>
+        old.length === measured.length && measured.every((w, i) => w === old[i]) ? old : measured,
       );
       // WebKit can report "error" and resolve fonts.ready while a face is
       // still loading. Watch each face once, including any fallback font
@@ -236,7 +247,7 @@ export function TransitMap(props: Props) {
     return () => {
       current = false;
     };
-  }, [captions, size.width, container]);
+  }, [captions, size, container]);
   const transfers = useMemo(
     () => new Map(journey?.legs.slice(1).map((leg) => [leg.from, leg.line.route.code])),
     [journey],
@@ -414,6 +425,11 @@ export function TransitMap(props: Props) {
     { label: t("Zoom in", "ठूलो बनाउनुहोस्"), icon: Plus, action: () => zoomBy(1.5) },
     { label: t("Zoom out", "सानो बनाउनुहोस्"), icon: Minus, action: () => zoomBy(1 / 1.5) },
   ];
+  const switches = [
+    { key: "vehicles", label: t("Vehicles", "सवारी"), icon: BusFront },
+    { key: "stops", label: t("Stops", "बिसौनी"), icon: MapPin },
+    { key: "routes", label: t("Routes", "मार्ग"), icon: Route },
+  ] as const;
   return (
     <section className="transit-map" ref={container} aria-label={t("Transit map", "यातायात नक्सा")}>
       <div {...gestures} className={`map-surface ${dragging ? "moving" : ""}`}>
@@ -438,9 +454,12 @@ export function TransitMap(props: Props) {
                 <span
                   className="stop-caption"
                   style={{
-                    left: label.x - xy.x + 12,
-                    top: label.y - xy.y + 12,
+                    // Position the reserved box directly. WebKit can round
+                    // a percentage transform into the neighbouring control.
+                    left: label.x - label.w - xy.x + 12,
+                    top: label.y - label.h - xy.y + 12,
                     width: label.w * 2,
+                    height: label.h * 2,
                   }}
                 >
                   {change && <ArrowLeftRight />}
@@ -545,44 +564,55 @@ export function TransitMap(props: Props) {
           {scale.label}
         </div>
       </div>
-      <div className="map-layers map-tool" ref={controls} data-map-overlay>
-        <button
-          ref={layerButton}
-          type="button"
-          className="tool"
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          aria-label={t("Map layers", "नक्साका तहहरू")}
-        >
-          <Layers />
-        </button>
-        {open && (
-          <div className="layer-options">
-            {mobile && (
-              <div className="zoom-options">
-                {buttons.map(({ label, icon: Icon, action }) => (
-                  <button type="button" key={label} onClick={action} aria-label={label}>
+      <div className="layer-space">
+        <div className="map-layers map-tool" ref={controls} data-map-overlay>
+          <button
+            ref={layerButton}
+            type="button"
+            className="tool"
+            onClick={() => setOpen(!open)}
+            aria-expanded={open}
+            aria-label={t("Map layers", "नक्साका तहहरू")}
+          >
+            <Layers />
+          </button>
+          {open && (
+            <div className="layer-options">
+              {mobile && (
+                <div className="zoom-options">
+                  {buttons.map(({ label, icon: Icon, action }) => (
+                    <button
+                      type="button"
+                      key={label}
+                      onClick={action}
+                      aria-label={label}
+                      title={label}
+                    >
+                      <span>{label}</span>
+                      <Icon />
+                    </button>
+                  ))}
+                </div>
+              )}
+              {switches.map(({ key, label, icon: Icon }) =>
+                picking && key !== "routes" ? null : (
+                  <button
+                    type="button"
+                    key={key}
+                    title={label}
+                    aria-label={label}
+                    aria-pressed={layers[key]}
+                    onClick={() => setLayers((l) => ({ ...l, [key]: !l[key] }))}
+                  >
                     <span>{label}</span>
-                    <Icon />
+                    <Icon className="layer-icon" />
+                    {layers[key] && <Check />}
                   </button>
-                ))}
-              </div>
-            )}
-            {(["vehicles", "stops", "routes"] as const).map((key, i) =>
-              picking && key !== "routes" ? null : (
-                <button
-                  type="button"
-                  key={key}
-                  aria-pressed={layers[key]}
-                  onClick={() => setLayers((l) => ({ ...l, [key]: !l[key] }))}
-                >
-                  {t(["Vehicles", "Stops", "Routes"][i], ["सवारी", "बिसौनी", "मार्ग"][i])}
-                  {layers[key] && <Check />}
-                </button>
-              ),
-            )}
-          </div>
-        )}
+                ),
+              )}
+            </div>
+          )}
+        </div>
       </div>
       <div className="map-buttons" data-map-overlay>
         <div className="map-tool">
