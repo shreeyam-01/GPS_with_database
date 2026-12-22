@@ -44,6 +44,7 @@ import {
 import { useLanguage } from "./language";
 import type { Selection } from "./navigation";
 import { type Feed, useDepartureTimer, useNetwork } from "./network";
+import { ServiceDetails } from "./ServiceDetails";
 import { laterRide, tripEnded } from "./scheduled";
 import { VehicleProgress } from "./VehicleProgress";
 
@@ -508,7 +509,16 @@ export function LineDetails({
       <p className="line-meta">
         {mode(route.mode)} <span>·</span> {t(`${stops.length} stops`, `${stops.length} बिसौनी`)}{" "}
         <span>·</span> {(line.length / 1000).toFixed(1)} km <span>·</span> {money(route.fare)}
+        {network.source === "pilot" && t(" example", " नमुना")}
       </p>
+      {!missing && !unknownDirection && (
+        <ServiceDetails
+          key={`${route.id}:${direction}`}
+          line={line}
+          units={units}
+          direction={direction}
+        />
+      )}
       <div className="segmented">
         <button type="button" ref={stopsButton} aria-pressed={!list} onClick={() => setList(false)}>
           {t("Stops", "बिसौनीहरू")}

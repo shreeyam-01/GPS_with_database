@@ -1,10 +1,10 @@
 # Greater Kathmandu Valley pilot network
 
-**Illustrative, non-official data for testing.** These 40 bidirectional corridors and 192
+**Illustrative, non-official data for testing.** These 42 bidirectional corridors and 209
 stop areas are a simulation. No operator has confirmed the routes, boarding points,
 vehicle types, fares or travel times. Do not use them to plan a real journey.
 
-The 15 lines serving Ratna Park share `ratna-park`. B1 runs east through
+The 17 lines serving Ratna Park share `ratna-park`. B1 runs east through
 Maitighar, New Baneshwor and Koteshwor to Bhaktapur. B4–B6 cover overlapping
 sections of Ring Road. For example, a simulated rider from Kirtipur can change
 from M1 to B4 at Balkhu to reach Tribhuvan Airport. Only shared stop IDs
@@ -23,26 +23,37 @@ serves one route at a time. A **stop area** is a place riders recognise.
 Several bays on different roads can share a single area. For example, search
 `Naya Baneshwar` or `नयाँ बानेश्वर`, then select **Where to board**.
 **Old Baneshwor** is a different area. At New Baneshwor the pilot shows
-six combinations of destination sign and next stop:
+both directions for five lines:
 
 | Pilot bus | Sign towards Tinkune | Next stop | Sign on the return | Next stop |
 | --- | --- | --- | --- | --- |
 | B1 | Bhaktapur | Shantinagar | Ratna Park | Babar Mahal |
 | B12 | Banepa Tindobato | Minbhawan | Ratna Park | Buddhanagar |
 | B15 | Tribhuvan Airport | Minbhawan | Kalanki | Buddhanagar |
+| B20 | Panauti | Minbhawan | Ratna Park | Buddhanagar |
+| B21 | Dhulikhel | Minbhawan | Ratna Park | Buddhanagar |
 
 For **Buddhanagar**, the Ratna Park sign alone is ambiguous. B12 calls
-there and B1 skips it. Choose **Where to? → Buddhanagar** to see B12 and
-B15 with their individual departures. Check the sign and next stop on
+there and B1 skips it. Choose **Where to? → Buddhanagar** to see B12,
+B15, B20 and B21 with their individual departures. Check the sign and next stop on
 each ride in **Plan trip**. Confirm the actual bay with the operator.
 
 The distinction matters in Kathmandu:
 
 - [Sajha Yatayat's published corridors](https://sajhayatayat.com.np/short-routes/)
   list termini and intermediate places. For example, route 5 includes Naya
-  Baneshwar. Aayo's line codes and stop sequences are independent examples.
+  Baneshwar. The operator also describes [two night routes, a change at
+  New Road and tracking in Sajha Plus](https://sajhayatayat.com.np/sajha-yatayat-night-buses-safer-smarter-late-night-travel/).
+  Its April 2026 announcement gives service hours of 8–11 pm. Check current
+  hours with the operator. Aayo's [simulation](simulation.md#what-happens-on-the-wire)
+  runs around the clock on its own example routes. It has no Sajha feed.
 - The [2013 World Bank field study, pp. 16, 22 and 28 of the PDF](https://documents1.worldbank.org/curated/en/558581468053931803/pdf/860850WP0Final0Box382164B000PUBLIC0.pdf#page=16)
-  describes variation in stopping practices. Valley Traffic Police guidance
+  describes variation in stopping practices. Nepal's Department of Transport
+  Management [decisions of 3 Poush 2083, items 2 and 7](https://www.dotm.gov.np/content/138/decisions-regarding-making-public-transport-services-safe-/)
+  call for designated routes and stops, approved timetables and clear
+  route and destination information at bus stops. Check the operator's
+  timetable separately. Aayo estimates times from vehicle reports.
+- Valley Traffic Police guidance
   for [drivers](https://traffic.nepalpolice.gov.np/notices/48/) and
   [riders](https://traffic.nepalpolice.gov.np/notices/50/) calls for marked
   bus boxes, no unscheduled stops and boarding only after the vehicle stops.
@@ -50,7 +61,7 @@ The distinction matters in Kathmandu:
   This follows the distinction between a stop and `continuous_pickup` in
   the [GTFS reference](https://gtfs.org/documentation/schedule/reference/#routestxt).
 - **Mapped stop nearby** means the January extract has a qualifying transport
-  node within 100 m of the pin (172 areas). The other 20 say **Approximate
+  node within 100 m of the pin (189 areas). The other 20 say **Approximate
   stop area**. Neither establishes service or the boarding side. For example,
   [New Baneshwar Chowk](https://www.openstreetmap.org/node/8777125098) is
   about 39 m from the pilot pin. A `stop_position` can be in the road.
@@ -98,10 +109,17 @@ Leave the driver free to drive. Record the following for each direction:
 
 | Check | What to record |
 | --- | --- |
-| Service | Date, operator, public route name, vehicle type, destination sign and next stop. |
+| Service | Date, operator, public route name, vehicle type, destination sign, next stop and published service hours. |
 | Boarding | Signed bay or landmark, coordinates of the waiting area, and whether the operator requires a request there. |
 | Directions | A short instruction in both languages. Include a safe way to distinguish the other side of the road. |
 | Connections | Time to walk from the arrival bay to the next boarding bay, including a safe crossing. Flag any connection where four minutes is too short. |
+
+Check the return journey independently. A [Kathmandu Valley routing
+study by Mehta et al. (2026)](https://www.nepjol.info/index.php/ajri/article/view/99251)
+describes stops close together on opposite sides of a road and one-way
+loops on Ring Road. Its survey of 55 bus routes excluded microbuses,
+tempos and some smaller operators (pp. 60, 63). Verify those services
+separately, especially near the edge of the Valley.
 
 Check the notes against **Where to board** on a phone in both languages.
 For the return trip, swap stops and check the sign again. If a vehicle
@@ -112,14 +130,14 @@ reading cannot establish an authorized stop.
 ## Valley connections
 
 The pilot covers selected approaches to the valley and its urban centres.
-The street map spans `[85.17, 27.54, 85.53, 27.83]` (west, south, east,
-north). The outermost stop areas are Pipalmod, Lele, Pangrebas and
+The street map spans `[85.17, 27.54, 85.57, 27.83]` (west, south, east,
+north). The outermost stop areas are Pipalmod, Lele, Dhulikhel and
 Shivapuri Park respectively. Some roads reach well past the last listed
 stop. There is no implied service between corridors or beyond their
-terminals. The eastern examples continue past Sanga towards Banepa in
-Kavrepalanchok and up to Nagarkot, without covering the wider district.
+terminals. Eastern examples include Nagarkot and two corridors through
+Banepa in Kavrepalanchok.
 
-Open **Routes → Coverage** for the paths and 42 distinct terminals. The
+Open **Routes → Coverage** for the paths and 44 distinct terminals. The
 vehicle type filter also applies to this map. **All** lists terminal names
 alphabetically. The pilot's compass groups them by direction from Ratna
 Park, farthest first by straight-line distance. It is a way to browse the
@@ -128,14 +146,14 @@ terminal opens its departure board. This works before any GPS reports arrive.
 
 **Browse route ends** after an unsuccessful search keeps the other end of
 a planned trip and labels direct options. For example, from New Baneshwor,
-trying `Dhulikhel` and opening **East** offers Banepa Tindobato on B12.
+trying `Dolalghat` and opening **East** offers Dhulikhel on B21.
 Arranging travel beyond the terminal is up to the rider. The map and list
 come from the loaded catalogue; operator catalogues omit the pilot compass.
 
-There are 113 areas shared by at least two lines. Each of the following
+There are 119 areas shared by at least two lines. Each of the following
 corridors connects directly to one of the first 14 lines, even when a
 closer interchange is available. For example, to get from New Baneshwor
-to Nagarkot, use B1 or B12 to Suryabinayak and change to S6.
+to Nagarkot, take B1, B12, B20 or B21 to Suryabinayak and change to S6.
 
 | Line | Corridor | Example transfer |
 | --- | --- | --- |
@@ -165,13 +183,38 @@ to Nagarkot, use B1 or B12 to Suryabinayak and change to S6.
 | M7 | Gongabu – Balaju – Sesmati – Dhakaltar – Kavresthali | B6 at Gongabu |
 | M8 | Kalanki – Naikap – Satungal – Matatirtha | B4 at Kalanki |
 | M9 | Ratna Park – Lainchaur – Balaju – Phutung School | B6 at Balaju |
+| B20 | Ratna Park – Koteshwor – Banepa – Khadpu – Subbagaun – Panauti | B4 at Koteshwor |
+| B21 | Ratna Park – Koteshwor – Banepa – Budol – 28 Kilo – Dhulikhel | B4 at Koteshwor |
 
-The 16 additions starting with B12 retain the first 24 routes' paths and
+The 16 additions from B12 through M9 retain the first 24 routes' paths and
 all 145 previous stop coordinates. Of the 47 added areas, Nayapati,
 Taudaha, Chalnakhel, Bhaisepati and Mudkhu use road points near named
 localities with no qualifying transport node within 100 m. The remaining
 42 have a nearby node. Distinct areas include Bansbari in Kathmandu and
 Bansbari (Bhaktapur) on S6, and two different Sorhakhutte stops.
+
+### Beyond Banepa
+
+From Ratna Park in Kathmandu, B12, B20 and B21 follow the same stops
+and road through Sanga to **Banepa Tindobato**. B12 ends there. B20
+and B21 continue together for about 540 m to **Banepa Chardobato**.
+Check the destination sign before boarding at either junction:
+
+- **B20 → Panauti (पनौती)** turns south towards Godam Chowk, Kavre IT
+  Park and Khadpu. It follows the Banepa–Panauti–Khopasi road through
+  Subbagaun and Thadobato to Panauti bus station (44 stops, 31.3 km
+  from Ratna Park).
+- **B21 → Dhulikhel (धुलिखेल)** stays on the Araniko Highway through
+  Budol and 28 Kilo near the turn for KU Road. It passes the BP Highway
+  junction before the Dhulikhel stop (38 stops, 29.4 km from Ratna Park).
+
+Between Panauti and Dhulikhel the pilot offers a change at Chardobato.
+Take the Ratna Park direction into Banepa and switch to the other line
+outbound. Check the town when looking up Bansghari: both branches and
+the highway west of Sanga have separate stops with that name.
+
+B20 and B21 add 17 areas, all with mapped transport nodes within 100 m.
+The first 40 routes keep their order, stop coordinates and shapes.
 
 ## Sources and rights
 
@@ -189,7 +232,8 @@ Selected `route=bus` relations were checked by reading their names and member
 nodes in that snapshot. Examples:
 
 - [2988993](https://www.openstreetmap.org/relation/2988993) includes Koteshwor,
-  Suryabinayak, Jagati and Sanga along the longer Dhulikhel corridor (B9).
+  Suryabinayak, Jagati and Sanga (part of B9) and the
+  [Dhulikhel stop](https://www.openstreetmap.org/node/296340520) used for B21.
 - [2989021](https://www.openstreetmap.org/relation/2989021) includes Lagankhel,
   Satdobato, Bajra Barahi and Chapagaun (part of B11). Continuing via Charghare
   to Tika Bhairab is a pilot choice.
@@ -197,7 +241,12 @@ nodes in that snapshot. Examples:
   Imadol, Lubhu and Lamatar (S3).
 - [2988891](https://www.openstreetmap.org/relation/2988891) includes Buddhanagar,
   Naya Baneshwar, Minbhawan, Sanga, Bansdol and Banepa Tindobato on a longer
-  route towards Panauti. B12 ends at [Tindobato](https://www.openstreetmap.org/node/1446092259).
+  route to [Panauti](https://www.openstreetmap.org/node/558555620) (B20).
+  B12 ends at [Tindobato](https://www.openstreetmap.org/node/1446092259).
+  Both relations have few stop members beyond Tindobato. Intermediate
+  areas use separately mapped nodes including [Chardobato](https://www.openstreetmap.org/node/11372521225),
+  [Khadpu](https://www.openstreetmap.org/node/6286679650) and
+  [28 Kilo](https://www.openstreetmap.org/node/6937417122).
 - [2282101](https://www.openstreetmap.org/relation/2282101) links Ratna Park,
   Chabahil, Boudha, Jorpati and Sundarijal (B13).
   [2989012](https://www.openstreetmap.org/relation/2989012) includes Balkhu,
@@ -273,12 +322,19 @@ A minimal example using two pilot points:
   starting with a letter or digit). Use `#RRGGBB` colors with at least
   4.5:1 contrast against white. Modes: `bus`, `micro`, `tempo`, `minibus`.
   Set a flat fare of 0–5,000 whole NPR and a typical speed of 5–80 km/h.
+  Optionally include `frequency`, for example
+  `{"min":10,"max":20,"note":"Weekday mornings","noteNe":"कार्यदिन बिहान"}`.
+  Both minute limits are integers from 1 through 1,440, min ≤ max. Both
+  descriptions are required and limited to 160 characters each. Remove
+  the pilot example when the actual service pattern is unknown.
 - List 2–100 distinct stops at least 60 m apart along each line. The
   bidirectional `shape` has 2–1,200 points; include each stop coordinate
   as a vertex in order, including both terminals. Trace real roads. Gaps
-  over 1.2 km, retraced segments, repeated vertices and self-intersections are rejected. Use
-  separate corridors for loops. Separate platform timetables, one-way variants,
-  distance fares and service calendars are outside this model.
+  over 1.2 km, retraced segments, repeated vertices and self-intersections
+  are rejected. Only publish a corridor if both directions serve the same
+  stops in reverse order. Splitting a one-way loop into two lines would
+  offer riders return trips that do not exist. Separate platform timetables,
+  one-way variants, distance fares and service calendars are outside this model.
 
 **Changing service.** Back up the database, old catalogue and configuration.
 Keep IDs stable. To retire a route, first publish a transition catalogue
@@ -286,10 +342,12 @@ containing both routes, then move vehicles in the portal. Startup fails if a
 registered vehicle still references an absent line or if the replacement
 line has a different vehicle type. The v5 upgrade records the type from
 each vehicle's current route, so keep the catalogue unchanged on the first
-start after upgrading. The server reprojects
-retained fixes from their coordinates and heading when the route shape changes
-or a legacy fix lacks a shape version. Otherwise it keeps the direction inferred
-from earlier movement, even at rest. A catalogue version in each snapshot tells open rider tabs to refresh
+start after upgrading. The server reprojects retained fixes when the route
+shape changes or a legacy fix lacks a shape version. A parked receiver can
+point either way. After that rematch, Aayo [waits for movement](architecture.md#returning-from-a-diversion)
+before estimating departures for a vehicle last seen below 3 km/h. With
+an unchanged shape it keeps the direction inferred from earlier movement,
+even at rest. A catalogue version in each snapshot tells open rider tabs to refresh
 before using distances on changed lines. Removed bookmarks, recent stops and
 home stops are filtered from account reads; a removed mode resets to **All**.
 The next preference save persists that cleanup.

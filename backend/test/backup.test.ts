@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import { openDatabase } from "../src/database";
+import { openDatabase, SCHEMA_VERSION } from "../src/database";
 
 const root = resolve(import.meta.dir, "../..");
 const parent = join(root, ".artifacts/transit", new Date().toISOString().slice(0, 10));
@@ -40,7 +40,9 @@ function cli(...args: string[]) {
   throw new Error(result.stderr.toString());
 }
 
-function revert(db: Database, version: 1 | 2 | 3 | 4 | 5 | 6) {
+function revert(db: Database, version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8) {
+  if (version < 8) db.exec("DROP TABLE traffic");
+  if (version < 7) db.exec("DROP TABLE contributions");
   if (version < 6) db.exec("DROP TABLE suggestions; DROP TABLE suggestion_boxes");
   if (version < 5) db.exec("ALTER TABLE vehicles DROP COLUMN mode");
   if (version < 4) db.exec("ALTER TABLE fixes DROP COLUMN shape_version");
@@ -51,7 +53,7 @@ function revert(db: Database, version: 1 | 2 | 3 | 4 | 5 | 6) {
   db.exec(`PRAGMA user_version=${version}`);
 }
 
-test.each([2, 3, 4, 5, 6] as const)(
+test.each([2, 3, 4, 5, 6, 7, 8] as const)(
   "online v%i snapshot includes committed WAL rows only and restores independently",
   (version) => {
     using live = openDatabase(source, false);
@@ -82,6 +84,8 @@ test.each([2, 3, 4, 5, 6] as const)(
       mode: version >= 5 ? "bus" : null,
     });
     expect(db.query("SELECT id FROM accounts WHERE username='rider'").get()).toEqual({ id: 2 });
+    expect(db.query("SELECT COUNT(*) AS n FROM contributions").get()).toEqual({ n: 0 });
+    expect(db.query("SELECT COUNT(*) AS n FROM traffic").get()).toEqual({ n: 0 });
   },
 );
 
@@ -94,7 +98,7 @@ test("demo v1 stays v1 until server startup, with mode enforced both ways", () =
   expect(() => cli("restore", backup, restored)).toThrow("mode");
   expect(cli("restore", backup, restored, "--demo")).toContain("demo schema v1");
   using migrated = openDatabase(restored, true);
-  expect(migrated.query("PRAGMA user_version").get()).toEqual({ user_version: 6 });
+  expect(migrated.query("PRAGMA user_version").get()).toEqual({ user_version: SCHEMA_VERSION });
 });
 
 test("refuses existing destinations, dangling links and sidecar collisions", () => {

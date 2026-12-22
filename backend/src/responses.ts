@@ -51,6 +51,9 @@ export async function mountWeb(app: Hono, root: string) {
     "licenses.txt",
   ];
   const required = new Set(["valley", "streets"]);
+  // Older web builds have neither file. Both must be revalidated on deployment.
+  if (await Bun.file(join(root, "offline.json")).exists())
+    paths.push("offline.json", "offline-worker.js");
   const maps = new Map<string, string>();
   const tiles = new Set<string>();
   for (const file of readdirSync(join(root, "assets"), { withFileTypes: true })) {
@@ -84,6 +87,10 @@ export async function mountWeb(app: Hono, root: string) {
     const page = [
       "/",
       "/plan",
+      "/offline",
+      "/contribute",
+      "/contributions",
+      "/fares",
       "/saved",
       "/admin",
       "/routes",

@@ -29,6 +29,8 @@ export type Route = {
   mode: Mode;
   fare: number;
   speed: number;
+  /** Typical daytime headway in minutes, not a timetable. */
+  frequency?: { min: number; max: number; note: string; noteNe: string };
   boarding?: Boarding[];
 };
 export type Catalogue = { routes: Route[]; stops: Stop[]; source: "pilot" | "operator" };
@@ -60,11 +62,22 @@ export type Fix = {
 export type TrackedVehicle = Vehicle &
   Fix & {
     simulated?: boolean;
+    /** Variable-speed telemetry has no known future turns, even in a demo. */
+    unscheduled?: boolean;
+    /** Recent km/h by lower stop index in this direction. */
+    traffic?: Record<number, number>;
     /** A public opt-in link, never an account or a message count. */
     suggestionBox?: string;
     /** Known departure from a simulated dwell, in Unix milliseconds. */
     departAt?: number;
   };
+export type Roster = {
+  networkVersion: string;
+  vehicles: { routeId: string; name: string; gps: boolean }[];
+};
+export function scheduledUnit(v: TrackedVehicle) {
+  return v.simulated && !v.unscheduled;
+}
 export type Snapshot = {
   time: number;
   networkVersion: string;

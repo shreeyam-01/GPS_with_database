@@ -1,10 +1,76 @@
 # Connect a vehicle to Aayo
 
+[Show the crew first](#show-the-crew-first) ·
+[Choose a sender](#choose-a-sender) ·
+[Bring a vehicle online](#bring-a-vehicle-online) ·
+[सञ्चालकका लागि नेपालीमा](#operator-guide-in-nepali) ·
+[Handle a diversion](#when-a-vehicle-will-skip-stops) ·
+[Stop or replace a sender](#recover-move-or-retire-a-unit) ·
+[GPS protocol](#send-a-gps-fix)
+
 **Vehicle locations are public.** Use an authorized fleet unit, start while
 parked and stop sharing before leaving service. Anyone can read `/api/live`.
 Only the `admin` operator manages the fleet. A rider account cannot provision
 devices. A browser sender can pair with a code; a hardware unit needs
 its own device ID and token.
+
+## Show the crew first
+
+Before fitting a unit, show the [driver guide](tracker.md#driver-guide)
+or [चालकका लागि नेपालीमा](tracker.md#driver-guide-in-nepali) to the crew
+while parked. Start with the [simulation](simulation.md). Leave GPS off.
+
+1. Open **Watch a bus** on a passenger's screen. Show the public name,
+   vehicle ID, speed, location, direction and reading age. Anyone can
+   save those readings. Use a fleet label without personal details.
+2. Have the driver check the sign and next stop in both directions.
+   Ask where passengers actually wait, which stops need a request and
+   where the return route differs. [Verify the answers](network.md#check-a-boarding-area-in-the-field)
+   before publishing a boarding point.
+3. Let the driver try **Pair device → Cancel and disconnect** on a test
+   phone. Agree on who supplies the phone, power and data, the hours of
+   service, and whom to call to stop the feed or report a diversion.
+   Resolve concerns before requesting permission for a live trial.
+4. Offer [passenger suggestions](suggestions.md) separately. The crew can
+   run GPS without an inbox. A participating driver or an authorized
+   office can receive notes. Do not enroll anyone by default.
+
+For the first authorized trial, have a second person follow the vehicle
+on the rider map. End the trial while parked. Ask the crew to stop the
+sender, verify that the reading time stops advancing and check that the
+marker disappears. A final position can remain visible for five minutes.
+For an offline stop or continued updates, [disable the device](#recover-move-or-retire-a-unit).
+Ask what was hard to use before equipping another vehicle.
+
+**जडान गर्नुअघि:** गाडी रोकेर चालकलाई नमुना नक्सामा यात्रुले के देख्छन्
+देखाउनुहोस्। सुरुमा स्थान नपठाई फोन जोड्ने र छुट्याउने अभ्यास गर्नुहोस्।
+बाटो र बिसौनी दुवै दिशामा जाँच्नुहोस्। फोन, चार्ज र डाटाको खर्च कसले
+बेहोर्छ, सेवा कहिले सुरु र बन्द हुन्छ र समस्या परे कसलाई खबर गर्ने भन्ने
+कुरा मिलाउनुहोस्। अनुमति लिएर मात्र स्थान सार्वजनिक गर्नुहोस्। सुझाव
+नलिए पनि जीपीएस चल्छ।
+
+## Choose a sender
+
+| What you have | What to check before fitting it |
+| --- | --- |
+| A fleet phone | Use the [browser sender](tracker.md). Check power, a secure mount, location accuracy and whether the screen can stay on. Locking it or switching apps stops sharing. |
+| A programmable GPS unit | Confirm it can send [the six JSON fields](#send-a-gps-fix) over HTTPS with the device token in a header. Test one device in each direction while a second person checks the map. |
+| A USB receiver or an existing tracking service | Identify the receiver's output and who can authorize access. A separate program must read it, translate units and send authenticated reports. Aayo has no built-in serial reader or third-party tracker connector. |
+
+For example, [Traccar Client](https://www.traccar.org/client-configuration/)
+has separate settings for moving updates, stationary reports and offline
+buffering. Check these with the installer. Aayo needs the **original
+capture time**. A late upload can already be too old for predictions.
+Never stamp a cached position with the current time. Test loss of data
+service and stopping at the end of a shift before relying on the feed.
+
+**Check a stopped vehicle.** A new reading at the same position can keep
+the vehicle listed as **Due**. Retrying the same reading leaves the
+original time in place. Watch the reading age on the rider map and check
+the device's clock if the age keeps increasing. In the
+[New Baneshwor test](verification.md#a-stopped-bus-and-a-retried-reading),
+a first upload arrived 50 seconds late. The server accepted the position,
+but it was already too old to show a departure.
 
 ## Bring a vehicle online
 
@@ -34,9 +100,11 @@ its own device ID and token.
      approved secret manager. Configure [hardware telemetry](#send-a-gps-fix).
      For a spare, use **Devices → Add device → GPS hardware → Unassigned**.
 5. Keep codes and tokens out of URLs, screenshots, shared clipboards, logs,
-   shell commands and source control. Check that **Last fix** advances.
-   Open the vehicle name on the rider map to verify its position and route.
-   Sign out of admin.
+   shell commands and source control. After pairing, choose **Done**.
+   In **Devices**, check for **Live** and a recent reading. On a narrow
+   screen the age appears just below **Live**; on a wider screen it appears
+   under **Last fix**. Open the vehicle name to verify the position,
+   direction and next stop on the rider map. Sign out of admin.
 
 For an existing phone, edit the device in **Devices**. Assign and enable
 it first, save, then use **Pair sender** or **Replace code**. Claiming the
@@ -46,6 +114,42 @@ access has been granted; it can appear before any GPS reading arrives.
 Vehicle and device IDs are case-sensitive, immutable and unique within their
 type: 2–32 ASCII letters, digits, `_` or `-`, starting with a letter or digit.
 The `demo-` prefix is reserved regardless of case.
+
+## Operator guide in Nepali
+
+**गाडीको स्थान सबैले देख्न सक्छन्।** स्थान सार्वजनिक गर्ने अनुमति लिएर मात्र
+सुरु गर्नुहोस्। चालकसँग सेवा समय र स्थान पठाउन रोक्ने तरिका पक्का गर्नुहोस्।
+सञ्चालकको ड्यासबोर्ड अङ्ग्रेजीमा छ। तल पर्दामा देखिने नामहरू नै राखिएका छन्।
+
+1. **मार्ग जाँच्नुहोस्।** आफ्नो संस्थाको आधिकारिक HTTPS साइटमा `/admin`
+   खोल्नुहोस्। `admin` खाताबाट साइन इन गर्नुहोस्। पासवर्ड चालकलाई नदिनुहोस्।
+   **Routes** मा बिसौनी खोजेर मार्ग खोल्नुहोस्। **Towards** सँगैको दुईवटा
+   तीर भएको बटन थिचेर दुवै दिशाका बिसौनी जाँच्नुहोस्। वास्तविक सेवाका लागि
+   [सञ्चालकले पुष्टि गरेको मार्ग](network.md#supply-an-operator-catalogue) चाहिन्छ।
+2. **गाडी दर्ता गर्नुहोस्।** **Add vehicle** थिच्नुहोस्। **Vehicle ID** मा
+   `bus-21` जस्तो स्थायी सङ्केत र **Vehicle name** मा यात्रुले चिन्ने नाम
+   राख्नुहोस्। चालकको नाम वा फोन नम्बर नराख्नुहोस्। गाडीको प्रकार र मार्ग
+   जाँचेर फेरि **Add vehicle** थिच्नुहोस्।
+3. **फोन जोड्नुहोस्।** **Set up GPS → Pair sender** छान्नुहोस्।
+   **Assigned vehicle** मा सही गाडी छ भने **Get pairing code** थिच्नुहोस्। दस अङ्कको
+   कोड तोकिएको व्यक्तिलाई मात्र दिनुहोस्। पाँच मिनेटभित्र गाडीको फोनमा
+   `/tracker` खोलेर कोड हाल्नुहोस्। [चालकको निर्देशन](tracker.md#driver-guide-in-nepali)
+   अनुसार गाडी रोकेको बेला मात्र स्थान पठाउन सुरु गर्नुहोस्।
+4. **यात्रुको नक्सा जाँच्नुहोस्।** फोन जोडिएपछि **Done** थिच्नुहोस्। गाडी
+   नचल्दासम्म पहिलो विवरण नआउन सक्छ। **Devices** मा **Live** देखिएको
+   र पछिल्लो विवरण ताजा भएको जाँच्नुहोस्। कति समयअघि विवरण आयो भन्ने
+   कुरा फोनमा **Live** मुनि र ठूलो पर्दामा **Last fix** मुनि देखिन्छ।
+   गाडीको नाम थिचेर नक्सामा स्थान, दिशा र अर्को बिसौनी जाँच्नुहोस्।
+   गाडी चलाएको बेला चालकलाई फोन चलाउन नलगाउनुहोस्।
+5. **सेवा बन्द गर्नुहोस्।** गाडी रोकेपछि फोनमा **पठाउन रोक्नुहोस्** थिच्नुहोस्।
+   अन्तिम स्थान पाँच मिनेटसम्म देखिन सक्छ। रोक्दा इन्टरनेट थिएन वा स्थान
+   अझै आइरहेको छ भने **Devices** मा उपकरणसँगैको पेन्सिल थिच्नुहोस्। **Device enabled**
+   को चिनो हटाएर **Save changes** थिच्नुहोस्। विवरण जाँचेर फेरि **Save changes**
+   थिच्नुहोस्। नक्साबाट गाडी हटेको जाँच्नुहोस्। काम सकेपछि **Sign out** गर्नुहोस्।
+
+यात्रुका निजी सुझाव लिनु ऐच्छिक हो। **Vehicles → Suggestions** मा सहमति दिएको
+चालक वा आधिकारिक कार्यालयमध्ये एकलाई मात्र निमन्त्रणा दिनुहोस्। सुझाव नलिए
+पनि जीपीएस चल्छ। [सुझाव र जिम्मेवारी हस्तान्तरण](suggestions.md#change-of-driver-company-or-device)
 
 ## Read the dashboard
 
@@ -64,8 +168,8 @@ Age is measured from the GPS reading to the server snapshot, in seconds.
 | No device / Unassigned | Link the vehicle and device in **Devices**. |
 | Disabled | Reporting is blocked, even if assigned. Confirm authorization before enabling. |
 | No fix | Enabled and assigned, with no retained reading. Check GPS, clock, connectivity and sender response. |
-| Live | At most 45 s old and within 250 m of the route shape. Eligible for arrival estimates. |
-| Off route | At most 45 s old but over 250 m from the shape. Check assignment, detours, GPS accuracy and catalogue geometry. No arrival estimates. |
+| Live | At most 45 s old and matched to the assigned route. Eligible for arrival estimates. |
+| Off route | At most 45 s old, but more than 60 m from the route or waiting for movement to confirm the match. No arrival estimates. |
 | Stale | Over 45 s old, including previously off-route readings. Check power, signal and phone visibility. No arrival estimates. |
 
 Stale and off-route positions can still appear publicly through **5 minutes**
@@ -75,6 +179,51 @@ Stopping the sender leaves the last fix in place. The server
 keeps one fix per device; [cleanup](maintenance.md) removes fixes older than
 24 hours at startup and normally once a minute.
 
+**The dot is back on the route but the status still says Off route.**
+Check the assignment, road layout and GPS accuracy. After a diversion
+or a change to the route shape while the vehicle was parked,
+Aayo needs two consecutive readings near the route, at most 45 seconds
+apart. The latest must show movement along it. A vehicle waiting at a
+stand may stay off the departure board until it leaves. Check again after
+it moves. [How the server checks the return](architecture.md#returning-from-a-diversion)
+
+## When a vehicle will skip stops
+
+**Suspend the feed before a known diversion.** A vehicle can pass very
+close to the assigned route, or even follow the same street, without
+serving your stop. GPS cannot tell which stops the crew intends to skip.
+
+1. In **Devices**, check the vehicle and device IDs. Tap the pencil,
+   clear **Device enabled**, select **Save changes**, review the warning
+   and select **Save changes** again. Keep the assignment.
+2. Confirm **Disabled** and check the rider map after it refreshes. The
+   server clears the position and refuses further reports. A disconnected
+   rider can still see an older reading. Announce the change through your
+   usual passenger information channels.
+3. If the service is changing, first edit the vehicle and select the
+   approved route for its type. Once the vehicle resumes its assigned
+   service, enable the device and save. Expect **No fix**. Discard queued
+   readings. A hardware unit can use its existing token. For a mounted
+   phone, issue a fresh pairing code and have the crew
+   [pair while parked](tracker.md#driver-guide).
+4. Check for **Live**, then verify the sign, direction and next stop on the
+   rider map.
+
+**गाडीले केही बिसौनी छाड्ने भए:** अर्को बाटो लाग्नुअघि **Devices** मा
+सही उपकरणको पेन्सिल थिच्नुहोस्। **Device enabled** को चिनो हटाएर
+**Save changes** थिच्नुहोस्। विवरण जाँचेर फेरि **Save changes** थिच्नुहोस्।
+**Disabled** देखिएपछि यात्रुको नक्साबाट गाडी हटेको जाँच्नुहोस्। छुट्ने
+बिसौनीबारे यात्रुलाई छुट्टै खबर गर्नुहोस्। पुरानै मार्गमा सेवा सुरु गर्दा
+**Device enabled** मा चिनो लगाएर सेभ गर्नुहोस्। नयाँ विवरण नआउँदासम्म
+**No fix** देखिन्छ। फोन भए गाडी रोकेर नयाँ कोडले फेरि जोड्नुहोस्।
+**Live** देखिएपछि दिशा र अर्को बिसौनी जाँच्नुहोस्।
+
+**Off route** देखिँदा समयको अनुमान रोकिन्छ। गाडी मार्गबाट ६० मिटरभन्दा
+टाढा गएको हुन सक्छ। फर्केपछि पनि मार्ग नजिकैका दुईवटा विवरण लगातार
+आउनुपर्छ। ती विवरणबीच ४५ सेकेन्डभन्दा बढी फरक हुनु हुँदैन। पछिल्लो
+विवरणले गाडी मार्गमा अघि बढेको देखाउनुपर्छ। रोकिराखेको गाडी चल्न
+थालेपछि फेरि जाँच्नुहोस्।
+
 ## Recover, move or retire a unit
 
 - **Lost unit or exposed token:** edit the device, clear **Device enabled**,
@@ -83,6 +232,10 @@ keeps one fix per device; [cleanup](maintenance.md) removes fixes older than
   fix. Rotation preserves the assignment and enabled state. If the token
   dialog or creation response was lost, refresh the fleet and rotate the
   existing device's token.
+- **A paired phone stopped offline:** disable the device and confirm the last
+  position has cleared. The phone stops sending locally, but the server may
+  have missed its disconnect request. Re-enable the device and pair again
+  when the crew is ready to resume. See the [Android handover test](verification.md#gps-and-the-inbox-on-one-phone).
 - **Swap units:** stop the old sender. Disabling alone keeps the vehicle
   reserved and preserves the token. Set **Assigned vehicle → Unassigned**
   and save before assigning another unit. To move the same unit, select a
@@ -121,8 +274,9 @@ and age (at most 10 s) locally.
 stretch of the assigned route can be several stops away by road. The
 [route match](architecture.md#from-positions-to-a-trip) can use the previous
 reading to distinguish nearby stretches. The public coordinates and capture
-time stay as reported. After a gap over 45 seconds or an off-route fix, the
-next match starts with the new reading alone.
+time stay as reported. A gap over 45 seconds breaks that comparison. If
+the vehicle was already off route, the first new reading alone cannot
+restore estimates.
 
 During a field trial, have a passenger compare the destination and next
 stop in both directions, especially on bends and when leaving a terminal.
@@ -134,6 +288,10 @@ Synchronize clocks. The server accepts capture times from **90 s behind to
 10 s ahead** of server time, inclusive, and no earlier than assignment.
 Send increasing timestamps, typically every 5–10 s, one request at a time.
 Leave at least 250 ms between new fixes reaching the server per device.
+For a trial, [compare both reporting intervals](verification.md#when-a-bus-runs-slowly-or-passes-a-stop)
+on the same route. Record the time a vehicle actually stops and leaves,
+and count any vehicles that pass without stopping. A fix near a stop is
+insufficient to confirm boarding.
 
 ### One-shot test from a terminal
 

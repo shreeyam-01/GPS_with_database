@@ -19,8 +19,9 @@ import { useRef } from "react";
 import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Empty, RidesFromHere } from "./common";
 import { DirectRides, FirstRides } from "./DirectRides";
+import { SaveJourney } from "./Journeys";
 import { useLanguage } from "./language";
-import { type Feed, useDepartureTimer } from "./network";
+import { type Feed, useDepartureTimer, useNetwork } from "./network";
 import { PlanStops } from "./PlanStops";
 
 type Props = {
@@ -60,6 +61,7 @@ export function Planner({
 }: Props) {
   const { t, name, changeAt, mode, time, min, money, when } = useLanguage();
   const { loading, now, board } = feed;
+  const { network } = useNetwork();
   const summary = useRef<HTMLDivElement>(null);
   useDepartureTimer(feed, from && to ? board.get(from.id)?.[0]?.at : undefined);
   const current = options[active];
@@ -163,7 +165,10 @@ export function Planner({
                     : (current.arrival - now) / 1000) / 60,
                 ),
               )}{" "}
-              <span>· {money(current.fare)}</span>
+              <span>
+                · {money(current.fare)}
+                {network.source === "pilot" && t(" example", " नमुना")}
+              </span>
             </h2>
             <p role="status">
               {!!toChange?.[0]?.rides.length &&
@@ -182,6 +187,10 @@ export function Planner({
                       "सबै सवारीको समय उपलब्ध छैन। प्रतीक्षा समय बाहेक।",
                     )}
             </p>
+          </div>
+          <div className="guide-links">
+            <SaveJourney from={from} to={to} />
+            <a href="/fares">{t("Fare rules & discounts", "भाडा र छुट")}</a>
           </div>
           <FirstRides
             key={`${from.id}:${to.id}`}

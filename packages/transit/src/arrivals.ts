@@ -1,5 +1,5 @@
 import { destination, type Line, type TransitIndex } from "./geometry";
-import { type Direction, FRESH_MS, type Stop, type TrackedVehicle } from "./types";
+import { type Direction, FRESH_MS, type Stop, scheduledUnit, type TrackedVehicle } from "./types";
 
 export const DWELL_SECONDS = 12;
 export const TURN_SECONDS = 45;
@@ -25,8 +25,13 @@ export type Arrival = {
 };
 
 /** Use the same speed estimate for a vehicle's timeline and every leg aboard it. */
-export function travelMs(line: Line, metres: number, vehicle?: TrackedVehicle) {
+export function travelMs(line: Line, metres: number, vehicle?: TrackedVehicle, section?: number) {
   const nominal = line.route.speed;
+  const observed = section === undefined ? undefined : vehicle?.traffic?.[section];
+  if (observed !== undefined) {
+    const speed = 0.2 * nominal + 0.8 * Math.max(2, Math.min(1.5 * nominal, observed));
+    return Math.round((metres * 3600) / speed);
+  }
   const speed =
     !vehicle || vehicle.speed < 3
       ? nominal
@@ -43,7 +48,7 @@ export function betweenStopsMs(
   vehicle?: TrackedVehicle,
 ) {
   return (
-    travelMs(line, Math.abs(line.offsets[to] - line.offsets[from]), vehicle) +
+    travelMs(line, Math.abs(line.offsets[to] - line.offsets[from]), vehicle, Math.min(from, to)) +
     (staying ? DWELL_SECONDS * 1000 : 0)
   );
 }
@@ -67,8 +72,8 @@ function forecast(line: Line, vehicle: TrackedVehicle, now: number): Forecast[] 
   const direction = vehicle.direction;
   const to = destination(line, direction);
   const result: Forecast[] = [];
-  const scheduled = vehicle.simulated ? vehicle.departAt : undefined;
-  const movingDemo = vehicle.simulated && vehicle.speed > 0;
+  const scheduled = scheduledUnit(vehicle) ? vehicle.departAt : undefined;
+  const movingDemo = scheduledUnit(vehicle) && vehicle.speed > 0;
   const radius = vehicle.speed >= 3 ? MOVING_RADIUS : BOARDING_RADIUS;
   let distance = vehicle.distance;
   let time = vehicle.recordedAt;
@@ -82,7 +87,10 @@ function forecast(line: Line, vehicle: TrackedVehicle, now: number): Forecast[] 
     if (remaining < -radius) continue;
     if (movingDemo && remaining <= SIM_STOP_EPSILON && line.stops[i] !== to) continue;
     const here = !result.length && !movingDemo && Math.abs(remaining) <= radius;
-    const at = here ? time : time + travelMs(line, Math.abs(line.offsets[i] - distance), vehicle);
+    const at = here
+      ? time
+      : time +
+        travelMs(line, Math.abs(line.offsets[i] - distance), vehicle, direction === 1 ? i - 1 : i);
     const departAt = here && scheduled !== undefined ? scheduled : at + DWELL_SECONDS * 1000;
     result.push({
       vehicle,
@@ -131,7 +139,7 @@ export function departures(index: TransitIndex, vehicles: TrackedVehicle[], now:
     const terminal = timeline.at(-1);
     if (!terminal) continue;
     const repeatMs =
-      index.demo && vehicle.simulated
+      index.demo && scheduledUnit(vehicle)
         ? Math.round(
             2 *
               ((line.length * 3600) / line.route.speed +

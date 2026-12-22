@@ -27,7 +27,7 @@ def roads(source):
     ).with_filter(osmium.filter.KeyFilter('highway'))
     for way in ways:
         first = way.nodes[0]
-        if 85.16 < first.lon < 85.54 and 27.53 < first.lat < 27.84:
+        if 85.16 < first.lon < 85.58 and 27.53 < first.lat < 27.84:
             yield dict(way.tags), [(n.ref, n.lon, n.lat) for n in way.nodes]
 
 
@@ -60,7 +60,7 @@ def transport_nodes(source):
     ).with_filter(osmium.filter.KeyFilter('highway', 'public_transport', 'amenity'))
     for node in nodes:
         x, y = node.location.lon, node.location.lat
-        if not (85.17 <= x <= 85.53 and 27.54 <= y <= 27.83):
+        if not (85.17 <= x <= 85.57 and 27.54 <= y <= 27.83):
             continue
         tags = node.tags
         pt = tags.get('public_transport')

@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Point } from "@aayo/transit";
+import { interpolate, metres } from "@aayo/transit/geometry";
+import { routes } from "@aayo/transit/network";
 import { mapFiles } from "../../map-assets";
 import { decode, encode, type Streets, type Valley, valleyPaths } from "./coordinates";
 import { splitRoads, type Tile, visibleArea } from "./tiles";
@@ -41,6 +43,34 @@ test("a road starting outside the view stays whole and visible across a tile bou
   const size = { width: 390, height: 400 };
   const visible = visibleArea(fit([[85.325, 27.7]], size, 1), size);
   expect(tiles.filter(visible).flatMap((tile) => tile.paths)).toEqual([crossing]);
+});
+
+test("both branches beyond Banepa stay on the main roads drawn in the overview", async () => {
+  const { roads }: Valley<Point[]> = await Bun.file(
+    new URL("../../public/valley.json", import.meta.url),
+  ).json();
+  const trunk = routes.find((r) => r.id === "B12");
+  if (!trunk) throw new Error("Missing Banepa service");
+  // Sample between vertices too: a shortcut across a bend could have both ends on the road.
+  function* samples(path: Point[]) {
+    yield path[0];
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1];
+      const b = path[i];
+      const steps = Math.ceil(metres(a, b) / 10);
+      for (let j = 1; j <= steps; j++) yield interpolate(a, b, j / steps);
+    }
+  }
+  const streets = [...roads.major, ...roads.primary]
+    .filter((path) => path.some(([x]) => x > 85.51))
+    .flatMap((path) => [...samples(path)]);
+  for (const code of ["B20", "B21"]) {
+    const branch = routes.find((r) => r.id === code)?.shape.slice(trunk.shape.length - 1);
+    if (!branch?.length) throw new Error(`Missing branch on ${code}`);
+    for (const p of samples(branch)) {
+      expect(streets.some((s) => metres(p, s) < 15)).toBe(true);
+    }
+  }
 });
 
 test("the compiled indexes and tiles retain every path and label within the transfer budgets", async () => {

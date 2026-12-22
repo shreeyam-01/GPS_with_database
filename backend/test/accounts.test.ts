@@ -177,7 +177,9 @@ test("v1 upgrades preserve fleet data, preferences survive restart and cookies e
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const filename = join(dir, "live.sqlite");
   const v1 = openDatabase(filename, false);
-  v1.exec(`DROP TABLE suggestions;
+  v1.exec(`DROP TABLE traffic;
+    DROP TABLE contributions;
+    DROP TABLE suggestions;
     DROP TABLE suggestion_boxes;
     DROP TABLE accounts;
     ALTER TABLE vehicles DROP COLUMN mode;

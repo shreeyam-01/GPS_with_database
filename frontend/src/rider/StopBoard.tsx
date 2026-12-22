@@ -219,6 +219,8 @@ export function StopBoard({
                 <strong>{name(end)}</strong>
                 <small>
                   {mode(route.mode)} · {t("View stops", "बिसौनी हेर्नुहोस्")}
+                  {route.frequency &&
+                    ` · ${t(`Usually every ${route.frequency.min}–${route.frequency.max} min`, `सामान्यतया ${route.frequency.min}–${route.frequency.max} मिनेटमा`)}`}
                 </small>
               </span>
               <ChevronRight className="chevron" />

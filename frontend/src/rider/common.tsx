@@ -207,12 +207,14 @@ export function StopRow({
   direct,
   lines,
   distance,
+  access,
 }: {
   stop: Stop;
   onSelect: () => void;
   direct?: Line[];
   lines?: Line[];
   distance?: number;
+  access?: string;
 }) {
   const { name, t, distance: format } = useLanguage();
   const codes = (lines: Line[]) =>
@@ -231,6 +233,7 @@ export function StopRow({
           {distance !== undefined && <b className="mr-2 font-semibold">{format(distance)}</b>}
           {t(stop.nameNe, stop.name)}
         </small>
+        {access && <small>{access}</small>}
       </span>
       {lines && !direct && <span className="stop-service">{codes(lines)}</span>}
       {direct && (

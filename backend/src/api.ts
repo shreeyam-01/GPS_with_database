@@ -1,6 +1,7 @@
 import { type Network, SNAPSHOT_CACHE_MS } from "@aayo/transit";
 import { Hono } from "hono";
 import { protectAdmin } from "./auth";
+import { communityRoutes } from "./community";
 import type { Settings } from "./config";
 import { Problem } from "./errors";
 import type { FleetStore } from "./fleet";
@@ -73,6 +74,12 @@ export function createApi(
     return c.json({ status: "unavailable" }, 503);
   });
   app.get("/api/network", (c) => catalogue(c));
+  let roster: { revision: number; send: ReturnType<typeof jsonResource> } | undefined;
+  app.get("/api/services", (c) => {
+    if (!roster || roster.revision !== store.revision)
+      roster = { revision: store.revision, send: jsonResource(store.roster(), "no-store") };
+    return roster.send(c);
+  });
   app.get("/api/live", (c) => {
     const now = clock();
     if (
@@ -97,6 +104,7 @@ export function createApi(
   });
 
   const required = protectAdmin(app, config, clock, store);
+  communityRoutes(app, store.db, config.origin, clock);
   suggestionRoutes(app, store, clock, required);
   app.post("/api/sender/pair", async (c) => {
     const { code } = await jsonBody(c, pairingInput);

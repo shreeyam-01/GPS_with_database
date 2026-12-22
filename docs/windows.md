@@ -29,9 +29,10 @@
    the trip. If the list fills the screen, choose **Show map**.
 6. Choose **Sign in → Try demo operator → Routes**. Open B1 to inspect
    the stops, reverse the list and check how many buses are live. Register
-   a test vehicle with **Add vehicle**. Choose **Set up GPS → Get pairing
-   code**, then open the `/tracker` link on this computer and enter the
-   ten digits. Verify the assignment and **Cancel and disconnect** to finish
+   a test vehicle with **Add vehicle**. Choose **Set up GPS → Pair sender →
+   Get pairing code**, then open the `/tracker` link on this computer.
+   Enter the ten digits and choose **Pair device**. Verify the assignment
+   and choose **Cancel and disconnect** to finish
    without sharing any location. A standalone GPS unit must send the HTTPS
    reports described in `docs/devices.md`. Plugging a USB receiver into the
    PC alone does not link it to a vehicle.
@@ -50,14 +51,18 @@ to the device you're holding. Never expose the passwordless demo on a network.
 
 Open the map without signing in. Drag the handle up for more departures
 and down for the map. Tap **नेपाली** for Nepali. Times use Nepal time
-even if your phone is set to another time zone.
+even if your phone is set to another time zone. On the departure board,
+**Due** means less than 35 seconds by the latest estimate. A vehicle may have
+left since its last GPS report. Check the sign and board only when
+the vehicle stops at the designated point. Tap **Simulation** at the top
+of the map to read how the estimates work.
 
 1. **Find a ride from your stop.** Pick a stop or use **Nearest stop**.
    Select **Where to?** to see direct rides. **All stops** includes trips
    that need a change.
 2. **Find where to board.** Choose **Plan trip → Where to?** and enter
-   **Naya Baneshwar** first. Tap **Babar Mahal** to compare three routes.
-   Open a B12 towards Banepa Tindobato. After the estimated departure,
+   **Naya Baneshwar** first. Tap **Babar Mahal** to compare five routes.
+   Open a B12 towards Banepa Tindobato if one has a time. After the estimated departure,
    the boarding instruction clears. **Get off at New Baneshwor** stays
    while the bus is still heading there and reporting. An open **Where to
    board** guide asks you to **Check departures** if the time expires
@@ -68,18 +73,43 @@ even if your phone is set to another time zone.
    **Vehicles**. Choose another bus marked **Board at New Baneshwor**.
    The name and times change. **Get off at Babar Mahal** stays on the card.
 4. **Change vehicles.** Try **Sankhu → Aakashdhara** with **All stops**.
-   Open the B8 bus. When ready to board at Chabahil, tap **Rides from
-   here** (**यहाँबाट जाने सवारी**) for M6 departures to Aakashdhara.
-   The button also appears beside the change in the trip list. If only
+   Tap **Chabahil** on the map to preview the planned M6 connection.
+   Tap **Back** for the full trip. Once you're at Chabahil and ready to
+   board, tap **Rides from here** (**यहाँबाट जाने सवारी**) on the B8 card
+   or beside the change in the trip list. This searches from now. Using
+   it earlier can show a microbus that leaves before you arrive. If only
    **First ride to Chabahil** has times, its estimates and fare cover the
    first ride alone. Check onward service before boarding.
+
+**Off route. Predictions paused.** A pause symbol replaces the arrow
+at the last reported position. If you picked a ride, the route sign
+still shows your intended direction. Otherwise you’ll see **Direction
+unknown** and both terminals.
+
+**Checking GPS…** Wait for the update when you switch back to Aayo,
+reconnect or return from a suggestion. If the bus is off route, says
+**Signal delayed** or shows **Vehicle signal unavailable**, tap **Other
+departures** when offered. To see the list yourself, scroll down to
+**Vehicles** beside **Stops**. Choose a bus marked **Board at** your stop.
+Another bus on the same route may already have passed you. Use **Back**
+to compare other routes.
+
+**Offline.** On a stable HTTPS address, open **Saved → Offline map** and download
+before travel. The Windows demo changes its port between launches, so its
+download won't follow you to a new address. **View stops** still shows
+where a route goes. Without a recent position, Aayo cannot tell you when
+a vehicle will come. Tap **Retry**, or tap **Offline → Retry vehicle
+updates** if you’ve closed the warning.
 
 ### Sender and passenger tools
 
 - **Authorized sender:** while parked, scan the operator's sender QR or open
   `/tracker`. Enter the code privately and verify the vehicle and route.
   **Start sharing** makes the position public. Keep the screen on and the
-  page visible. Use **Stop sharing** when finished. See `docs/tracker.md`.
+  page visible. Use **Stop sharing** when finished. If the phone was
+  offline, ask the operator to disable its device record. In `source.zip`,
+  `Aayo/docs/tracker.md` covers the driver's steps and `Aayo/docs/devices.md`
+  covers operator setup and shutdown in English and Nepali.
 - **Passenger suggestion:** if the driver or office has opted in, use the
   vehicle's **Leave a private suggestion** link or scan the sign inside it.
   Check the vehicle and recipient before sending. If you came from a ride,
@@ -92,10 +122,13 @@ even if your phone is set to another time zone.
 गाडी रोकिएपछि मात्र चढ्नुहोस्।
 
 नक्सा खोलेर माथि **नेपाली** थिच्नुहोस्। बिसौनीको नामबाट गाडी खोज्न
-खाता खोल्न वा आफ्नो स्थान दिनुपर्दैन।
+खाता खोल्न वा आफ्नो स्थान दिनुपर्दैन। **अब छुट्ने सवारी** मा **आउँदै** देखिएमा गाडी छुट्न
+३५ सेकेन्डभन्दा कम समय बाँकी रहेको अनुमान हो। पछिल्लो विवरण आएपछि
+गाडी छुटिसकेको पनि हुन सक्छ। समय कसरी अनुमान गरिन्छ भनेर हेर्न
+माथि **सिमुलेसन** थिच्नुहोस्।
 
 1. **मेरो बिसौनीबाट कुन गाडी जान्छ?** खोजीमा **कोटेश्वर** छान्नुहोस्।
-   **कहाँसम्म? → तीनकुने** थिच्नुहोस्। चारवटा सिधा मार्गका गाडी,
+   **कहाँसम्म? → तीनकुने** थिच्नुहोस्। छवटा सिधा मार्गका गाडी,
    छुट्ने समय र भाडा तुलना गर्नुहोस्।
 2. **नयाँ बानेश्वर पुग्न कहाँ चढ्ने?** **योजना → कहाँसम्म?** मा
    **नयाँ बानेश्वर** खोज्नुहोस्। **सिधा** को सूचीबाट **बबरमहल** छान्नुहोस्।
@@ -109,8 +142,10 @@ even if your phone is set to another time zone.
    पनि **ओर्लने बिसौनी बबरमहल** उही रहन्छ।
 3. **गाडी फेर्नुपरे के गर्ने?** **योजना → सुरु बिसौनी** मा **साँखु**
    छान्नुहोस्। **सबै बिसौनीहरू** थिचेर **आकाशधारा** छान्नुहोस्।
-   B8 बस चाबहिलसम्म जान्छ। चाबहिलमा अर्को गाडी चढ्न तयार भएपछि
-   **यहाँबाट जाने सवारी** थिच्नुहोस्।
+   B8 बस चाबहिलसम्म जान्छ। अर्को गाडीको समय हेर्न नक्सामा **चाबहिल**
+   थिच्नुहोस्। पूरै यात्रा हेर्न **पछाडि** थिच्नुहोस्। चाबहिल पुगेर चढ्न तयार
+   भएपछि **यहाँबाट जाने सवारी** थिच्नुहोस्। यसले अहिलेदेखि छुट्ने गाडी
+   देखाउँछ। पहिले नै थिच्दा तपाईं पुग्नुअघि छुट्ने गाडी पनि देखिन सक्छ।
    आकाशधारा जाने M6 माइक्रोबस छान्नुहोस्।
    सबै गाडीको समय उपलब्ध नभए **चाबहिलसम्मको पहिलो सवारी** देखिन सक्छ।
    त्यसमा चाबहिलसम्मको समय र भाडा मात्र देखिन्छ। चढ्नुअघि चाबहिलबाट
@@ -123,6 +158,31 @@ even if your phone is set to another time zone.
    सुझाव सहमति दिएको चालक वा तोकिएको कार्यालयमध्ये एकै ठाउँमा जान्छ।
    यो सार्वजनिक हुँदैन। नाम, फोन नम्बर वा ठेगाना नलेख्नुहोस्। सुझाव
    पठाएपछि **सवारीमा फर्कनुहोस्** थिचेर छानेको गाडी फेरि हेर्नुहोस्।
+
+**मार्ग बाहिर। समय उपलब्ध छैन।** देखिँदा नक्सामा गाडीको पछिल्लो स्थानमा
+तीरको सट्टा रोकेको चिह्न देखिन्छ। यात्रा छान्नुभएको छ भने माथि त्यही दिशाको
+अन्तिम बिसौनी देखिन्छ। नत्र **दिशा खुलेको छैन** र मार्गका दुवै छेउका
+बिसौनी देखिन्छन्।
+
+अर्को एपबाट फर्कँदा, इन्टरनेट फेरि जोडिँदा वा सुझाव पठाएर फर्कँदा
+**जीपीएस जाँच्दैछौँ…** देखिएमा एकछिन पर्खनुहोस्। गाडी मार्गबाहिर भएमा,
+पछिल्लो स्थान मात्र देखिएमा वा **सवारीको स्थान उपलब्ध छैन** भनेमा
+**अरू सवारी हेर्नुहोस्** विकल्प छ भने थिच्नुहोस्। सूची हेर्न तल
+**बिसौनीहरू** छेउमा रहेको **सवारीहरू** थिच्नुहोस्। एउटै मार्गको अर्को गाडीले
+तपाईंको बिसौनी पार गरिसकेको हुन सक्छ। **चढ्ने बिसौनी** सँगै आफ्नो
+बिसौनीको नाम जाँच्नुहोस्। नभेटिए **पछाडि** थिचेर अरू मार्ग हेर्नुहोस्।
+
+**अफलाइन** देखिए पनि मार्गको सूची खुलिसकेको छ भने **बिसौनी हेर्नुहोस्**
+थिचेर गाडी कहाँ जान्छ हेर्न सकिन्छ। ताजा विवरण नआएसम्म गाडी आउने समय
+थाहा हुँदैन। **पुनः** थिच्नुहोस्। सूचना बन्द गरिसक्नुभएको छ भने
+**अफलाइन → सवारीको विवरण फेरि खोज्नुहोस्** थिच्नुहोस्।
+
+**चालकका लागि:** `source.zip` भित्र `Aayo/docs/tracker.md` खोल्नुहोस्।
+स्थान पठाउन रोक्ने र निजी सुझाव लिने वा नलिने तरिका नेपालीमा छ।
+
+**सञ्चालकका लागि:** `source.zip` भित्र `Aayo/docs/devices.md` खोल्नुहोस्।
+**Operator guide in Nepali** मा गाडी दर्ता गर्ने, फोन जोड्ने र उपकरण
+निष्क्रिय पार्ने तरिका छ।
 
 ### Try the demo on Android over USB
 
@@ -181,7 +241,10 @@ or a custom route catalogue use the separate server in `README.md`.
 
 ## Data and software
 
-The 530 simulated vehicles use 40 illustrative pilot routes. The fleet
+The 530 simulated vehicles use 42 illustrative pilot routes. 307 send GPS.
+Try B20 to Panauti without GPS and B21 to Dhulikhel with partial coverage.
+Open **Recent traffic** for road conditions where available. See **Routes**
+for fare rules and the route correction form. The fleet
 size is based on a 2012 estimate. Check local service,
 fares and boarding points with an operator before travelling.
 

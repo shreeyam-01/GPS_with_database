@@ -28,15 +28,17 @@ test("choose a destination first and compare boarding directions from Babar Maha
   await search.press("Enter");
   await expect(page).toHaveURL("/plan?to=new-baneshwor");
   await expect(trip.getByRole("heading", { name: "Direct to New Baneshwor" })).toBeVisible();
-  await expect(button(trip, "Direct (39)")).toHaveAttribute("aria-pressed", "true");
+  await expect(button(trip, "Direct (56)")).toHaveAttribute("aria-pressed", "true");
   await trip.getByRole("button", { name: /^Babar Mahal .*Direct/ }).click();
   await expect(page).toHaveURL("/plan?from=babar-mahal&to=new-baneshwor&direct=true");
-  await expect(trip.getByRole("heading", { name: "3 direct routes" })).toBeVisible();
+  await expect(trip.getByRole("heading", { name: "5 direct routes" })).toBeVisible();
   const guide = page.getByRole("dialog");
   for (const [code, sign, next] of [
     ["B1", "Bhaktapur", "New Baneshwor"],
     ["B12", "Banepa Tindobato", "Buddhanagar"],
     ["B15", "Tribhuvan Airport", "Buddhanagar"],
+    ["B20", "Panauti", "Buddhanagar"],
+    ["B21", "Dhulikhel", "Buddhanagar"],
   ]) {
     const line = trip.getByRole("region", { name: `${code} · ${sign}` });
     const departures = line.getByRole("button", { name: /KTM .*Departs .*Arrives/ });
@@ -48,7 +50,7 @@ test("choose a destination first and compare boarding directions from Babar Maha
   }
 });
 
-test("browse departures from a saved stop, compare four lines and reverse the trip", async ({
+test("browse departures from a saved stop, compare six lines and reverse the trip", async ({
   page,
 }) => {
   await page.goto("/?stop=koteshwor");
@@ -58,17 +60,22 @@ test("browse departures from a saved stop, compare four lines and reverse the tr
   await expect(trip.getByRole("heading", { name: "Saved and recent" })).toBeVisible();
   await trip.getByRole("button", { name: /^Koteshwor / }).click();
   await expect(button(trip, "Koteshwor")).toBeVisible();
-  // Scroll past the first batch, as the rider would when browsing by name.
-  await trip.getByRole("button", { name: /^Show more stops/ }).scrollIntoViewIfNeeded();
+  // Tinkune is in the third batch of direct destinations.
+  const more = trip.getByRole("button", { name: /^Show more stops/ });
+  await more.scrollIntoViewIfNeeded();
+  await expect(more).toHaveText("Show more stops (16)");
+  await more.scrollIntoViewIfNeeded();
   await expect(trip.getByRole("button", { name: /^Tinkune .*Direct/ })).toBeVisible();
   await trip.getByRole("button", { name: /^Tinkune / }).click();
   await expect(page).toHaveURL("/plan?from=koteshwor&to=tinkune&direct=true");
-  await expect(trip.getByRole("heading", { name: "4 direct routes" })).toBeVisible();
+  await expect(trip.getByRole("heading", { name: "6 direct routes" })).toBeVisible();
   for (const [code, end] of [
     ["B1", "Ratna Park"],
     ["B4", "Tribhuvan Airport"],
     ["B5", "Gongabu"],
     ["B12", "Ratna Park"],
+    ["B20", "Ratna Park"],
+    ["B21", "Ratna Park"],
   ]) {
     const line = trip.getByRole("region", { name: `${code} · ${end}` });
     await expect(line.getByRole("button", { name: /KTM .*Departs .*Arrives/ })).toHaveCount(2);
@@ -101,6 +108,8 @@ test("browse departures from a saved stop, compare four lines and reverse the tr
     "B4 · Kalanki",
     "B5 · Koteshwor",
     "B12 · Banepa Tindobato",
+    "B20 · Panauti",
+    "B21 · Dhulikhel",
   ]) {
     await expect(trip.getByRole("region", { name })).toBeVisible();
   }
@@ -645,14 +654,14 @@ test("an open boarding guide stays above a direct list when departures reorder",
   await page.goto("/plan?from=koteshwor&to=jagati&direct=true");
   const trip = panel(page);
   const codes = trip.locator(".direct-service > .leg-button .route-badge");
-  await expect(codes).toHaveText(["B12", "B9"]);
+  await expect(codes).toHaveText(["B12", "B9", "B20", "B21"]);
   const guide = button(trip, "Where to board · B12 · Koteshwor");
   await guide.press("Enter");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Next: Jadibuti");
   snapshot.time += FRESH_MS + 1;
   await page.clock.fastForward(5100);
-  await expect(codes).toHaveText(["B9", "B12"]);
+  await expect(codes).toHaveText(["B9", "B12", "B20", "B21"]);
   await expect(page.locator("dialog:modal")).toHaveCount(1);
   await expect(button(dialog, "Close")).toBeFocused();
   await page.keyboard.press("Escape");

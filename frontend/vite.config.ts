@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { mapAssets } from "./map-assets.ts";
+import { offlineFiles } from "./src/offline/manifest.ts";
 
 const licenses = "licenses.txt";
 const resolve = createRequire(import.meta.url).resolve;
@@ -27,6 +28,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     mapAssets(),
+    offlineFiles(),
     {
       name: "aayo-asset-licenses",
       apply: "build",
@@ -56,6 +58,10 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,
-    proxy: { "/api": "http://127.0.0.1:3000", "/healthz": "http://127.0.0.1:3000" },
+    proxy: {
+      "/api": "http://127.0.0.1:3000",
+      "/healthz": "http://127.0.0.1:3000",
+      "^/(about|ne|sitemap\\.xml|robots\\.txt)$": "http://127.0.0.1:3000",
+    },
   },
 });

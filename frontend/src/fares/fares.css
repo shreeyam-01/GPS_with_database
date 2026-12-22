@@ -1,0 +1,84 @@
+.fare-guide {
+  width: min(100%, 980px);
+  padding: clamp(16px, 4vw, 36px);
+  line-height: 1.6;
+}
+.fare-guide p,
+.fare-guide caption,
+.fare-guide small {
+  color: var(--color-muted);
+  margin-top: 6px;
+}
+.fare-guide small {
+  display: block;
+  font-size: 13px;
+}
+.fare-guide h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fare-guide h2 svg {
+  color: var(--color-accent);
+}
+.fare-guide h3 {
+  margin-top: 14px;
+  font-size: 15px;
+  font-weight: 670;
+}
+.fare-columns {
+  display: grid;
+  gap: 22px;
+  margin: 20px 0;
+  padding: 20px 0;
+  border-block: 1px solid var(--color-line);
+}
+@container usable (width >= 850px) {
+  .fare-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 36px;
+  }
+}
+.fare-guide table {
+  width: 100%;
+  margin-bottom: 14px;
+  text-align: right;
+}
+.fare-guide caption {
+  padding-bottom: 14px;
+  text-align: left;
+}
+.fare-guide :is(th, td) {
+  padding: 9px clamp(4px, 1vw, 12px);
+  border-bottom: 1px solid var(--color-line);
+  font-weight: 650;
+}
+.fare-guide thead {
+  background: var(--color-soft);
+}
+.fare-guide tbody th {
+  font-weight: 500;
+}
+.fare-guide th:first-child {
+  text-align: left;
+}
+.fare-guide td {
+  white-space: nowrap;
+}
+.fare-links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+}
+.fare-guide a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  font-weight: 580;
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fare-guide a:hover {
+  color: #1046b4;
+}

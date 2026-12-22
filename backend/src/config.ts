@@ -1,6 +1,9 @@
 export type Settings = {
   demo: boolean;
   size: number;
+  gpsPercent?: number;
+  scheduled?: boolean;
+  gaps?: boolean;
   host: string;
   port: number;
   origin: string;
@@ -27,6 +30,8 @@ export async function settings(
   demo: boolean,
 ): Promise<Settings> {
   const port = integer(env.PORT ?? "3000", "PORT", 1, 65535);
+  if (demo && env.SIM_PROFILE && !["scheduled", "traffic"].includes(env.SIM_PROFILE))
+    throw new Error("SIM_PROFILE must be traffic or scheduled.");
   const host = env.HOST ?? "127.0.0.1";
   const origin = new URL(env.APP_ORIGIN ?? `http://127.0.0.1:${port}`);
   if (origin.href !== `${origin.origin}/` || !["http:", "https:"].includes(origin.protocol)) {
@@ -53,6 +58,12 @@ export async function settings(
     : null;
   return {
     demo,
+    scheduled: demo && env.SIM_PROFILE === "scheduled",
+    gaps: demo && integer(env.SIM_GAPS ?? "1", "SIM_GAPS", 0, 1) === 1,
+    gpsPercent:
+      demo && env.SIM_GPS_PERCENT !== undefined
+        ? integer(env.SIM_GPS_PERCENT, "SIM_GPS_PERCENT", 0, 100)
+        : undefined,
     host,
     port,
     origin: origin.origin,

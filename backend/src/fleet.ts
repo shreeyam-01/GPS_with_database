@@ -11,6 +11,7 @@ import {
   metres,
   project,
   ROUTE_TOLERANCE_M,
+  type Roster,
   type Snapshot,
   type Telemetry,
   type TrackedVehicle,
@@ -20,6 +21,7 @@ import {
 import { Problem } from "./errors";
 import { digest, issueToken, Pairing } from "./pairing";
 import { INVITATION_MS, pruneSuggestions } from "./suggestions";
+import { conditions, observe, trafficRetention } from "./traffic";
 
 export { issueToken };
 export const RETENTION_MS = 86_400_000;
@@ -28,6 +30,7 @@ export type VirtualUnit = {
   vehicle: Vehicle;
   deviceId: string;
   token: string;
+  untracked?: boolean;
   departAt?: (time: number) => number | undefined;
 };
 type Assignment = {
@@ -411,7 +414,7 @@ export class FleetStore {
           const { id, name, routeId } = unit.vehicle;
           const { mode } = this.requireLine(routeId).line.route;
           vehicle.run(id, name, routeId, mode);
-          device.run(unit.deviceId, digest(unit.token), id);
+          if (!unit.untracked) device.run(unit.deviceId, digest(unit.token), id);
         }
       })
       .immediate();
@@ -460,6 +463,16 @@ export class FleetStore {
         const { line, version } = this.requireLine(row.routeId);
         const prior = continuity(row, line, recorded, speed);
         const match = project(line, [lon, lat], heading, prior);
+        if (row.lastFix !== null && !this.departures.has(row.vehicleId))
+          observe(
+            this.db,
+            this.network.version,
+            line,
+            row,
+            match,
+            recorded,
+            recorded - row.lastFix,
+          );
         this.db
           .query(saveSql)
           .run(
@@ -480,8 +493,23 @@ export class FleetStore {
       .immediate();
   }
 
+  roster(): Roster {
+    const rows = this.db
+      .query<{ name: string; routeId: string; gps: number }, []>(
+        `SELECT v.name, v.route_id AS routeId, d.id IS NOT NULL AS gps
+       FROM vehicles v LEFT JOIN devices d ON d.vehicle_id=v.id AND d.enabled=1
+       ORDER BY v.route_id,v.name`,
+      )
+      .all();
+    return {
+      networkVersion: this.network.version,
+      vehicles: rows.map((v) => ({ ...v, gps: !!v.gps })),
+    };
+  }
+
   snapshot(now: number): Snapshot {
     const rows = this.db.query<Row, [number]>(snapshotSql).all(now - EXPIRE_MS);
+    const speeds = conditions(this.db, this.network.version, now);
     return {
       time: now,
       networkVersion: this.network.version,
@@ -492,6 +520,11 @@ export class FleetStore {
         point: [lon, lat],
         offRoute: Boolean(offRoute),
         simulated: Boolean(simulated),
+        unscheduled: simulated && !this.departures.has(vehicle.id) ? true : undefined,
+        traffic:
+          offRoute || this.departures.has(vehicle.id)
+            ? undefined
+            : speeds.get(`${vehicle.routeId}:${vehicle.direction}`),
         departAt:
           simulated && vehicle.speed === 0
             ? this.departures.get(vehicle.id)?.(vehicle.recordedAt)
@@ -536,6 +569,7 @@ export class FleetStore {
   prune(now: number) {
     this.pairing.prune(now);
     pruneSuggestions(this.db, now);
+    this.db.run("DELETE FROM traffic WHERE bucket < ?", [now - trafficRetention]);
     this.db.run("DELETE FROM fixes WHERE recorded_at < ?", [now - RETENTION_MS]);
   }
 }

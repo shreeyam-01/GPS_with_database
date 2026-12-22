@@ -1,0 +1,69 @@
+.offline-page {
+  height: 100%;
+  overflow: auto;
+  background: var(--color-soft);
+  overflow-wrap: anywhere;
+}
+.offline-wrap {
+  width: min(100%, 560px);
+  margin: auto;
+  padding: 12px clamp(12px, 4vw, 24px) 32px;
+}
+.offline-page header,
+.offline-page nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 12px;
+}
+.offline-page h1 {
+  font-size: 1.65rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+.offline-page p {
+  margin-top: 6px;
+  color: var(--color-muted);
+}
+.offline-page section {
+  margin: 20px 0 10px;
+  background: white;
+  border: 1px solid var(--color-line);
+  border-radius: 18px;
+  padding: clamp(14px, 4vw, 24px);
+}
+.offline-page :is(h2, strong, a, button) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  min-height: 44px;
+}
+.offline-page h2 {
+  font-size: 1.15rem;
+}
+.offline-page :is(a, button:not(.primary)) {
+  color: var(--color-accent);
+}
+.offline-page strong {
+  margin-top: 10px;
+  color: #08714b;
+}
+.offline-page section button {
+  width: 100%;
+  justify-content: center;
+  margin-top: 10px;
+}
+.offline-page section button.offline-remove {
+  color: #ac2437;
+}
+.offline-page .primary:disabled {
+  background: var(--color-muted);
+}
+.offline-page progress {
+  margin-top: 16px;
+  width: 100%;
+  accent-color: var(--color-accent);
+}

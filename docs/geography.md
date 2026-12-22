@@ -40,8 +40,8 @@ Linux, Python 3.12 and pinned wheels (GEOS 3.13.1), gzip level 9:
 
 | Asset | Raw bytes | Gzip bytes | SHA-256 |
 | --- | ---: | ---: | --- |
-| `valley.json` | 2,532,557 | 610,460 | `af6231d8cecd3104af7980590a307bbf43977f122ddf98884435ee54a4eb53a4` |
-| `streets.json` | 2,887,662 | 696,791 | `8534fe04c6031f541bf8de5bfcbf4adc9edcfa3c40955d1e2f2ca5206a294bb3` |
+| `valley.json` | 2,631,149 | 641,138 | `2d821170e5d5bd7fef25a7958a17cfd5b51bbca1d00563e87ed3d87fe4e58388` |
+| `streets.json` | 2,826,796 | 688,293 | `b4c2345a591ce973cfc543b6271de0c16c7faaf726a5bc52321724c67bd7a6a9` |
 
 ## Downloads and browser delivery
 
@@ -55,9 +55,9 @@ Vite in development or rebuild the website and restart the compiled server.
 | File | Contents |
 | --- | --- |
 | `valley-<hash>.json` | Main roads, land, water, labels and the local road index. The `roads.local` array is empty here. |
-| `local-<hash>.json` | One of 30 groups covering the 14,201 local roads. |
+| `local-<hash>.json` | One of 30 groups covering the 14,710 local roads. |
 | `streets-<hash>.json` | Additional road labels and the detail index. |
-| `detail-<hash>.json` | One of 30 groups covering 22,349 more paths at street zoom. |
+| `detail-<hash>.json` | One of 30 groups covering 23,455 more paths at street zoom. |
 
 The [tile builder](../frontend/src/map/tiles.ts) groups whole paths by the
 8 km square containing their first vertex. Squares are centred on multiples
@@ -80,33 +80,45 @@ The [round-trip tests](../frontend/src/map/coordinates.test.ts) compare all
 decoded paths and labels to the source at JSON precision, allowing whole
 roads to change order. They check each tile's extent, the content hashes and
 the [transfer budgets](performance.md#bytes-over-http): under 110,000 bytes
-for the overview and 750,000 for the complete set.
+for the overview and 750,000 for the complete set. With Bun 1.5.0 the
+respective sizes are 107,940 and 743,673 bytes. A separate check samples
+both [routes beyond Banepa](network.md#beyond-banepa) at most 10 m apart,
+including between bends. Each sample must be within 15 m of a sample on
+a displayed trunk or primary road.
 
 ## Drawing conventions
 
 Coordinates are absolute WGS84 `[longitude, latitude]` pairs inside
-`[85.17, 27.54, 85.53, 27.83]` (west, south, east, north). Draw each path
+`[85.17, 27.54, 85.57, 27.83]` (west, south, east, north). Draw each path
 separately. Fill the `parks`, `airport` and `water` exterior rings, stroke
 `rivers`, then stroke roads from `local` through `secondary`, `primary` and
 `major`. Give higher-priority labels room and suppress collisions at runtime.
-The first 195 labels identify places and landmarks. `district` is a display rank
+The first 204 labels identify places and landmarks. `district` is a display rank
 for prominent towns and neighborhoods, independent of administrative status.
 Display aliases include Boudha (Baudha), Sankhu (Shankharapur town node)
 and Sanga (Nasikasthan Sanga). Godawari uses the suburb near the botanical
 garden. `Budhanilkantha` marks the town; its temple has a separate anchor.
+In Kavrepalanchok the Panauti label uses the `Paunauti` town node. The
+Dhulikhel and Banepa labels use the settlement centres. Kathmandu University
+uses the largest of the mapped campus parcels. These anchors differ from
+the pilot stop locations along the roads.
 
 Roads include links with their parent class: `major` covers trunk and motorway,
 `primary` covers primary, `secondary` combines secondary and tertiary, and
 `local` includes unclassified roads, residential roads and living streets.
 After merging connected ways, the base keeps local paths longer than about
-65 m in the core and 135 m outside it. `rivers` also includes longer streams.
+65 m in the two urban areas and 135 m outside them. The urban areas cover
+central Kathmandu Valley and `[85.51, 27.58, 85.56, 27.64]` around Banepa,
+Panauti and Dhulikhel. Main and local roads use a simplification tolerance
+of about 6 m there and 12 m elsewhere. For minor paths these tolerances
+are about 2.5 m and 4 m. `rivers` also includes longer streams.
 
 ## Mobile loading and labels
 
 - The browser draws the overview first. It requests local roads above
   0.038 CSS pixels per metre. A road label takes the form
   `{"kind":"road","name":"Durbar Marg","lon":85.31764,"lat":27.71163,"angle":-82.6}`.
-  There are 320 main road anchors. Names repeat along long roads. Use the
+  There are 329 main road anchors. Names repeat along long roads. Use the
   position as part of each key and check for label collisions.
 - Main road names appear from 0.115 CSS pixels per metre, about Web
   Mercator zoom 14 with a 256 CSS pixel world at zoom 0.
@@ -114,7 +126,7 @@ After merging connected ways, the base keeps local paths longer than about
   within ±90° for readable text. Center text at the anchor; for Canvas use
   `rotate(angle * Math.PI / 180)` after translating to the projected point.
 - Fetch the detail index around zoom 16 (0.46 CSS pixels per metre here,
-  or an 848 m span on a 390 px phone). Its `labels` array contains 1,482 road
+  or an 848 m span on a 390 px phone). Its `labels` array contains 1,503 road
   anchors. Keep the overview loaded. Stroke detail beneath local roads; show
   minor names at 0.8 CSS pixels per metre, around zoom 17. Some names refer
   to local roads whose geometry is already loaded.
@@ -128,6 +140,8 @@ Road coordinates are rounded to 0.00001° (roughly 1 m), water and green areas
 to 0.0001° (roughly 10 m). Simplification introduces additional error. Small
 features and polygon holes are omitted. `parks` includes
 woodland, scrub, grass and recreation areas, so green shading does not imply
-public access. Detail mixes short streets, service lanes, tracks, paths,
-steps and pedestrian ways. It does not encode vehicle access. There are no
-building footprints or elevation layers. Use separate data for routing.
+public access. Green areas over roughly 27 ha use a coarser boundary
+tolerance of about 35 m to limit overview size. Detail mixes short streets,
+service lanes, tracks, paths, steps and pedestrian ways. It does not encode
+vehicle access. There are no building footprints or elevation layers. Use
+separate data for routing.

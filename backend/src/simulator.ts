@@ -15,6 +15,8 @@ export type Schedule = { line: Line; segments: Segment[]; cycle: number };
 export type Simulated = VirtualUnit & {
   schedule: Schedule;
   offset: number;
+  reading?: (time: number) => Telemetry;
+  skip?: (time: number) => boolean;
   departAt: (time: number) => number | undefined;
 };
 const cadence = 10_000;
@@ -64,7 +66,7 @@ export function simulate(index: TransitIndex, size: number): Simulated[] {
   });
 }
 
-function position(unit: Simulated, time: number) {
+export function position(unit: Simulated, time: number) {
   const { segments, cycle } = unit.schedule;
   const second = (time / 1000 + unit.offset) % cycle;
   const segment = segments.find((s) => second < s.end) ?? segments[segments.length - 1];
@@ -100,7 +102,7 @@ export async function transmit(url: string, unit: Simulated, time = Date.now()) 
   const response = await fetch(`${url}/api/telemetry`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${unit.token}` },
-    body: JSON.stringify(sample(unit, time)),
+    body: JSON.stringify(unit.reading ? unit.reading(time) : sample(unit, time)),
     // Demo reports always go to this process, even on a PC with HTTP_PROXY.
     proxy: false,
     verbose: false,
@@ -126,7 +128,10 @@ export async function runSimulator(url: string, units: Simulated[]) {
   const tick = async () => {
     if (busy) return;
     busy = true;
-    const results = await Promise.allSettled(buckets[bucket].map((u) => transmit(url, u)));
+    const time = Date.now();
+    const results = await Promise.allSettled(
+      buckets[bucket].filter((u) => !u.skip?.(time)).map((u) => transmit(url, u, time)),
+    );
     failed += results.filter((result) => result.status === "rejected").length;
     bucket = (bucket + 1) % groups;
     if (bucket === 0 && failed > 0) {

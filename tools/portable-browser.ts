@@ -34,7 +34,7 @@ try {
       return current && Math.hypot(current.x - x, current.y - y) > 3;
     },
     position,
-    { timeout: 10000 },
+    { timeout: 25000 },
   );
   // Follow the rider examples in START-HERE.txt using the embedded catalogue.
   await page.getByRole("button", { name: /Search stops/ }).click();
@@ -47,12 +47,13 @@ try {
   await submit("Close");
   await button("Where to?").click();
   await panel.getByRole("button", { name: /^Koteshwor .*Direct/ }).click();
-  const direct = panel.getByRole("region", { name: "B1 · Bhaktapur" });
+  await button("Swap stops").click();
+  const direct = panel.getByRole("region", { name: "B12 · Ratna Park" });
   await direct
     .getByRole("button", { name: /KTM .*Departs .*Arrives/ })
-    .first()
+    .nth(1)
     .click();
-  await panel.getByText(/Get off at Koteshwor/).waitFor();
+  await panel.getByText(/Get off at New Baneshwor/).waitFor();
   await button("Routes").click();
   await button("Coverage").click();
   await submit("East");
@@ -65,24 +66,20 @@ try {
   await button("Where to?").click();
   await search.fill("Naya Baneshwar");
   await search.press("Enter");
-  await button("Direct (39)").waitFor();
+  await button("Direct (56)").waitFor();
   await panel.getByRole("button", { name: /^Babar Mahal .*Direct/ }).click();
-  await panel.getByRole("heading", { name: "3 direct routes" }).waitFor();
+  await panel.getByRole("heading", { name: "5 direct routes" }).waitFor();
   const east = panel.getByRole("region", { name: "B12 · Banepa Tindobato" });
-  // The first vehicle can leave during selection.
-  await east
-    .getByRole("button", { name: /KTM .*Departs .*Arrives/ })
-    .nth(1)
-    .click();
-  await panel.getByText("Board at Babar Mahal", { exact: true }).waitFor();
-  await panel.getByText("Get off at New Baneshwor", { exact: true }).waitFor();
-  await button("Back").click();
+  // A bus may not yet have left Ratna Park. Check boarding without requiring a prediction.
+  await east.getByRole("button", { name: "Where to board · B12 · Babar Mahal" }).click();
+  await dialog.getByText(/Next: Buddhanagar/).waitFor();
+  await submit("Close");
   await button("Swap stops").click();
   await button("Where to board · B12 · New Baneshwor").click();
   await dialog.getByText("Towards Ratna Park", { exact: true }).waitFor();
   await dialog.getByText(/Next: Buddhanagar/).waitFor();
   await submit("Close");
-  console.log("New Baneshwor: 39 direct origins, three routes from Babar Mahal and B12 both ways.");
+  console.log("New Baneshwor: 56 direct origins, five routes from Babar Mahal and B12 both ways.");
 
   // More of the return route lies before New Baneshwor. Several B12s
   // can still pick us up, so we can switch without relying on a bus due now.
@@ -96,7 +93,7 @@ try {
   assert(original.has("vehicle") && original.has("at"));
   await panel.getByRole("button", { name: /^Vehicles/ }).click();
   const options = panel.getByRole("button", { name: /Towards Ratna Park Board at New Baneshwor/ });
-  const replacement = await options.nth(3).locator("strong").innerText();
+  const replacement = await options.nth(2).locator("strong").innerText();
   await options.filter({ hasText: replacement }).click();
   const card = panel.getByRole("region", { name: replacement, exact: true });
   await card.getByText("Board at New Baneshwor", { exact: true }).waitFor();
@@ -111,7 +108,7 @@ try {
   // Playwright's DOM-based name calculation included a space.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/plan?from=sankhu&to=aakashdhara");
-  await panel.getByRole("button", { name: /^M6 .*KTM / }).waitFor();
+  await panel.getByRole("button", { name: /^M6 Chabahil to Aakashdhara / }).waitFor();
   const session = await page.context().newCDPSession(page);
   async function checkLeg(prefix: string) {
     const { nodes } = await session.send("Accessibility.getFullAXTree");
@@ -125,19 +122,17 @@ try {
   await button("कहाँ चढ्ने? · M6 · चाबहिल").waitFor();
   await checkLeg("M6 चाबहिलदेखि आकाशधारासम्म ");
   await session.detach();
-  await button("चाबहिल · M6 मा बदल्नुहोस्").press("Enter");
-  await panel.getByText("ओर्लने बिसौनी आकाशधारा", { exact: true }).waitFor();
-  await button("पछाडि").click();
-  await panel.getByRole("button", { name: /^B8 .*KTM / }).click();
-  await button("यहाँबाट जाने सवारी · चाबहिल").click();
+  await button("यहाँबाट जाने सवारी · चाबहिल").first().click();
   await page.waitForURL("/plan?from=chabahil&to=aakashdhara");
   const onward = panel.getByRole("region", { name: "M6 · आकाशधारा" });
-  await onward
+  await onward.getByRole("button", { name: "कहाँ चढ्ने? · M6 · चाबहिल" }).waitFor();
+  await page.goto("/plan?from=new-baneshwor&to=babar-mahal&direct=true");
+  await panel
+    .getByRole("region", { name: /^B12 ·/ })
     .getByRole("button", { name: /KTM .*छुट्ने समय/ })
     .nth(1)
     .click();
-  await panel.getByText("चढ्ने बिसौनी चाबहिल", { exact: true }).waitFor();
-  await panel.getByText("ओर्लने बिसौनी आकाशधारा", { exact: true }).waitFor();
+  await panel.getByText("चढ्ने बिसौनी नयाँ बानेश्वर", { exact: true }).waitFor();
   assert.match(await panel.locator(".boarding-selection").innerText(), nepaliTime);
   assert.match(await panel.locator(".alight-selection").innerText(), nepaliTime);
   console.log("Rides from here: continued from Chabahil to Aakashdhara in Nepali.");

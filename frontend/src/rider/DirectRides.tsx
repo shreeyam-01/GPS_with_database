@@ -84,6 +84,14 @@ export function DirectRides({ service, recommended, now, loading, onRide, onLine
             {" · "}
             {min(Math.ceil(rideSeconds / 60))} · {money(route.fare)}
           </small>
+          {!rides.length && route.frequency && (
+            <small>
+              {t(
+                `Usually every ${route.frequency.min}–${route.frequency.max} min`,
+                `सामान्यतया ${route.frequency.min}–${route.frequency.max} मिनेटमा`,
+              )}
+            </small>
+          )}
         </span>
         <ChevronRight className="chevron" />
       </button>

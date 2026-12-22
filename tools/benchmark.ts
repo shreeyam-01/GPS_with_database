@@ -142,6 +142,8 @@ async function benchmark(dir: string) {
       PORT: port,
       APP_ORIGIN: origin,
       SIM_FLEET: String(fleet),
+      SIM_GPS_PERCENT: "100",
+      SIM_GAPS: "0",
       WEB_ROOT: "frontend/dist",
       DB_PATH: `${dir}/demo.sqlite`,
     },

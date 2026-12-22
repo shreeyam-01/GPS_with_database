@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 8;
 const schema = `
   CREATE TABLE settings (
     singleton INTEGER PRIMARY KEY CHECK (singleton=1),
@@ -122,9 +122,36 @@ export function openDatabase(filename: string, demo: boolean) {
           CREATE INDEX notes_by_owner ON suggestions(owner_id, sent_at, id);
           CREATE INDEX notes_by_box ON suggestions(box_id, sent_at);
           CREATE INDEX notes_by_time ON suggestions(sent_at);
-          PRAGMA user_version=${SCHEMA_VERSION};
         `);
       }
+      if ((current?.user_version ?? 0) < 7) {
+        db.exec(`
+          CREATE TABLE contributions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            submitted_at INTEGER NOT NULL,
+            fingerprint TEXT NOT NULL UNIQUE,
+            proposal TEXT,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','reviewed','dismissed')),
+            decided_at INTEGER,
+            CHECK((status='dismissed') = (proposal IS NULL)),
+            CHECK((status='pending') = (decided_at IS NULL))
+          ) STRICT;
+          CREATE INDEX contributions_by_time ON contributions(submitted_at);
+          CREATE INDEX contributions_by_status ON contributions(status,id);
+        `);
+      }
+      if ((current?.user_version ?? 0) < 8) {
+        db.exec(`
+          CREATE TABLE traffic (
+            bucket INTEGER NOT NULL, network TEXT NOT NULL, route TEXT NOT NULL,
+            direction INTEGER NOT NULL, section INTEGER NOT NULL,
+            metres REAL NOT NULL, elapsed INTEGER NOT NULL, samples INTEGER NOT NULL,
+            PRIMARY KEY(bucket,network,route,direction,section)
+          ) STRICT, WITHOUT ROWID;
+          CREATE INDEX traffic_history ON traffic(network,route,direction,section,bucket);
+        `);
+      }
+      db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
     }).immediate();
     db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
     return db;

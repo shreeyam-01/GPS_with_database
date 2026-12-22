@@ -1,9 +1,9 @@
-import { directStops, metres, type Point, type Stop } from "@aayo/transit";
+import { bearing, directStops, metres, type Point, type Stop } from "@aayo/transit";
 import { LocateFixed, X } from "lucide-react";
 import { useMemo } from "react";
 import { StopRow } from "./common";
 import { useLanguage } from "./language";
-import { useNetwork } from "./network";
+import { type Feed, useNetwork } from "./network";
 import { Modal, Results } from "./Search";
 
 export type RiderLocation = { point: Point; accuracy: number };
@@ -17,13 +17,14 @@ export function nearbyStops(stops: Stop[], point: Point) {
 }
 
 type Props = {
+  feed: Feed;
   location: RiderLocation;
   otherStop?: Stop;
   close: () => void;
   pick: (stop: Stop) => void;
 };
 
-export function Nearby({ location, otherStop, close, pick }: Props) {
+export function Nearby({ location, otherStop, close, pick, feed }: Props) {
   const { t, name, distance } = useLanguage();
   const { index, network } = useNetwork();
   const title = t("Nearby stops", "नजिकका बिसौनी");
@@ -35,6 +36,27 @@ export function Nearby({ location, otherStop, close, pick }: Props) {
     () => (otherStop ? directStops(index, otherStop.id) : undefined),
     [index, otherStop],
   );
+  function access(stop: Stop, metres: number) {
+    const minutes = Math.max(1, Math.ceil(metres / 70));
+    const compass = t(
+      "N NE E SE S SW W NW",
+      "उत्तर उत्तरपूर्व पूर्व दक्षिणपूर्व दक्षिण दक्षिणपश्चिम पश्चिम उत्तरपश्चिम",
+    ).split(" ");
+    const axis = compass[Math.round(bearing(location.point, stop.point) / 45) % 8];
+    const walk = `${metres > location.accuracy ? `${axis} · ` : ""}${t(`~${minutes} min walk`, `~${minutes} मिनेट पैदल`)}`;
+    if (!otherStop || feed.unavailable || location.accuracy > 250) return walk;
+    const next = feed.board.get(stop.id)?.find((a) => {
+      const ids = a.line.route.stops;
+      return (
+        a.at >= feed.now + (minutes + 2) * 60_000 &&
+        ids.includes(otherStop.id) &&
+        (ids.indexOf(otherStop.id) - ids.indexOf(stop.id)) * a.direction > 0
+      );
+    });
+    return next
+      ? `${walk} · ${next.vehicle.name} ${t(`in ${Math.ceil((next.at - feed.now) / 60000)} min`, `${Math.ceil((next.at - feed.now) / 60000)} मिनेटमा`)}`
+      : walk;
+  }
   return (
     <Modal label={title} close={close}>
       <div className="modal-head">
@@ -54,8 +76,14 @@ export function Nearby({ location, otherStop, close, pick }: Props) {
           {otherStop && <h3>{t(`Going to ${name(otherStop)}`, `गन्तव्य: ${name(otherStop)}`)}</h3>}
           <p>
             {t(
-              "Straight-line distances from your last location. Check the walking route and where to board.",
-              "तपाईंको पछिल्लो स्थानबाट सिधा दूरी। हिँड्ने बाटो र चढ्ने ठाउँ जाँच्नुहोस्।",
+              "Straight-line distances from your last location. Check the walking route and where to board. The blue dot is your last location. Arrows show vehicles.",
+              "तपाईंको पछिल्लो स्थानबाट सिधा दूरी। हिँड्ने बाटो र चढ्ने ठाउँ जाँच्नुहोस्। निलो थोप्लो तपाईंको पछिल्लो स्थान हो। तीरले सवारी देखाउँछ।",
+            )}
+          </p>
+          <p>
+            {t(
+              "Walking times assume a straight path at 70 m/min. Listed direct rides allow two extra minutes. Check crossings and the boarding side.",
+              "पैदल समय सिधा बाटोमा प्रतिमिनेट ७० मिटरका दरले हो। देखाइएका सिधा सवारीका लागि दुई मिनेट थपिएको छ। बाटो काट्ने ठाउँ र चढ्ने दिशा जाँच्नुहोस्।",
             )}
           </p>
           {location.accuracy > 250 && (
@@ -81,6 +109,7 @@ export function Nearby({ location, otherStop, close, pick }: Props) {
               key={stop.id}
               stop={stop}
               distance={distance}
+              access={access(stop, distance)}
               lines={index.serving.get(stop.id)}
               direct={direct && (direct.get(stop.id) ?? [])}
               onSelect={() => pick(stop)}

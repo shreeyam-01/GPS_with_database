@@ -57,6 +57,8 @@ test("Greater Kathmandu corridors connect to existing transfer stops", () => {
     ["M7", "gongabu", "kavresthali"],
     ["M8", "kalanki", "matatirtha"],
     ["M9", "balaju", "phutung"],
+    ["B20", "new-baneshwor", "panauti"],
+    ["B21", "new-baneshwor", "dhulikhel"],
   ]) {
     const line = routes.find((r) => r.id === code);
     expect(hubs.has(hub)).toBe(true);
@@ -65,12 +67,37 @@ test("Greater Kathmandu corridors connect to existing transfer stops", () => {
   }
 });
 
+test("the two Kavre buses follow B12 to Tindobato and branch at Chardobato", () => {
+  const local = routes.find((route) => route.id === "B12");
+  if (!local) throw new Error("Missing Banepa service");
+  expect(local.stops.at(-1)).toBe("banepa");
+  for (const [id, branch] of [
+    [
+      "B20",
+      "godam-chowk kavre-it-park sos-kavre khadpu chaukot naikintar dhalmale subbagaun bansghari-panauti thadobato panauti",
+    ],
+    ["B21", "budol 28-kilo bansghari-dhulikhel bp-junction dhulikhel"],
+  ]) {
+    const route = routes.find((r) => r.id === id);
+    if (!route) throw new Error(`Missing ${id}`);
+    expect(route.stops.slice(0, local.stops.length)).toEqual(local.stops);
+    expect(route.shape.slice(0, local.shape.length)).toEqual(local.shape);
+    const onward = route.stops.slice(local.stops.length);
+    expect(onward).toEqual(["banepa-chardobato", ...branch.split(" ")]);
+    for (const stop of onward) expect(byId.get(stop)?.nearbyNode).toBeGreaterThan(0);
+  }
+  expect(byId.get("panauti")?.nearbyNode).toBe(558555620);
+  expect(byId.get("dhulikhel")?.nearbyNode).toBe(296340520);
+});
+
 test("the pilot reaches mapped stops around the Valley and preserves distinct local names", () => {
   for (const [id, lon, lat] of [
     ["shivapuri", 85.37042, 27.79106],
     ["pangrebas", 85.52554, 27.76379],
     ["nagarkot", 85.51911, 27.71844],
     ["banepa", 85.51865, 27.63124],
+    ["panauti", 85.51339, 27.58715],
+    ["dhulikhel", 85.55402, 27.61845],
     ["lele", 85.34084, 27.56835],
     ["pharping", 85.26471, 27.61305],
     ["pipalmod", 85.1978, 27.71663],
@@ -128,7 +155,7 @@ for (const route of routes) {
     expect(shape.at(-1)).toEqual(byId.get(ids[ids.length - 1])?.point);
     let next = 0;
     shape.forEach(([x, y], i) => {
-      expect(x > 85.17 && x < 85.53 && y > 27.54 && y < 27.83).toBe(true);
+      expect(x > 85.17 && x < 85.57 && y > 27.54 && y < 27.83).toBe(true);
       // A large jump can indicate that intermediate road geometry was dropped.
       if (i > 0) {
         const [u, v] = shape[i - 1];

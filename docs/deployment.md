@@ -23,7 +23,7 @@ The [rehearsal](simulation.md#rehearse-the-compiled-live-server) takes about
 a minute. It uses its own live server, temporary databases and 530 synthetic
 senders on loopback. No host configuration or physical GPS is required.
 For a longer pre-deployment check, [`bun run rehearse --full`](simulation.md#follow-every-vehicle-to-both-terminals)
-follows each vehicle for at least one round trip over 155 minutes.
+follows each vehicle for at least one round trip over 193 minutes on the current pilot.
 
 Install both outputs from the same build. The compiled server needs the web
 files at startup. On the host, from the project root, choose a fresh release

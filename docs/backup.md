@@ -44,7 +44,9 @@ Keep the operator password and deployment configuration separately.
    deleted notes. A restored box can reactivate an old printed link. Revoke
    obsolete links and repeat any required deletions.
 
-The CLI preserves schemas v1 through v6. The server migrates older versions on first startup.
+The CLI preserves schemas v1 through v8. The server migrates older versions on first startup.
+Snapshots also contain community reports and traffic history. Apply the
+same retention policy to backups and recheck dismissed reports after restore.
 Start the new server with **the same route catalogue** when upgrading: it
 records each existing vehicle's type from its assigned route. Back up before
 upgrading. For rollback use a pre-upgrade snapshot with the older server.

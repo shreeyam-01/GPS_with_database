@@ -97,6 +97,32 @@ svg.lucide {
   color: var(--color-accent);
   text-decoration: underline;
 }
+.guide-links,
+.route-service {
+  margin: 4px 16px 10px;
+  color: var(--color-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.guide-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.guide-links a,
+.route-service a,
+.route-service summary {
+  color: var(--color-accent);
+  font-weight: 620;
+  cursor: pointer;
+  padding-block: 11px;
+}
+.route-service a {
+  display: inline-block;
+}
+.route-service p {
+  margin-bottom: 6px;
+}
 .primary {
   display: inline-flex;
   align-items: center;

@@ -10,7 +10,7 @@ type Props = { line: Line; vehicle: TrackedVehicle; next: Stop; clock?: Clock };
 export function VehicleProgress({ line, vehicle, next, clock }: Props) {
   const { name, t, distance: formatDistance } = useLanguage();
   const [, tick] = useState(0);
-  const running = vehicle.simulated && !!clock;
+  const running = vehicle.simulated && !vehicle.unscheduled && !!clock;
   useEffect(() => {
     if (!running) return;
     const timer = window.setInterval(() => tick((n) => n + 1), 1000);

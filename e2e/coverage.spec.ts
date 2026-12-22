@@ -14,22 +14,22 @@ test("browse every side of the Valley on a small screen and open a terminal boar
   const panel = page.getByRole("complementary");
   await button(panel, "Coverage").click();
   const scope = dialog(page);
-  await expect(scope.getByText("40 routes · 192 stops")).toBeVisible();
-  await expect(scope.getByText("42 terminals")).toBeVisible();
+  await expect(scope.getByText("42 routes · 209 stops")).toBeVisible();
+  await expect(scope.getByText("44 terminals")).toBeVisible();
   await expect(scope.getByText(/Roads may continue/)).toBeVisible();
-  await expect(scope.locator("svg[role=img] polyline")).toHaveCount(40);
-  await expect(scope.locator("svg[role=img] circle")).toHaveCount(42);
+  await expect(scope.locator("svg[role=img] polyline")).toHaveCount(42);
+  await expect(scope.locator("svg[role=img] circle")).toHaveCount(44);
   await expect(scope.locator("svg[role=img] text")).toContainText([
     "Shivapuri Park",
     "Lele",
     "Pipalmod",
-    "Pangrebas",
+    "Dhulikhel",
   ]);
   const areas = [
     ["North", "Shivapuri Park", "B16"],
     ["South", "Lele", "B17"],
     ["West", "Pipalmod", "B19"],
-    ["East", "Banepa Tindobato", "B12"],
+    ["East", "Dhulikhel", "B21"],
   ];
   for (const [area, stop, code] of areas) {
     const heading = button(scope, area);
@@ -56,14 +56,16 @@ test("a missing destination can be replaced with an outer terminal without losin
   await page.goto("/plan?from=new-baneshwor");
   await button(page.getByRole("complementary"), "Where to?").click();
   const search = page.getByRole("searchbox");
-  await search.fill("Dhulikhel");
+  await search.fill("Dolalghat");
   await button(page, "Browse route ends").click();
   const scope = dialog(page);
   await button(scope, "East").click();
   await expect(scope.getByRole("button", { name: /^Banepa Tindobato .*Direct B12/ })).toBeVisible();
+  await expect(scope.getByRole("button", { name: /^Panauti .*Direct B20/ })).toBeVisible();
+  await expect(scope.getByRole("button", { name: /^Dhulikhel .*Direct B21/ })).toBeVisible();
   await expect(scope.getByRole("button", { name: /^Nagarkot .*No direct ride/ })).toBeVisible();
   await button(scope, "Close").click();
-  await expect(search).toHaveValue("Dhulikhel");
+  await expect(search).toHaveValue("Dolalghat");
   await button(page, "Browse route ends").click();
   await button(scope, "East").click();
   await scope.getByRole("button", { name: /^Nagarkot / }).click();
@@ -71,6 +73,29 @@ test("a missing destination can be replaced with an outer terminal without losin
   await expect(page).toHaveURL("/plan?from=new-baneshwor&to=nagarkot");
   await expect(page.getByRole("complementary")).toContainText("Change at");
   await expect(page.getByRole("complementary")).toContainText("Towards Nagarkot");
+});
+
+test("the two Banepa junctions have different onward boarding choices", async ({ page }) => {
+  await page.goto("/?stop=banepa");
+  const panel = page.getByRole("complementary");
+  const guide = page.getByRole("dialog");
+  await button(panel, "Where to board").click();
+  await expect(guide.getByRole("button", { name: /^B12 Towards Ratna Park/ })).toBeVisible();
+  for (const name of [/^B20 Towards Panauti/, /^B21 Towards Dhulikhel/]) {
+    await expect(guide.getByRole("button", { name })).toContainText("Next: Banepa Chardobato");
+  }
+  await button(guide, "Close").click();
+  await page.getByRole("button", { name: /Search stops/ }).click();
+  await page.getByRole("searchbox").fill("चार दोबाटो");
+  await guide.getByRole("button", { name: /^Banepa Chardobato / }).click();
+  await button(panel, "Where to board").click();
+  await expect(guide.getByRole("button", { name: /^B12 / })).toHaveCount(0);
+  await expect(guide.getByRole("button", { name: /^B20 Towards Panauti/ })).toContainText(
+    "Next: Godam Chowk",
+  );
+  await expect(guide.getByRole("button", { name: /^B21 Towards Dhulikhel/ })).toContainText(
+    "Next: Budol",
+  );
 });
 
 test("a remote rider can choose a listed starting point in Nepali and keep the destination", async ({

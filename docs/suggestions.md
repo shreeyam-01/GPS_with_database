@@ -47,6 +47,12 @@ The next stop and estimates update with the latest GPS report. At a change
 you can still choose **Rides from here**. A copied link or QR code opens
 the public form for that vehicle without a trip attached.
 
+If you see **Checking GPS…**, wait for the update. A bus may have changed
+course or stopped reporting while you wrote. Choose **Other departures**
+when offered beside a warning. Check for **Board at** beside
+your stop before choosing another vehicle. If updates are paused, confirm
+service at the stop.
+
 You can use **Back** even while the form is downloading or Aayo is checking
 the recipient. If loading fails, choose **Back to vehicle** to keep following
 the ride, or **Try again** when you have a connection. Leaving the form

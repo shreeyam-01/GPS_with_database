@@ -4,7 +4,7 @@ import { type Cell, loadDetail, loadGeography, loadRoads, paintBase } from "./ge
 import { DETAIL_SCALE, LOCAL_SCALE, type Tile, visibleArea } from "./tiles";
 import type { Camera, Size } from "./viewport";
 
-const immutable = { staleTime: Infinity, structuralSharing: false };
+const immutable = { staleTime: Infinity, structuralSharing: false, networkMode: "always" as const };
 
 function combine(results: UseQueryResult<Cell[]>[]) {
   return {

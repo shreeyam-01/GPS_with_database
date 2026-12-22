@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
-import type { Network, Snapshot } from "../packages/transit/src/types";
+import type { Network, Roster, Snapshot } from "../packages/transit/src/types";
 
 const parent = resolve(".artifacts/portable", new Date().toISOString().slice(0, 10));
 mkdirSync(parent, { recursive: true });
@@ -54,11 +54,15 @@ async function run() {
     const live = async () => (await (await get("/api/live")).json()) as Snapshot;
     const first = await live();
     assert(network.demo && first.networkVersion === network.version);
-    assert.equal(network.routes.length, 40);
-    assert.equal(network.stops.length, 192);
-    assert.equal(first.vehicles.length, 530);
-    assert.equal(new Set(first.vehicles.map((v) => v.routeId)).size, network.routes.length);
-    assert(first.vehicles.every((v) => v.simulated && !v.offRoute));
+    assert.equal(network.routes.length, 42);
+    assert.equal(network.stops.length, 209);
+    const roster = (await (await get("/api/services")).json()) as Roster;
+    assert.equal(roster.vehicles.length, 530);
+    assert.equal(new Set(roster.vehicles.map((v) => v.routeId)).size, network.routes.length);
+    assert.equal(roster.vehicles.filter((v) => v.gps).length, 307);
+    assert.equal(first.vehicles.length, 307);
+    assert.equal(new Set(first.vehicles.map((v) => v.routeId)).size, 35);
+    assert(first.vehicles.every((v) => v.simulated && v.unscheduled && !v.offRoute));
     const session = await fetch(`${origin}/api/session`, {
       method: "POST",
       proxy: false,
@@ -79,7 +83,21 @@ async function run() {
       const bytes = await (await get(url)).bytes();
       assert(Bun.deepEquals(bytes, await Bun.file(path).bytes()), `Embedded file differs: ${url}`);
     }
-    for (const url of ["/", "/admin", "/tracker", "/plan", "/routes", "/inbox", "/suggest"]) {
+    for (const url of [
+      "/",
+      "/admin",
+      "/tracker",
+      "/plan",
+      "/routes",
+      "/inbox",
+      "/suggest",
+      "/offline",
+      "/fares",
+      "/contribute",
+      "/contributions",
+      "/about",
+      "/ne",
+    ]) {
       const page = await get(url);
       assert(page.headers.get("Content-Type")?.startsWith("text/html"));
       await page.arrayBuffer();
@@ -102,7 +120,7 @@ async function run() {
       assert.equal(await browser.exited, 0, "Browser check failed");
     }
     console.log(
-      `Standalone demo verified on ${process.platform}/${process.arch}: ${files.length} embedded files, local operator and 530 fixed-route senders.`,
+      `Standalone demo verified on ${process.platform}/${process.arch}: ${files.length} embedded files, local operator, 530 vehicles and 307 senders.`,
     );
   } finally {
     child.kill();

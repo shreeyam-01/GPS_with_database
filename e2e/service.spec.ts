@@ -98,7 +98,7 @@ test("double-sized text keeps the phone header and vehicle filters in reach", as
     await panel.getByRole("button", { name: ne ? "कहाँसम्म?" : "Where to?" }).click();
     await expect(page).toHaveURL("/plan?from=new-baneshwor");
     await expect(
-      panel.getByRole("button", { name: ne ? "सिधा (39)" : "Direct (39)" }),
+      panel.getByRole("button", { name: ne ? "सिधा (56)" : "Direct (56)" }),
     ).toHaveAttribute("aria-pressed", "true");
     await page.setViewportSize({ width: 320, height: 499 });
     const handle = panel.locator(".sheet-handle");
@@ -631,7 +631,7 @@ test("catalogue and live requests recover independently, including the first emp
     await Promise.all([page.waitForRequest("**/api/live"), page.clock.fastForward(5100)]);
     await page.clock.runFor(160);
     await expect(untimed).toBeFocused();
-    await expect(panel.getByRole("button", { name: /View stops/ })).toHaveCount(15);
+    await expect(panel.getByRole("button", { name: /View stops/ })).toHaveCount(17);
     await expect(offline).toBeVisible();
     await expect(warning).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
@@ -830,7 +830,7 @@ test("a GPS fix outside street coverage shows coordinates and returns to the map
   page,
 }) => {
   const data = await network(page);
-  let snapshot = report(data, { point: [85.55, 27.705], offRoute: true });
+  let snapshot = report(data, { point: [85.59, 27.705], offRoute: true });
   await page.route("**/api/live", (r) => r.fulfill({ json: snapshot }));
   await page.clock.install();
   await page.goto("/routes?line=B1&vehicle=probe-1");
@@ -838,11 +838,11 @@ test("a GPS fix outside street coverage shows coordinates and returns to the map
   const map = page.getByRole("region", { name: "Transit map" });
   const warnings = panel.getByRole("status");
   await expect(warnings).toHaveText([/Outside map coverage/, "Off route. Predictions paused."]);
-  await expect(panel.getByText("27.70500° N, 85.55000° E")).toBeVisible();
+  await expect(panel.getByText("27.70500° N, 85.59000° E")).toBeVisible();
   await expect(map.locator(".map-bus.active")).toHaveCount(0);
   await expect(map.getByRole("button", { name: "Bhaktapur" })).toBeInViewport();
   await expect(panel.locator(".eta")).toHaveCount(0);
-  snapshot = report(data, { point: [85.53, 27.83], offRoute: true });
+  snapshot = report(data, { point: [85.57, 27.83], offRoute: true });
   await page.clock.fastForward(5100);
   await expect(map.locator(".map-bus.active")).toBeInViewport();
   await expect(panel.getByText(/Outside map coverage/)).toHaveCount(0);

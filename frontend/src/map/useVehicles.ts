@@ -73,7 +73,8 @@ export function useVehicles({
       if (!smooth || now - unit.recordedAt > FRESH_MS) return;
       const line = index.lines.get(unit.routeId);
       if (!line) return;
-      if (index.demo && unit.simulated) return demoMotion(line, unit, now, view, size);
+      if (index.demo && unit.simulated && !unit.unscheduled)
+        return demoMotion(line, unit, now, view, size);
       const before = stable && previous.units.get(unit.id);
       if (before) return observedMotion(line, before, unit, view, size);
     }

@@ -1,5 +1,8 @@
 # Local performance measurements
 
+The measurements below describe the builds and datasets named in each
+section. The [default demo](simulation.md) now uses 307 senders.
+
 The [backend benchmark](../tools/benchmark.ts) measures a compiled server
 under a fixed load. The [browser measurements](#browser-measurements) cover
 cold page loads, search and map gestures. For the default fleet size and
@@ -50,12 +53,24 @@ read has a 2 s timeout, and shutdown allows 5 s before a forced stop.
   point. CPU uses `getconf CLK_TCK` and 100% denotes one core. Unavailable
   counters appear as `null`.
 
+## Linux builds
+
+The server with [diversion recovery](verification.md#when-a-tempo-diverts-via-sundhara)
+at `7cec333` was 80,862,160 bytes (SHA-256
+`2c3e84e3292c8cf035da0b7573408e3aac11e695b1f7f305a22fd42bb89a466b`).
+Two builds from the checkout and a build from a clean source archive
+matched. The exported routes and stops matched `98707a8`.
+
+The Linux server at `98707a8` was 80,845,776 bytes (SHA-256
+`d6947e818cd79e4d63ac062c9effff8a7e8927cc5078753f6cd7183116ac2271`).
+It matched `b2ae1a9`, which added [language selection at registration](verification.md#rider-preferences-and-nearby-alternatives).
+The following change to the guest sign-in page affected only the website.
+
 ## Three runs · 2026-12-21 UTC
 
-The three consecutive runs used `a7635d1`, Bun `1.5.0+9749a871a`, SQLite
-3.54.1, Linux 7.0.0-48-generic x86-64, ext4 and an Intel Core Ultra 7
-270K Plus. The machine was shared. The Linux executable was 80,845,776 bytes
-(SHA-256 `f0413f8f6a10e9303b0a7d15b24cbee611231e77d29c7247542a4b050f89597f`).
+The three consecutive runs below used `98707a8`, Bun `1.5.0+9749a871a`,
+SQLite 3.54.1, Linux 7.0.0-48-generic x86-64, ext4 and an Intel Core
+Ultra 7 270K Plus. The machine was shared with other GPS trials.
 
 Each run completed **300/300 warmup and 900/900 measured reads**. There
 were no missed slots or failures. All 600 vehicles advanced during every
@@ -64,33 +79,109 @@ in addition to the 60 rider reads/s.
 
 | Run | Startup (ms) | Read p50 (ms) | Read p95 (ms) | Oldest fix (ms) | CPU (% of one core) | End RSS (KiB) | Peak RSS (KiB) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 163.21 | 2.18 | 3.63 | 11,077 | 4.73 | 59,964 | 66,828 |
-| 2 | 161.98 | 1.80 | 2.96 | 11,088 | 4.07 | 59,204 | 65,676 |
-| 3 | 148.59 | 1.84 | 3.08 | 11,107 | 4.07 | 59,444 | 66,232 |
+| 1 | 149.87 | 0.97 | 1.93 | 11,066 | 2.67 | 59,236 | 66,224 |
+| 2 | 149.43 | 1.06 | 2.18 | 11,065 | 2.47 | 59,472 | 66,544 |
+| 3 | 152.90 | 1.07 | 1.99 | 11,115 | 2.53 | 57,212 | 65,772 |
 
+Three earlier runs at `d8facba` completed the same workload with read
+p95 of 2.40, 2.00 and 2.56 ms. That server matched the build at `81af97b`
+with the [GPS bend correction](verification.md#gps-on-a-bend-near-telkot).
 These short loopback samples cannot establish maximum throughput, concurrent
 rider capacity, long-run memory use or cellular network latency.
 
+### Live GPS and passenger requests together
+
+We ran the compiled live server over local HTTP with 530 authenticated
+test devices. The simulator in the server was off. We
+staggered the senders in 50 groups per ten seconds. During the drive we
+[interrupted GPS on S6](verification.md#when-a-whole-route-loses-gps)
+for 33 cycles. The other 517 devices kept reporting.
+
+One client scheduled 60 full-feed requests per second for 380 seconds.
+This models 300 readers polling every five seconds, each making 76 reads.
+The requests shared a client and the server's one-second snapshot cache.
+Six additional guest phone views each read the feed 74 times. Their reads
+and two control reads are outside the table.
+
+| Revision | Request | Count | p50 (ms) | p95 (ms) | Maximum (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `d8facba` | GPS report, including the first 530 | 20,241 | 1.157 | 2.126 | 23.822 |
+| `d8facba` | Public feed under load | 22,800 | 0.686 | 1.436 | 19.999 |
+| `98707a8` | GPS report, including the first 530 | 20,241 | 1.470 | 3.594 | 25.703 |
+| `98707a8` | Public feed under load | 22,800 | 0.745 | 1.801 | 22.762 |
+| `7cec333` | GPS report, including the first 530 | 20,241 | 1.215 | 2.687 | 23.941 |
+| `7cec333` | Public feed under load | 22,800 | 0.673 | 1.430 | 20.940 |
+
+All scheduled requests completed. At `d8facba`, dispatch lag for the
+reader was 1.667 ms at p95 and 9 ms at most. At `98707a8` it was
+1.667 ms at p95 and 10 ms at most. At `7cec333` it was 1.333 ms at p95 and
+12 ms at most. The times above start at dispatch and
+include reading and checking the response. The reader decompressed and
+parsed each body, compared a digest for repeated snapshots and checked
+the vehicles in each new snapshot. We used nearest-rank percentiles and
+no warmup. The oldest reading from the other routes was 11,267 ms at
+snapshot time at `d8facba` and `7cec333`, and 11,283 ms at snapshot time at
+`98707a8`. This measures local work on a shared host. It does not
+test 300 separate phones, internet connections or a public proxy.
+
 ### Ten minutes of live ingestion
 
-In a separate [HTTPS rehearsal](verification.md#ingestion-recovery-and-private-delivery)
-at `a7635d1`, the compiled server ran in live mode behind a local Caddy
-proxy. An external test client registered 530 synthetic devices and sent
-50 groups every ten seconds for 60 cycles. The client used up to 12
-connections for reports. Times run from sending the request through receiving
-the body, before decompression. They include the first readings and the
-restart and restore checks. There was no warmup.
+In two [HTTPS rehearsals](verification.md#ingestion-recovery-and-private-delivery)
+at `3591e2c`, the compiled server ran in live mode behind a local Caddy
+proxy. Each time, an external test client registered 530 synthetic devices
+and sent 50 groups every ten seconds for 60 cycles. The client used up to
+12 connections for reports. Times run from sending the request through
+receiving the body, before decompression. They include the first readings
+and the restart and restore checks. There was no warmup. The second run
+also saved synthetic batch times and distances to verify the schedule.
 
 | Request | Count | p50 (ms) | p95 (ms) | Maximum (ms) |
 | --- | ---: | ---: | ---: | ---: |
-| GPS report | 33,390 | 1.70 | 5.21 | 38.96 |
-| Public snapshot | 605 | 1.60 | 3.75 | 9.99 |
+| GPS report | 33,390 | 1.76 | 5.40 | 28.81 |
+| Public snapshot | 605 | 1.54 | 3.04 | 5.65 |
+| GPS report, second run | 33,390 | 1.48 | 4.45 | 62.75 |
+| Public snapshot, second run | 605 | 1.28 | 2.35 | 5.25 |
 
-With ten-second sampling during the drive, server RSS ranged from
-58,844 to 88,164 KiB and ended at 66,340 KiB. The SQLite database grew
-from 356,352 to 372,736 bytes. The write-ahead log occupied 4,136,512
-bytes at every sample. Other browser and emulator checks ran on the
-same Linux host during this trial.
+With ten-second sampling during the first drive, server RSS ranged from
+57,796 to 86,704 KiB and ended at 64,068 KiB. The SQLite database grew
+from 360,448 to 372,736 bytes. The write-ahead log occupied 4,136,512
+bytes at every sample. In the second drive RSS ranged from 60,772 to
+78,104 KiB and ended at 63,816 KiB. Other browser and emulator checks ran
+on the same Linux host during these trials.
+
+### Following every route over HTTPS
+
+The longer [live rehearsals](verification.md#following-every-route-in-live-mode)
+used the same 530-device client for 930 ten-second cycles each. The request
+counts include the initial batch, restart and backup restoration. A separate
+reader sampled the public feed about once a second. These are round-trip
+times on the shared Linux host, including Caddy and local TLS.
+
+| Revision | Request | Count | p50 (ms) | p95 (ms) | Maximum (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `81efd14` | GPS report | 494,490 | 1.41 | 3.85 | 66.85 |
+| `81efd14` | Public snapshot | 9,305 | 1.29 | 2.93 | 11.48 |
+| `81af97b` | GPS report | 494,490 | 1.44 | 3.99 | 63.64 |
+| `81af97b` | Public snapshot | 9,305 | 1.30 | 3.26 | 13.65 |
+| `98707a8` | GPS report | 494,490 | 1.63 | 4.81 | 35.34 |
+| `98707a8` | Public snapshot | 9,305 | 1.32 | 3.96 | 7.64 |
+| `7cec333` | GPS report | 494,490 | 1.30 | 3.28 | 43.92 |
+| `7cec333` | Public snapshot | 9,305 | 1.23 | 2.63 | 6.47 |
+
+Each run included 931 storage and memory samples taken ten seconds apart.
+The database retained only the latest position per vehicle. In the
+completed run at `7cec333`, the write-ahead log grew by two frames
+between the 10- and 20-second samples and then stayed at 4,136,512 bytes.
+The first two drives overlapped on the shared host. Other workloads can
+affect timings and resident memory. The table excludes [interrupted
+drives](verification.md#interrupted-drives).
+
+| Revision | Database, first → last (bytes) | Write-ahead log (bytes) | Server RSS range (KiB) | Final RSS (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| `81efd14` | 356,352 → 376,832 | 4,140,632 | 62,112–95,296 | 63,272 |
+| `81af97b` | 356,352 → 376,832 | 4,136,512 | 45,916–95,732 | 46,892 |
+| `98707a8` | 360,448 → 380,928 | 4,132,392 | 47,712–88,000 | 48,640 |
+| `7cec333` | 360,448 → 380,928 | 4,128,272 → 4,136,512 | 50,760–94,232 | 52,176 |
 
 ## Bytes over HTTP
 
@@ -117,11 +208,14 @@ edge of the view may contain roads outside it.
 | Response | Body bytes | Delivery |
 | --- | ---: | --- |
 | `/` | 856 | Identity, HTML only |
-| `/assets/queries-xvUmsaCH.js` | 7,955 | Gzip, initial data requests and query cache |
-| `/assets/app-B2v6JOWn.js` | 143,261 | Gzip, initial interface |
-| `/assets/app-DEkkcLdS.css` | 12,994 | Gzip, initial styles |
+| `/assets/queries-C2qKsR6a.js` | 8,005 | Gzip, initial data requests and query cache |
+| `/assets/app-COoYhqyH.js` | 147,750 | Gzip, initial interface |
+| `/assets/app-Alg4xWW7.css` | 14,737 | Gzip, initial styles |
+| `/assets/AccountPage-CoQ0o3zH.js` | 5,466 | Gzip, account form and settings, on demand |
+| `/assets/Tracker-C-Wn7tee.js` | 6,584 | Gzip, phone sender, on demand |
+| `/assets/Suggest-zwGY2xuy.js` | 3,987 | Gzip, suggestion form, on demand |
 | `/api/network` | 25,427 | Gzip, pilot catalogue |
-| `/api/live` | 16,526 / 16,508 / 16,600 | Gzip, first 600-vehicle snapshot of each run |
+| `/api/live` | 16,533 / 16,501 / 16,427 | Gzip, first 600-vehicle snapshot of each run |
 | `/assets/valley-dbe9104300b32828.json` | 104,412 | Gzip, overview and local tile index |
 | `/assets/local-313e4cae7f78aa5b.json` | 42,995 | Gzip, local roads at Ratna Park; all 30 tiles total 239,696 |
 | `/assets/streets-bbb223d566e6d2e7.json` | 25,025 | Gzip, street labels and detail tile index |
@@ -131,6 +225,43 @@ edge of the view may contain roads outside it.
 | `/licenses.txt` | 4,151 | Gzip, on demand |
 
 These are individual bodies, excluding HTTP headers and transport overhead.
+The [transfer action](verification.md#finding-the-next-ride-on-the-map)
+and [completed trip check](verification.md#reopening-an-old-vehicle-link)
+between `a7635d1` and `3591e2c` added 336 bytes to the compressed initial
+script and 99 bytes to the compressed styles. The [Nepali time fallback](verification.md#nepal-time-on-a-phone-set-to-another-region)
+at `81efd14` added 72 bytes to the compressed script. Holding the displayed
+position during a [late report](verification.md#when-the-next-gps-report-runs-late)
+at `1803c1b` added five more. The query script and all map files were unchanged.
+The [change to GPS matching](verification.md#gps-on-a-bend-near-telkot) at
+`81af97b` left all 92 web files unchanged. From there to `b552c7c`, sharing
+the clock formatter with the driver and [waiting for movement](verification.md#a-parked-phone-at-ratna-park)
+added 12 compressed bytes to the initial script and 74 to the phone sender.
+At `8b41314`, listing [rides to the first change](verification.md#when-only-the-first-ride-has-a-time)
+added 785 compressed bytes to the initial script and 43 to its stylesheet.
+The compressed phone sender shrank by three bytes.
+
+From `8b41314` to `a89637e`,
+[returning from a private suggestion](verification.md#returning-to-a-ride-after-a-suggestion)
+added 641 compressed bytes to the initial script, eight to the stylesheet
+and 89 to the suggestion form. [Switching vehicles](verification.md#switching-vehicles-on-a-planned-ride)
+and [fitting the controls on short screens](verification.md#short-phones-and-screen-cutouts)
+at `d8facba` added a further 1,356 compressed bytes to the initial script
+and 763 to the stylesheet. The [account changes](verification.md#rider-preferences-and-nearby-alternatives)
+added 26 compressed bytes to the account page. They also changed the names
+of imported files, adding seven compressed bytes to the initial script.
+From `98707a8` to `7cec333`, [preserving the rider's direction during a
+diversion](verification.md#when-a-tempo-diverts-via-sundhara) and checking
+for missed GPS updates on return added 171 compressed bytes to the
+initial script and 119 to the stylesheet.
+The query script and map downloads stayed the same.
+
+Compared with `7cec333`, [refreshing after switching apps](verification.md#switching-apps-during-a-gps-update),
+keeping keyboard focus, explaining **Due** and [fitting enlarged text](verification.md#larger-text-on-a-phone)
+added 50 compressed bytes to the query script, 1,104 to the initial
+interface and 711 to its stylesheet. The account and operator styles
+grew by 51 and 187 compressed bytes respectively. These load on demand.
+All 60 road tiles, both indexes and the original map downloads matched.
+
 The smallest tiles (1 KiB or less) use identity encoding.
 Snapshot size changes with vehicle data. Fonts, icons and lazy-loaded screens
 are separate requests. The script, styles and notices were measured with
@@ -175,18 +306,20 @@ had drawn. The trip needed only the overview.
 
 #### Current pilot
 
-At `a7635d1`, eight fresh loads per page on the 150 ms profile gave these
+At `98707a8`, eight fresh loads per page on the 150 ms profile gave these
 medians. All 16 loads made one initial request each for the session, catalogue,
 GPS and overview. The stop board also fetched one local tile.
 
 | Page | First timed result (ms) | Two frames later (ms) | Overview (ms) | Local roads (ms) |
 | --- | ---: | ---: | ---: | ---: |
-| Stop | 1,511 | 1,632 | 2,485 | 3,082 |
-| Trip | 1,511 | 1,612 | 2,494.5 | — |
+| Stop | 1,534 | 1,642 | 2,517 | 3,115.5 |
+| Trip | 1,531 | 1,625.5 | 2,520 | — |
 
 All eight trip loads showed both timed legs and a change at Chabahil for
-M6. Both recommended rides required a future turnaround. No vehicle on its
-current run could make the connection, so no approach marker appeared. See the
+M6. Both recommended rides required a future turnaround. The map correctly
+showed no approaching vehicles in those eight snapshots. In an earlier run
+at `d8facba`, seven of eight loads showed one approaching vehicle. The
+map depends on where the vehicles are when the test starts. See the
 [15-minute replay](verification.md#crowded-maps) for checks with vehicles
 approaching and with none.
 
@@ -247,17 +380,17 @@ default mobile profile, first with `--throttling-method=simulate`, then
 `--throttling-method=devtools`. The latter applies throttling in Chrome.
 Its network settings differ from the Playwright measurement above.
 
-| Method and page at `a7635d1` | Performance | Largest contentful paint (ms) | Total blocking time (ms) | Layout shift |
+| Method and page at `98707a8` | Performance | Largest contentful paint (ms) | Total blocking time (ms) | Layout shift |
 | --- | ---: | ---: | ---: | ---: |
-| Simulated, stop | 100 | 750 | 57 | 0 |
-| Simulated, trip | 99 | 751 | 108 | 0 |
-| DevTools, stop | Unavailable | 2,488 | Unavailable | 0.015 |
-| DevTools, trip | 94 | 2,480 | 49 | 0 |
-| DevTools, longer trace, stop | 94 | 2,486 | 13 | 0 |
+| Simulated, stop | 99 | 1,750 | 65 | 0 |
+| Simulated, trip | 99 | 1,730 | 66.5 | 0 |
+| DevTools, stop | Unavailable | 2,514 | Unavailable | 0 |
+| DevTools, trip | 93 | 2,521 | 52 | 0 |
+| DevTools, longer trace, stop | 93 | 2,518 | 17 | 0.001 |
 
 Each row gives the median of three runs. All 15 scored 100 for accessibility,
 best practices and SEO, with no target-size findings. Simulated performance
-scores ranged from 96 to 100. Lighthouse identified the search prompt or
+scores ranged from 99 to 100. Lighthouse identified the search prompt or
 trip total as the largest contentful paint. Use the canvas measurements
 above to judge when streets appeared.
 
@@ -267,12 +400,12 @@ and reported `NO_TTI_CPU_IDLE_PERIOD`, leaving performance and total
 blocking time unavailable. To collect the longer traces, repeat the stop
 runs with `pauseAfterFcpMs` raised from 5,250 to 11,000. Keep throttling and
 quiet-window settings the same. All three longer recordings and all three
-DevTools trip runs scored 94.
+DevTools trip runs scored 93.
 
 Separately, the Long Tasks API recorded tasks in eight fresh Chromium
 loads using the Playwright settings above. Each page ran twice at both
 530 and 2,000 vehicles, through 500 ms after the second GPS response.
-The longest task was 99 ms. These short samples cannot establish
+The longest task was 102 ms. These short samples cannot establish
 responsiveness on a physical phone.
 
 ### Search
@@ -287,10 +420,10 @@ the largest supported stop list.
 
 | Case | Open p50 / p95 (ms) | Enter query p50 / p95 (ms) | Initial stop rows |
 | --- | ---: | ---: | ---: |
-| Pilot, control | 69.4 / 83.6 | 38.4 / 50.5 | 192 |
-| Pilot, progressive | 49.9 / 52.7 | 33.8 / 50.5 | 32 |
-| 2,000 stops, control | 363.7 / 423.1 | 235.2 / 323.6 | 2,000 |
-| 2,000 stops, progressive | 34.5 / 43.4 | 33.4 / 35.3 | 32 |
+| Pilot, control | 83.8 / 112.0 | 39.4 / 70.6 | 192 |
+| Pilot, progressive | 50.0 / 69.1 | 33.9 / 36.1 | 32 |
+| 2,000 stops, control | 398.7 / 511.2 | 259.2 / 309.4 | 2,000 |
+| 2,000 stops, progressive | 37.8 / 42.2 | 33.5 / 35.7 | 32 |
 
 Use a 390 × 844 touch viewport, device scale factor 2 and 4× CPU
 throttling. Wait for network idle and fonts. In a fresh context, open
@@ -302,8 +435,8 @@ progressive, control order. Each row summarizes 16 measurements by nearest
 rank; the p95 is the slowest sample at this size.
 
 The two-frame wait gives a floor near 33 ms here. Opening search took
-less time on both catalogues at `a7635d1`. In the pilot the p50 input
-time fell by 4.6 ms, with the same p95. An earlier comparison at `71eb3de`
+less time on both catalogues at `98707a8`. In the pilot the p50 input
+time fell by 5.5 ms and p95 fell by 34.5 ms. An earlier comparison at `71eb3de`
 found a 10.9 ms increase for the same action, so the small pilot shows
 no consistent typing advantage. On the larger catalogue, both opening
 and entering a query took less time. Scrolling or choosing **Show more**
@@ -312,7 +445,7 @@ exercise keyboard navigation and selection beyond the first batch.
 
 ### Visiting every stop in one tab
 
-At `a7635d1`, open Ratna Park in a fresh headless browser with a 320 × 568
+Open Ratna Park in a fresh headless browser with a 320 × 568
 touch viewport, device scale factor 2 and reduced motion. Use the moving
 530-vehicle demo. Supply each stop's coordinates to browser geolocation
 in catalogue order, select **Nearest stop**, then **Where to?**. Expand
@@ -327,11 +460,14 @@ each set of 48 stops. Sum proportional set size (PSS) from Linux
 test driver. PSS counts a share of shared pages. The totals include the
 browser itself, graphics, caches and the page.
 
-| Browser | GPS reads | Start | 48 | 96 | 144 | 192 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Chromium | 43 | 239 | 267 | 281 | 296 | 383 |
-| Firefox | 43 | 468 | 593 | 572 | 610 | 811 |
-| WebKit | 43 | 247 | 545 | 559 | 565 | 631 |
+| Revision | Browser | GPS reads | Start | 48 | 96 | 144 | 192 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `98707a8` | Chromium | 43 | 120 | 230 | 236 | 240 | 253 |
+| `98707a8` | Firefox | 43 | 334 | 543 | 501 | 555 | 582 |
+| `98707a8` | WebKit | 43 | 228 | 506 | 526 | 547 | 557 |
+| `d8facba` | Chromium | 43 | 138 | 229 | 254 | 258 | 260 |
+| `d8facba` | Firefox | 43 | 335 | 495 | 515 | 528 | 704 |
+| `d8facba` | WebKit | 43 | 226 | 515 | 547 | 555 | 555 |
 
 In a second run with motion enabled, visit all 192 stops three times
 without reloading. Each browser made 129 GPS requests, fetched the same
@@ -339,22 +475,72 @@ without reloading. Each browser made 129 GPS requests, fetched the same
 These are the PSS readings in MiB after each pass and the highest reading
 when sampling every 12 stops:
 
-| Browser | Start | 192 | 384 | 576 | Sampled peak |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Chromium | 131 | 317 | 434 | 436 | 437 |
-| Firefox | 344 | 871 | 687 | 793 | 871 |
-| WebKit | 235 | 575 | 612 | 643 | 704 |
+| Revision | Browser | Start | 192 | 384 | 576 | Sampled peak |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `98707a8` | Chromium | 121 | 262 | 283 | 301 | 309 |
+| `98707a8` | Firefox | 340 | 745 | 620 | 654 | 831 |
+| `98707a8` | WebKit | 226 | 577 | 595 | 598 | 607 |
+| `d8facba` | Chromium | 122 | 259 | 282 | 301 | 303 |
+| `d8facba` | Firefox | 349 | 751 | 649 | 639 | 840 |
+| `d8facba` | WebKit | 233 | 598 | 591 | 603 | 619 |
 
-The three engines ran concurrently on a shared host. In separate WebKit
-runs, loading a new document for each of 24 stops ended at 991 MiB with
-the normal clock, 1,943 MiB with Playwright's `setFixedTime` and 2,195 MiB
-with both a fixed clock and a replayed feed. A longer run with the normal
-clock reached 1,495 MiB after 72 full navigations. In an earlier trial,
-two concurrent fixed-clock checks were stopped under memory pressure.
+We ran these checks one engine at a time on a shared host. In separate
+WebKit runs we loaded a new document for each stop. After 24 stops at
+`98707a8`, PSS was 800 MiB with the normal clock, 1,873 MiB with Playwright's
+`setFixedTime` and 2,009 MiB with both a fixed clock and a replayed feed.
+The readings at `d8facba` were 923 MiB, 1,886 MiB and 2,006 MiB respectively.
+Longer runs with the normal clock reached 1,246 MiB after 72 full navigations
+at `98707a8` and 1,321 MiB after 72 full navigations at `d8facba`.
+
+In an earlier trial, two concurrent fixed-clock checks were stopped under memory pressure.
 The [full list checks](verification.md#finding-a-ride-without-a-route-code)
 then ran in sequence, renewing the WebKit context every 15 loads. These
 samples cannot establish a memory limit for a phone or exclude growth
 in longer sessions.
+
+In a previous run at `b552c7c`, final PSS after
+192 visits with reduced motion was 260, 565 and 547 MiB in Chromium,
+Firefox and WebKit respectively. After 576 visits with motion enabled it
+was 276, 620 and 637 MiB. The WebKit control with 72 full navigations ended
+at 1,319 MiB. The variation between trials is one reason to distinguish
+browser memory from the JavaScript heap.
+
+#### Selecting a moving vehicle at every stop
+
+In a fresh Chromium tab, open each stop in English, then again in Nepali,
+using simulated geolocation. Tap a departure more than 35 seconds away,
+check the vehicle, boarding stop and map, then return to the stop and
+Ratna Park. Each run loaded one document. A separate calculation from
+the route geometry, speeds, waits and fleet spacing checked 1,668 direction
+rows and 3,336 rounded estimates per run. This checks the demo schedule only.
+
+- At `7cec333` the 384 visits took 702 seconds and used 140 GPS reads.
+  The rider selected 257 different vehicles. In 66 selections the vehicle
+  still had to turn around. Departure times differed from the independent
+  calculation by at most 1.19 ms. This run overlapped other browser and
+  fleet tests, so elapsed times are unsuitable for comparing builds.
+- At `98707a8` the 384 visits took 628 seconds and used 126 GPS reads.
+  The rider selected 270 different vehicles. In 75 selections the vehicle
+  still had to turn around. Departure times differed from the independent
+  calculation by at most 1.42 ms.
+- At `d8facba` the 384 visits took 651 seconds and used 131 GPS reads.
+  The rider selected 280 different vehicles. In 69 selections the vehicle
+  still had to turn around. The difference was at most 1.27 ms.
+
+With two forced garbage collections on the home screen every 48 visits,
+Chromium reported 9.77 MiB of JavaScript heap in use after 48 visits at
+`7cec333`, 9.76 MiB at `98707a8` and 9.72 MiB at `d8facba`.
+All three runs measured 10.43 MiB after
+192 and 10.65 MiB after 384. This counts the page's JavaScript heap
+separately from the browser process memory above.
+
+A longer run at `b552c7c` repeated that route through the stop list three
+times in each language. Those 1,152 visits took 1,849 seconds in a single
+document, with 370 GPS reads. Selections covered 446 vehicles, including
+224 later runs after a turnaround. The independent timetable check covered
+5,004 direction rows and 10,008 estimates. The maximum departure difference
+was under 1.54 ms. With the same collection procedure, heap in use was
+10.67 MiB at 384 visits, 10.88 MiB at 768 and 11.01 MiB at 1,152.
 
 ### Map gestures
 
@@ -398,8 +584,8 @@ crossing the 1.32× threshold redrew immediately, even with the clock
 paused. Returning to the original scale needed no redraw.
 
 In a separate Chromium run with the moving demo
-fleet at `a7635d1`, p95 intervals were 16.9 ms at 320 × 568, 16.8 ms at
-390 × 844, 16.9 ms at 640 × 360 and 16.9 ms at 1440 × 900. The three smaller
+fleet at `98707a8`, p95 intervals were 17 ms at 320 × 568, 16.8 ms at
+390 × 844, 17.1 ms at 640 × 360 and 16.9 ms at 1440 × 900. The three smaller
 layouts used device scale factor 2. These intervals measure callback cadence;
 they cannot tell whether each frame was displayed.
 

@@ -24,6 +24,9 @@ const AccountPage = lazy(() => import("./account/AccountPage"));
 const Tracker = lazy(() => import("./tracker/Tracker"));
 const Inbox = lazy(() => import("./suggestions/Inbox"));
 const Suggest = lazy(() => import("./suggestions/Suggest"));
+const Community = lazy(() => import("./community/Community"));
+const Fares = lazy(() => import("./fares/Fares"));
+const Offline = lazy(() => import("./offline/Offline"));
 
 const root = createRootRoute({
   component: () => (
@@ -158,6 +161,42 @@ const admin = createRoute({
     );
   },
 });
+const contribute = createRoute({
+  getParentRoute: () => root,
+  path: "/contribute",
+  component: () => (
+    <Suspense fallback={<Loader />}>
+      <Community />
+    </Suspense>
+  ),
+});
+const contributions = createRoute({
+  getParentRoute: () => root,
+  path: "/contributions",
+  component: () => (
+    <Suspense fallback={<Loader />}>
+      <Community review />
+    </Suspense>
+  ),
+});
+const fares = createRoute({
+  getParentRoute: () => root,
+  path: "/fares",
+  component: () => (
+    <Suspense fallback={<Loader />}>
+      <Fares />
+    </Suspense>
+  ),
+});
+const offline = createRoute({
+  getParentRoute: () => root,
+  path: "/offline",
+  component: () => (
+    <Suspense fallback={<Loader />}>
+      <Offline />
+    </Suspense>
+  ),
+});
 const router = createRouter({
   parseSearch,
   stringifySearch,
@@ -169,6 +208,10 @@ const router = createRouter({
     tracker,
     suggest,
     inbox,
+    contribute,
+    contributions,
+    fares,
+    offline,
   ]),
 });
 

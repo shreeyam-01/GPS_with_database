@@ -5,7 +5,9 @@ import { openDatabase } from "./database";
 import { FleetStore } from "./fleet";
 import { startMaintenance } from "./maintenance";
 import { mountWeb } from "./responses";
-import { runSimulator, simulate } from "./simulator";
+import { roadService } from "./road-service";
+import { runSimulator } from "./simulator";
+import { website } from "./website";
 
 export function finish(code: number) {
   // Bun's watcher stays alive on an idle event loop. Let the dev launcher
@@ -29,7 +31,9 @@ export async function start(config: Settings, apiOnly = false) {
     // The simulator needs the HTTP listener for its first round of reports.
     // Advertise readiness only after the complete fleet has checked in.
     let initialized = false;
-    const units = config.demo ? simulate(network, config.size) : [];
+    const { registered: units, senders } = config.demo
+      ? roadService(network, config.size, config.gpsPercent, config.scheduled, config.gaps)
+      : { registered: [], senders: [] };
     let app: ReturnType<typeof createApi> | undefined;
     const server = Bun.serve({
       hostname: config.host,
@@ -49,6 +53,7 @@ export async function start(config: Settings, apiOnly = false) {
         Date.now,
         () => initialized && cleanup.ready(),
       );
+      await website(api, network, origin);
       if (!apiOnly) {
         try {
           await mountWeb(api, config.webRoot);
@@ -61,7 +66,7 @@ export async function start(config: Settings, apiOnly = false) {
       app = api;
       if (config.demo) {
         store.provision(units);
-        if (units.length) stopSimulator = await runSimulator(local, units);
+        if (senders.length) stopSimulator = await runSimulator(local, senders);
       }
     } catch (error) {
       await server.stop(true);

@@ -45,6 +45,7 @@ import { useAccount } from "./account";
 import { approaches, lineRides } from "./approaches";
 import { Coverage } from "./Coverage";
 import { Empty, type Filter, ModeFilter, RouteRow, StopRow, useSaved } from "./common";
+import { SavedJourneys } from "./Journeys";
 import { LineDetails } from "./LineDetails";
 import { useLanguage } from "./language";
 import { Nearby, nearbyStops, type RiderLocation } from "./Nearby";
@@ -715,6 +716,12 @@ export function Rider() {
                   </button>
                 </div>
                 <ModeFilter value={filter} onChange={setFilter} />
+                <div className="guide-links">
+                  <a href="/fares">{t("Fares & discounts", "भाडा र छुट")}</a>
+                  <a href="/contribute">
+                    {t("Add or correct a route", "मार्ग थप्नुहोस् वा सच्याउनुहोस्")}
+                  </a>
+                </div>
                 {lines.map((l) => (
                   <RouteRow
                     key={l.route.id}
@@ -731,6 +738,9 @@ export function Rider() {
               <>
                 <div className="page-title">
                   <h1>{t("Saved", "सुरक्षित")}</h1>
+                  <a className="quiet" href="/offline">
+                    {t("Offline map", "अफलाइन नक्सा")}
+                  </a>
                 </div>
                 {session && !user && (
                   <div className="sync-note">
@@ -767,6 +777,7 @@ export function Rider() {
                     )}
                   </div>
                 )}
+                <SavedJourneys />
                 {savedStops.length + savedLines.length === 0 && (
                   <Empty icon={Bookmark} title={t("Save your usual stops", "मनपर्ने बिसौनी राख्नुहोस्")}>
                     {t(
@@ -911,6 +922,14 @@ export function Rider() {
             </button>
           </div>
           <div className="info-body modal-scroll">
+            <div className="guide-links">
+              <a href={ne ? "/ne" : "/about"}>{t("About Aayo", "आयोबारे")}</a>
+              <a href="/fares">{t("Fares & discounts", "भाडा र छुट")}</a>
+              <a href="/offline">{t("Offline map", "अफलाइन नक्सा")}</a>
+              <a href="/contribute">
+                {t("Report a route or stop", "मार्ग वा बिसौनीबारे जानकारी दिनुहोस्")}
+              </a>
+            </div>
             {feed.unavailable && (
               <>
                 <p>
@@ -961,8 +980,8 @@ export function Rider() {
             </button>
             <p>
               {t(
-                "Times are in Nepal time (NPT). Arrival estimates use current speed, route distance and typical stop times.",
-                "समय नेपालको स्थानीय समय हो। आगमनको अनुमान गति, दूरी र बिसौनीमा लाग्ने समयबाट गरिन्छ।",
+                "Times are in Nepal time (NPT). Estimates use speed, distance, typical stops and recent traffic where available. A registered vehicle may be off duty.",
+                "समय नेपालको स्थानीय समय हो। अनुमान गति, दूरी, बिसौनीको समय र उपलब्ध भएमा हालको ट्राफिकमा आधारित छ। दर्ता भएका सबै सवारी सेवामा नहुन सक्छन्।",
               )}
             </p>
             <p>
@@ -978,7 +997,7 @@ export function Rider() {
               )}
             </p>
             <p>
-              {network.demo
+              {network.demo && feed.fresh.some((v) => v.simulated && !v.unscheduled)
                 ? t(
                     "Moving simulator markers follow the route between reports for up to 15 seconds. The age shown is the last report.",
                     "सिमुलेसनका सवारी पछिल्लो विवरणपछि १५ सेकेन्डसम्म मार्गमा अघि बढ्छन्। समयले पछिल्लो विवरणको उमेर देखाउँछ।",
@@ -1036,6 +1055,7 @@ export function Rider() {
       )}
       {location && nearby && (
         <Nearby
+          feed={feed}
           location={location}
           otherStop={nearby === "from" ? to : undefined}
           close={() => setNearby(undefined)}

@@ -21,7 +21,7 @@ test("wheel and pinch keep the street below the gesture fixed", () => {
 
 test("pan is bounded by Greater Kathmandu but both terminals fit on small screens", () => {
   const edge = constrain({ x: 1e6, y: -1e6, scale: 2 }, size);
-  const ne = world([85.53, 27.83]);
+  const ne = world([85.57, 27.83]);
   expect(edge.x + size.width / (2 * edge.scale)).toBeCloseTo(ne.x);
   expect(edge.y - size.height / (2 * edge.scale)).toBeCloseTo(ne.y);
   for (const viewport of [size, { width: 320, height: 176 }, { width: 1110, height: 560 }]) {
@@ -63,7 +63,7 @@ test("route previews keep both terminals and bends clear of the credit link", ()
 });
 
 test("a selected fix is visible up to each map edge, with wider GPS bounds kept distinct", () => {
-  for (const x of [85.17, 85.53]) {
+  for (const x of [85.17, 85.57]) {
     for (const y of [27.54, 27.83]) {
       const point: Point = [x, y];
       expect(inMap(point)).toBe(true);
@@ -74,7 +74,7 @@ test("a selected fix is visible up to each map edge, with wider GPS bounds kept 
       expect(pin.y).toBeLessThan(size.height - 124);
     }
   }
-  expect(inMap([85.55, 27.705])).toBe(false);
+  expect(inMap([85.58, 27.705])).toBe(false);
   expect(inMap([85.32, 27.84])).toBe(false);
 });
 
@@ -110,7 +110,7 @@ test("auto-fit leaves room for the search bar, map tools and sheet across the pi
 test("a route spanning the extract keeps both pins on screen, even at minimum zoom", () => {
   const terminals: Point[] = [
     [85.17, 27.83],
-    [85.53, 27.54],
+    [85.57, 27.54],
   ];
   const view = fit(terminals, size, 0.36, true);
   for (const terminal of terminals) {

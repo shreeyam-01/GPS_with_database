@@ -46,6 +46,24 @@ test("browse downstream and upstream stops once, with every direct line and no i
     expect(directRoutes(network, new Map(), "singha-durbar", to)).toEqual([]);
 });
 
+test("each branch has direct service from Kathmandu and Banepa and a change between towns", () => {
+  const board = new Map();
+  for (const [from, to, code] of [
+    ["panauti", "dhulikhel", "B20"],
+    ["dhulikhel", "panauti", "B21"],
+  ]) {
+    for (const origin of ["ratna-park", "banepa"]) {
+      const services = directRoutes(network, board, origin, from);
+      expect(services.map((s) => s.line.route.code)).toEqual([code]);
+      expect(services[0].direction).toBe(1);
+      expect(directRoutes(network, board, from, origin)[0].direction).toBe(-1);
+    }
+    expect(directRoutes(network, board, from, to)).toEqual([]);
+    const [trip] = plan(network, board, from, to, now);
+    expect(trip.legs.map((leg) => leg.to.id)).toEqual(["banepa-chardobato", to]);
+  }
+});
+
 test("a slower ride and a route with no GPS remain available alongside the quickest trip", () => {
   const slow = { ...unit(bus, "slow", bus.offsets[1]), speed: 3 };
   const fast = { ...unit(bus, "fast", bus.offsets[1] - 20), speed: 34 };

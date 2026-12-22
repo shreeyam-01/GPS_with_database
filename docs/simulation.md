@@ -33,12 +33,18 @@ the stated regular-route total and distributes the simulated vehicles across
 the [pilot corridors](network.md) for coverage. The numbers by mode, trip
 frequencies and operating hours are illustrative.
 
-| Vehicle type | Fixed pilot routes | Simulated vehicles |
-| --- | --- | ---: |
-| Bus | B1–B19 | 253 |
-| Minibus | S1–S10 | 130 |
-| Microbus | M1–M9 | 121 |
-| Tempo | T1–T2 | 26 |
+For an updated estimate, count distinct vehicles in regular service on
+Valley routes over a stated period. For example, [Traffic Police Mirror
+2024, PDF p. 94](https://traffic.nepalpolice.gov.np/media/filer_public/15/a6/15a6b50f-e8f9-4167-ba5a-867174ac9e96/traffic_police_mirror-_2024_final_for_website_without_sponser_dp110.pdf#page=94)
+counts registrations across Bagmati Province. That chart cannot tell us
+how many vehicles actually run local routes in Kathmandu Valley.
+
+| Vehicle type | Fixed pilot routes | Registered | GPS |
+| --- | --- | ---: | ---: |
+| Bus | B1–B21 | 265 | 152 |
+| Minibus | S1–S10 | 125 | 79 |
+| Microbus | M1–M9 | 114 | 68 |
+| Tempo | T1–T2 | 26 | 8 |
 
 Each unit stays on its assigned line. For example, `demo-0001` travels
 between Ratna Park and Bhaktapur on B1. At the terminal it reverses
@@ -51,7 +57,9 @@ commands at a time. Stop with Ctrl+C.
 
 ```sh
 dist/aayo --demo
-SIM_FLEET=600 dist/aayo --demo
+SIM_FLEET=600 SIM_GPS_PERCENT=100 SIM_GAPS=0 dist/aayo --demo
+SIM_GPS_PERCENT=0 dist/aayo --demo
+SIM_PROFILE=scheduled dist/aayo --demo
 SIM_FLEET=0 DB_PATH=:memory: dist/aayo --demo
 ```
 
@@ -70,28 +78,34 @@ refuses to open a demo database.
 
 1. At startup the simulator assigns units to routes round-robin and spaces
    them evenly in time on each line. With 530 units the bundled network
-   has 14 on the first ten routes and 13 on the remaining 30. A fleet smaller than
+   has 13 on the first 26 routes and 12 on the remaining 16. A fleet smaller than
    the number of routes leaves the last routes unserved.
-2. A unit follows the route polyline at the configured speed, waits 12 s
-   at intermediate stops and changes direction during a 45 s terminal
-   dwell. The simulation runs continuously, including at night. It does
-   not model traffic signals, congestion, missed runs or driver breaks.
-3. Each unit posts to the same [authenticated telemetry endpoint](devices.md#send-a-gps-fix)
+2. The default [road service](../backend/src/road-service.ts) assigns GPS
+   to 100%, 60%, 35%, 80%, 0% and 55% of successive lines, repeating in
+   catalogue order. `SIM_GPS_PERCENT` overrides each share (round up).
+   It advances tracked units along the road in steps of at most a second.
+   Nearby positions share a speed variation, with extra pressure near
+   central Kathmandu around 09:00 and 17:30 NPT. Drivers vary in speed,
+   accelerate, brake and wait roughly 8–18 s at stops or 32–67 s at ends.
+   Each sender skips five consecutive ten-second slots per hour unless
+   `SIM_GAPS=0`. These are illustrative assumptions. Service runs all night.
+3. Each tracked unit posts to the same [authenticated telemetry endpoint](devices.md#send-a-gps-fix)
    as a physical device. Initial reports arrive in batches of up to 24.
    `/healthz` becomes ready after the first round succeeds. The scheduler
-   then sends one of 50 groups every 200 ms, about 53 fixes/s at the default
+   then sends one of 50 groups every 200 ms, about 30 fixes/s at the default
    size. Busy ticks are skipped, and subsequent samples use the current
    time. Failed reports generate an aggregate warning at the end of a cycle.
-4. `/api/live` returns accepted GPS readings. While a simulated vehicle
-   is stationary, the server can add its scheduled departure timestamp.
-   A fresh simulated reading supports later cycles. Ordinary device
-   readings only support forecasts through the current terminal. Both
+4. `/api/live` returns accepted GPS readings. The default traffic profile
+   follows [the same forecasting rules](service.md) as ordinary GPS through
+   the next terminal. `SIM_PROFILE=scheduled` uses constant speeds, 12 s
+   stops and 45 s turns, all vehicles equipped by default and no radio gaps.
+   Only that test profile supplies departure timestamps and later cycles. Both
    lose predictions after 45 seconds or when off route.
 
 ### What moves on screen
 
 The map keeps the street still until the selected vehicle nears an edge.
-Simulator symbols follow road vertices between reports using the known speed
+Only scheduled test symbols follow road vertices between reports using the known speed
 and dwell. They stop at a terminal and await a new reading before turning
 around. The map and progress bar advance at most 15 seconds from the last
 fix. If the next update runs late, they hold that estimate while the fix
@@ -108,7 +122,7 @@ continue to Minbhawan. Even if the next GPS update takes a few seconds,
 the card and the stop list advance together. **After turnaround** marks
 a future run in the departure list.
 
-For an actual GPS sender, a short transition connects **two received
+For the default profile and actual GPS senders, a short transition connects **two received
 positions**. Aayo skips animation after a gap over 20 seconds, a reversal,
 an implausible jump or a detour. A crowded map can update a marker in place
 to keep stop buttons usable. **Pause motion**, the **Simulation** or
@@ -136,13 +150,13 @@ directly to `127.0.0.1` and use new databases under
 on completion or a handled interrupt.
 
 1. Start with an empty feed. Register 530 vehicles and 530 devices through
-   the operator API, covering all 40 routes. Each device uses its own token.
+   the operator API, covering all 42 routes. Each device uses its own token.
 2. Send an initial fix per vehicle, then six cycles of 50 groups at 200 ms
    intervals. At each cycle boundary check the compressed public snapshot
    against the accepted reports, including the assignment, time, position,
    speed and heading. Compare the matched direction and distance along the
    road with the test sender's schedule, allowing 5 cm for rounding. Check
-   for fresh estimates and four direct services from Koteshwor to Tinkune.
+   for fresh estimates and six direct services from Koteshwor to Tinkune.
    Each vehicle must move more than a metre from its initial position.
 3. Take an [online backup](backup.md) after cycle three. Keep reporting.
    Restart on the original file, then restore the backup into a new one.
@@ -162,24 +176,29 @@ For a longer check after the same build, keep the computer awake and run:
 bun run rehearse --full
 ```
 
-Allow **155 minutes** plus setup and recovery. This covers the longest
-round trip in the pilot, S9, with a little time to spare. Leave the build
+Allow **193 minutes** plus setup and recovery. This covers the longest
+round trip in the pilot, B20, with a little time to spare. Leave the build
 in place until the check finishes. Progress appears after the first cycle
 and every five minutes. Ctrl+C interrupts the drive and removes its test
 database. The command accepts no server address or database path.
 
-The client sends 930 ten-second cycles. Every vehicle must turn at both
+The client sends 1,158 ten-second cycles. Every vehicle must turn at both
 terminals and stop at each scheduled boarding point in each direction.
 For example, a bus waiting halfway along its route counts once in each
 direction, even if the receiver reports several times during the wait.
 The terminal where a run ends counts as the start of the return trip.
-Across the pilot, this gives **11,076 vehicle, stop and direction
+Across the pilot, this gives **12,466 vehicle, stop and direction
 combinations**. The backup runs three cycles before the end so its
-positions are still visible on restoration. Expect **494,490 accepted
+positions are still visible on restoration. Expect **615,330 accepted
 reports** including initial positions, restart and restore.
 
 This is an elapsed-time check with ideal locations. Suspending the
 computer or delaying a batch long enough to miss a stop can fail it.
+The normal ten-second interval leaves only two seconds of margin
+at a 12-second stop. If you see **Missing one or more scheduled stops**,
+keep the log, check for pauses or heavy load and repeat the full drive
+on an awake machine. A [completed round trip](verification.md#interrupted-drives)
+alone does not prove the feed captured every stop.
 See [matching on a bend](architecture.md#distinguishing-nearby-stretches-of-road)
 for how the service handles less precise readings.
 
@@ -190,7 +209,7 @@ bun run test:journeys
 ```
 
 This deterministic check fixes time at `2026-01-01T00:00:00Z` and calls the
-fleet store directly. It compares all 36,672 ordered pairs of distinct pilot
+fleet store directly. It compares all 43,472 ordered pairs of distinct pilot
 stops with an independent earliest-arrival calculation over the continuous
 vehicle schedules. Each predicted boarding and arrival must place the
 assigned unit within one metre of the stop, and each change must allow at

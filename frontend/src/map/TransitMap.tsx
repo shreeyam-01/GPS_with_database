@@ -327,6 +327,23 @@ export function TransitMap(props: Props) {
       highlight: selected && i >= alternatives.length,
     }));
   }, [paths, direct, selected]);
+  const traffic = useMemo(() => {
+    if (!line || !clock || vehicle?.offRoute) return [];
+    const direction = vehicle?.direction ?? (reverse ? -1 : 1);
+    const observed = vehicles.find(
+      (v) => v.routeId === line.route.id && v.direction === direction && !v.offRoute && v.traffic,
+    );
+    if (!observed?.traffic) return [];
+    return Object.entries(observed.traffic).map(([key, speed]) => {
+      const i = Number(key);
+      const { points } = linePortion({ line, from: line.stops[i], to: line.stops[i + 1] });
+      const ratio = speed / line.route.speed;
+      return {
+        shape: path([points]),
+        color: ratio < 0.5 ? "#ce3029" : ratio < 0.8 ? "#dc8108" : "#07865b",
+      };
+    });
+  }, [line, vehicle, vehicles, clock, reverse]);
   const stopNames = useMemo(() => {
     if (!showStops || !(line || picking || transfers.size)) return;
     const named = transfers.size && !zoomed ? symbols.filter((s) => s.transfer) : symbols;
@@ -344,6 +361,13 @@ export function TransitMap(props: Props) {
         ctx.stroke(shape);
         ctx.strokeStyle = color;
         ctx.lineWidth = (highlight ? 5 : 2.6) / view.scale;
+        ctx.stroke(shape);
+      }
+      // A thin coloured centre keeps the route colour visible on both sides.
+      ctx.globalAlpha = 1;
+      for (const { shape, color } of traffic) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3 / view.scale;
         ctx.stroke(shape);
       }
     }
@@ -381,6 +405,7 @@ export function TransitMap(props: Props) {
     paintLabels(ctx, size, view, labels, stopNames?.boxes ?? occupied);
   }, [
     shapes,
+    traffic,
     selected,
     line,
     picking,
@@ -470,7 +495,12 @@ export function TransitMap(props: Props) {
           );
         })}
         {here && visible(here, size, 0) && (
-          <span className="map-here" style={{ left: here.x, top: here.y }} />
+          <span
+            className="map-here"
+            role="img"
+            aria-label={t("Your last location", "तपाईंको पछिल्लो स्थान")}
+            style={{ left: here.x, top: here.y }}
+          />
         )}
         {markers.map(({ box, anchor, vehicle: unit, tag }) => {
           const route = index.lines.get(unit.routeId)?.route;

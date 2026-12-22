@@ -1,5 +1,8 @@
 # Mounted phone GPS
 
+[Driver guide](#driver-guide) · [चालकका लागि नेपालीमा](#driver-guide-in-nepali) ·
+[Readings and privacy](#readings-and-privacy)
+
 Use a dedicated, authorized fleet phone. Set it up and check it **while parked**.
 Riders can see a vehicle's position without an account. Riders do not need
 this page or location permission.
@@ -26,6 +29,13 @@ this page or location permission.
    the screen stops sharing.
    A paired sender needs a new code after disconnecting, after a server
    restart or at the latest after 12 hours.
+
+**Changing the route or skipping stops?** Have the operator
+[suspend reporting](devices.md#when-a-vehicle-will-skip-stops) before
+the diversion. The phone can still show **Location accepted** when the
+vehicle is off route. This only confirms delivery of a reading.
+If you see **Access ended**, leave the phone alone until parked.
+Check the assignment with the operator and use a new code to resume.
 
 **Use a device token** is for an authorized sender with a long-term token.
 Enter the device ID and token and choose **Check assignment**. The same
@@ -56,3 +66,93 @@ in memory, binds each update to the confirmed assignment and requests
 [revocation](devices.md#pairing-protocol) of a temporary key on disconnect.
 If offline or the browser closes abruptly, that request may never arrive.
 Disable the device in the operator portal to revoke access immediately.
+
+## Driver guide
+
+**Set up while parked. Leave the phone alone while driving.** Before fitting
+GPS, agree with the operator on the route, service hours, who can stop the
+feed and whom to call if anything looks wrong.
+
+### What can passengers see?
+
+Anyone can see the vehicle name and ID, route, location, speed, direction
+and reading time. Others can save public readings. Ask the operator to use
+a vehicle label without your name or phone number.
+
+### How do I start?
+
+Use the fleet phone. Open the operator's verified HTTPS address ending in
+`/tracker`. Enter the private ten-digit code within five minutes and tap
+**Pair device**. This replaces the previous sender. Check the vehicle and
+route. If wrong, tap **Cancel and disconnect**. If correct, tap **Start
+sharing** and allow precise location. Keep the phone powered and this page visible.
+
+### How do I stop?
+
+Park and tap **Stop sharing** before leaving service. Hiding the page also
+stops sharing. The last position can stay public for five minutes. Ask the
+operator to disable the device if you stop offline, updates continue or
+you will skip stops. Pair again while parked before resuming service.
+For a separate GPS unit, follow the operator's shutdown procedure.
+
+### Who reads passenger suggestions?
+
+GPS works without an inbox. One driver or one designated office can opt
+in. There are no public comments, scores or rankings. On your own device,
+sign in at `/inbox` in a regular browser window. Share only your username
+with the operator. In **Suggestion inbox**, check the vehicle and choose
+**Decline** or **Accept on this device**. Only this browser can open the
+notes. Clearing its data can make them unreadable.
+
+### What happens when I hand over the vehicle?
+
+Read notes only while parked. To stop receiving new ones, choose
+**Disconnect vehicle** then **Confirm disconnect** in the inbox. Ask the
+operator to remove the old sign. The inbox and GPS have separate controls.
+On the same phone, leaving the sender page stops location sharing.
+
+## Driver guide in Nepali
+
+**गाडी सुरक्षित ठाउँमा रोकेर मात्र फोन चलाउनुहोस्।** जीपीएस जडान गर्नुअघि
+सञ्चालकसँग मार्ग र सेवा समय पक्का गर्नुहोस्। स्थान पठाउन कसले रोक्न सक्छ
+र समस्या परे कसलाई सम्पर्क गर्ने भनेर सोध्नुहोस्।
+
+### यात्रुले के देख्छन्?
+
+गाडीको नाम, आईडी, मार्ग, स्थान, गति, दिशा र स्थान लिएको समय सबैले देख्न
+सक्छन्। अरूले यो जानकारी सुरक्षित राख्न पनि सक्छन्। गाडीको सार्वजनिक
+विवरणमा आफ्नो नाम वा फोन नम्बर नराख्न सञ्चालकलाई भन्नुहोस्।
+
+### स्थान कसरी पठाउने?
+
+सञ्चालकले दिएको गाडीको फोनमा आधिकारिक HTTPS ठेगानाको अन्त्यमा
+`/tracker` भएको पृष्ठ खोल्नुहोस्। पाँच मिनेटभित्र दस अङ्कको निजी कोड
+हालेर **उपकरण जोड्नुहोस्** थिच्नुहोस्। यसले पुरानो प्रेषक हटाउँछ। गाडी
+वा मार्ग नमिलेमा **रद्द गरेर छुट्याउनुहोस्** थिच्नुहोस्। मिलेमा
+**पठाउन सुरु गर्नुहोस्** थिचेर सही स्थान प्रयोग गर्ने अनुमति दिनुहोस्।
+फोन चार्जमा राख्नुहोस् र पृष्ठ खुला राख्नुहोस्।
+
+### स्थान पठाउन कसरी रोक्ने?
+
+गाडी रोकेर **पठाउन रोक्नुहोस्** थिच्नुहोस्। पृष्ठ लुक्दा पनि स्थान पठाउन
+रोकिन्छ। अन्तिम स्थान पाँच मिनेटसम्म देखिन सक्छ। रोक्दा इन्टरनेट थिएन,
+अझै स्थान गइरहेको छ वा केही बिसौनी छाड्ने भए सञ्चालकलाई उपकरण बन्द
+गर्न भन्नुहोस्। सेवा फेरि सुरु गर्दा गाडी रोकेर नयाँ कोडले फोन जोड्नुहोस्।
+छुट्टै जीपीएस भए सञ्चालकको निर्देशन पालना गर्नुहोस्।
+
+### यात्रुको सुझाव कसले पढ्छ?
+
+सुझाव नलिए पनि जीपीएस चल्छ। सुझाव सहमति दिएको चालक वा तोकिएको
+कार्यालयमध्ये एकै ठाउँमा जान्छ। सार्वजनिक टिप्पणी, अङ्क वा श्रेणी हुँदैन।
+आफ्नै उपकरणमा ब्राउजरको सामान्य विन्डो खोलेर `/inbox` मा साइन इन गर्नुहोस्।
+सञ्चालकलाई प्रयोगकर्ता नाम मात्र दिनुहोस्। **सुझाव पेटिका** मा गाडी जाँचेर
+**अस्वीकार गर्नुहोस्** वा **यही उपकरणमा स्वीकार गर्नुहोस्** छान्नुहोस्।
+सुझाव यही ब्राउजरमा मात्र पढ्न मिल्छ। साइटका डाटा मेट्दा पुराना सुझाव
+पढ्न नसकिन सक्छ।
+
+### गाडीको जिम्मेवारी अरूलाई दिँदा के गर्ने?
+
+गाडी रोकेको बेला मात्र सुझाव पढ्नुहोस्। नयाँ सुझाव लिन बन्द गर्न पेटिकामा
+**सवारीसँगको सम्बन्ध हटाउनुहोस्** अनि **सम्बन्ध हटाउने पुष्टि गर्नुहोस्**
+थिच्नुहोस्। पुरानो सूचना पाटी हटाउन सञ्चालकलाई भन्नुहोस्। सुझाव र जीपीएसका
+सेटिङ छुट्टाछुट्टै छन्। एउटै फोनमा प्रेषकको पृष्ठ छोड्दा स्थान पठाउन रोकिन्छ।

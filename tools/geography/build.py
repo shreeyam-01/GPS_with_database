@@ -19,7 +19,9 @@ from check import BOUNDS, check
 
 SOURCE_SHA256 = "c90d8c81a7c0b57a7220799fddcd4b90f6c0597c13034b9f2eb5653353aa7bd0"
 BOX = geo.box(*BOUNDS)
-CORE = geo.box(85.23, 27.615, 85.46, 27.79)
+# Use city detail in both the Valley and the Banepa–Panauti–Dhulikhel area.
+CORE = geo.MultiPolygon([geo.box(85.23, 27.615, 85.46, 27.79),
+                         geo.box(85.51, 27.58, 85.56, 27.64)])
 OUTPUT = Path(__file__).resolve().parents[2] / "frontend/public"
 AREA_TAGS = {
     "water": [("natural", "water"), ("waterway", "riverbank")],
@@ -126,7 +128,10 @@ def road_layers(groups, detail):
             )
             if minor and line.length < 0.00010:
                 continue
-            tolerance = 0.000025 if minor else (0.00006 if core else 0.00012)
+            if minor:
+                tolerance = 0.000025 if core else 0.00004
+            else:
+                tolerance = 0.00006 if core else 0.00012
             simple = geo.set_precision(line.simplify(tolerance), 0.00001)
             if not simple.is_empty:
                 target = extra if minor else base[key]
@@ -134,12 +139,16 @@ def road_layers(groups, detail):
     return base, extra
 
 
-def areas(shapes, minimum):
+def areas(shapes, minimum, *, green=False):
     result = []
     for polygon in parts(geo.union_all(shapes), geo.Polygon):
         if polygon.area < minimum:
             continue
         tolerance = 0.00009 if CORE.intersects(polygon) else 0.0002
+        # Large woodland boundaries dominate the overview. Generalise green
+        # areas over ~27 ha while retaining finer outlines for small parks.
+        if green and polygon.area > 0.000025:
+            tolerance = 0.00035
         simple = geo.set_precision(polygon.simplify(tolerance), 0.0001)
         for piece in parts(simple, geo.Polygon):
             result.append(coords(piece.exterior))
@@ -152,7 +161,7 @@ NAMES = {
     "airport": ["Tribhuvan International Airport"],
     "district": [
         "Kirtipur", "Budhanilkantha", "Madhyapur Thimi", "Kalanki", "Baudha",
-        "Thankot", "Shankharapur", "Nasikasthan Sanga", "Godawari", "Banepa",
+        "Thankot", "Shankharapur", "Nasikasthan Sanga", "Godawari", "Banepa", "Dhulikhel",
         "Koteshwar", "Thamel", "Balaju", "Baneshwar", "Chandragiri", "Tokha",
         "Nagarjun", "Tarakeshwar", "Gokarneshwar", "Changunarayan", "Lubhu",
         "Suryabinayak", "Satdobato", "Gongabu", "Chabahil", "Mulpani",
@@ -169,6 +178,7 @@ NAMES = {
         "Shivapuri Peak", "Chandragiri Hill", "Phulchoki", "Gokarna Mahadev Temple",
         "Bajrayogini temple", "Kailashnath Mahadev Temple - The Tallest Statue of Shiva",
         "Entry national botanical garden", "Dakshinkali Temple",
+        "Kathmandu University", "Dhulikhel Hospital",
     ],
     "place": [
         "Jawalakhel", "Baluwatar", "Lazimpat", "Maharajganj", "Sukedhara",
@@ -196,6 +206,7 @@ NAMES = {
         "Chalnakhel", "Dukuchhap", "Devichaur", "Chhampi", "Thecho", "Lele",
         "Nallu", "Badikhel", "Bhardeu", "Godamchaur", "Bisankhunarayan",
         "Jharuwarasi", "Ranikot Gadhi", "Mahendra Jyoti", "Kalati Bhumidanda",
+        "Budol", "Godam Chok", "Khadpu", "Chaukot", "Dhalmale", "Thadobato",
     ],
 }
 
@@ -215,6 +226,7 @@ POINT_LANDMARKS = {"Patan Durbar Square", "Shivapuri Peak", "Chandragiri Hill",
 
 def labels(items):
     locations = {}
+    campus_area = 0
     for tags, shape in items:
         name = tags.get("name:en", tags.get("name"))
         if name in ("Mulpani", "Kalimati", "Godawari") and tags.get("place") != "suburb":
@@ -225,6 +237,11 @@ def labels(items):
             name = "Budhanilkantha Temple"
         if name == "Dakshinkali Temple" and shape.centroid.y > 27.61:
             continue
+        if name == "Kathmandu University":
+            # Use the main campus, not the smaller parcels with the same name.
+            if shape.area <= campus_area:
+                continue
+            campus_area = shape.area
         if shape.geom_type == "Point" and (tags.get("place") or name in POINT_LANDMARKS):
             locations.setdefault(name, shape)
         elif shape.area and name not in POINT_LANDMARKS and (
@@ -245,6 +262,7 @@ STREET_NAMES = {
     "darbar marg": "Durbar Marg", "arniko raj marga": "Araniko Highway",
     "bagmati coridor yela marga": "Bagmati Corridor Yela Marga",
     "puspalal marg": "Pushpalal Marg", "tu road": "TU Road",
+    "ku road": "KU Road", "bp highway": "BP Highway", "araniko rajmarg": "Araniko Highway",
 }
 PRIORITY = ["Ring Road", "Araniko Highway", "Durbar Marg", "Kantipath",
             "Tribhuvan Rajpath", "New Road", "Putali Sadak", "Bagmati Corridor"]
@@ -253,7 +271,7 @@ PRIORITY = ["Ring Road", "Araniko Highway", "Durbar Marg", "Kantipath",
 def street_name(tags):
     name = " ".join(tags.get("name:en", tags.get("name", "")).split())
     name = STREET_NAMES.get(name.lower(), name)
-    if name in PRIORITY or name == "TU Road":
+    if name in PRIORITY or name in ("TU Road", "KU Road", "BP Highway"):
         return name
     if not re.fullmatch(r"[A-Za-z][A-Za-z .'&-]{3,32}", name):
         return None
@@ -338,7 +356,7 @@ def build(items):
         "roads": base,
         "rivers": lines(rivers, 0, 0.00008) + lines(streams, 0.006, 0.00012),
         "water": areas(polygons["water"], 0.00000015),
-        "parks": areas(polygons["parks"], 0.0000005),
+        "parks": areas(polygons["parks"], 0.0000005, green=True),
         "airport": areas(polygons["airport"], 0),
         "labels": labels(items) + street_labels(main_names, False),
     }, {

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 PUBLIC = Path(__file__).resolve().parents[2] / "frontend/public"
-BOUNDS = [85.17, 27.54, 85.53, 27.83]
+BOUNDS = [85.17, 27.54, 85.57, 27.83]
 
 
 def point(p):
@@ -64,6 +64,11 @@ def check(raw, detail):
     expected = {
         "Thankot": (85.216, 27.690), "Sankhu": (85.466, 27.731),
         "Sanga": (85.482, 27.640), "Godawari": (85.374, 27.598),
+        "Banepa": (85.524, 27.630), "Panauti": (85.516, 27.585),
+        "Dhulikhel": (85.553, 27.619), "Khadpu": (85.530, 27.614),
+        "Kathmandu University": (85.538, 27.619), "Dhulikhel Hospital": (85.548, 27.617),
+        "Banepa Panauti Khopasi Road": (85.519, 27.594),
+        "Araniko Highway": (85.550, 27.624), "BP Highway": (85.551, 27.620),
         "Pashupatinath Temple": (85.349, 27.710), "Boudhanath Stupa": (85.362, 27.721),
         "Durbar Marg": (85.318, 27.712), "Kantipath": (85.315, 27.709),
     }

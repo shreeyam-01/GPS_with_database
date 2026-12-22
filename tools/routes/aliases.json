@@ -56,5 +56,18 @@
   "sesmati": ["Sheshmati", "Seshmati"],
   "kavresthali": ["Kabhresthali", "Kavresthali Bus Park"],
   "matatirtha": ["Mata Tirtha", "Matatirtha Stop"],
-  "phutung": ["Futung", "Phutung", "Phutung Secondary School"]
+  "phutung": ["Futung", "Phutung", "Phutung Secondary School"],
+  "banepa-chardobato": ["Char Dobato", "Banepa Char Dobato", "चार दोबाटो"],
+  "godam-chowk": ["Godam Chok"],
+  "kavre-it-park": ["IT Park Kavre", "IT Park Banepa", "आई टी पार्क"],
+  "sos-kavre": ["SOS Banepa"],
+  "khadpu": ["Khadpu Bus Stop", "खड्पु बस बिसौनी"],
+  "chaukot": ["Chaukot Bus Stop"],
+  "subbagaun": ["Subba Gaun", "Subbagaon"],
+  "thadobato": ["Thado Bato", "Panauti Hospital"],
+  "panauti": ["Paunauti", "Panauti Bus Park", "Panauti Bus Station", "पनौती बसपार्क"],
+  "28-kilo": ["28 Kilo Bus Stop", "28 Kilo Chowk", "Athais Kilo", "अठ्ठाइस किलो", "KU Road"],
+  "bansghari-dhulikhel": ["Basghari"],
+  "bp-junction": ["BP Highway", "Dhulikhel Bus Station", "Sindhuli Road", "बीपी राजमार्ग"],
+  "dhulikhel": ["Dhuli Khel", "Dhulikhel Stop", "धुलिखेल बस बिसौनी"]
 }

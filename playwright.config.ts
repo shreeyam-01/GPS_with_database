@@ -47,6 +47,8 @@ export default defineConfig({
       APP_ORIGIN: baseURL,
       ADMIN_PASSWORD: "",
       SIM_FLEET: "600",
+      SIM_PROFILE: "scheduled",
+      SIM_GPS_PERCENT: "100",
       NETWORK_PATH: "",
       WEB_ROOT: "frontend/dist",
     },

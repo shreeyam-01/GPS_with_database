@@ -147,8 +147,8 @@ function snapshotFile(action: "backup" | "restore", from: string, to: string) {
 }
 
 async function rehearse(dir: string, full: boolean) {
-  // 155 minutes covers the longest pilot circuit (S9) plus a margin.
-  const rounds = full ? 930 : 6;
+  // Allow three minutes beyond the longest circuit, including new corridors.
+  let rounds = 6;
   const backup = join(dir, "backup.sqlite");
   const restored = join(dir, "restored");
   const reports: Reports = new Map();
@@ -159,7 +159,11 @@ async function rehearse(dir: string, full: boolean) {
     const { units, session } = await provision(request, index);
     const coverage: Coverage = { previous: new Map(), turns: new Set(), boardings: new Set() };
     const expected = units.reduce((n, u) => n + 2 * (u.schedule.line.stops.length - 1), 0);
-    if (full) console.log(`Full drive: 155 minutes, ${expected} scheduled boarding positions.`);
+    if (full) {
+      const minutes = Math.ceil(Math.max(...units.map((u) => u.schedule.cycle)) / 60) + 3;
+      rounds = minutes * 6;
+      console.log(`Full drive: ${minutes} minutes, ${expected} scheduled boarding positions.`);
+    }
     await send(request, units, reports);
     const first = await verify(request, index, units, reports, coverage);
     const initial = new Map(first.vehicles.map((v) => [v.id, v.point]));
@@ -185,8 +189,8 @@ async function rehearse(dir: string, full: boolean) {
       const board = departures(index, vehicles, time);
       const options = directRoutes(index, board, "koteshwor", "tinkune");
       check(
-        options.length === 4 && options.some((option) => option.rides.length),
-        "Expected four direct services and a timed departure at Koteshwor",
+        options.length === 6 && options.some((option) => option.rides.length),
+        "Expected six direct services and a timed departure at Koteshwor",
       );
       if (!full) {
         console.log(`Cycle ${round}/${rounds}: ${moved.size} vehicles have moved over one metre.`);

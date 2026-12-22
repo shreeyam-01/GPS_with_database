@@ -45,6 +45,8 @@ function verify(db: Database, demo: boolean) {
   // Only initialize a disposable reference. Opening the input with openDatabase
   // would migrate v1 or silently initialize an empty file.
   using reference = openDatabase(":memory:", demo);
+  if (version < 8) reference.exec("DROP TABLE traffic");
+  if (version < 7) reference.exec("DROP TABLE contributions");
   if (version < 6) reference.exec("DROP TABLE suggestions; DROP TABLE suggestion_boxes");
   if (version < 5) reference.exec("ALTER TABLE vehicles DROP COLUMN mode");
   if (version < 4) reference.exec("ALTER TABLE fixes DROP COLUMN shape_version");

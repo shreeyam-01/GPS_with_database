@@ -120,11 +120,13 @@ test("an operator checks each direction before registering on a fixed route", as
   const line = page.getByRole("button", { name: /^B1 Ratna Park .* Bhaktapur/ });
   await expect(line).toContainText("15 assigned");
   await expect(line).toContainText("15 live");
-  await expect(page.getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByRole("listitem")).toHaveCount(5);
   await expect(page.getByRole("button", { name: /^B12 Ratna Park .* Banepa/ })).toBeVisible();
   await expect(
     page.getByRole("button", { name: /^B15 Kalanki .* Tribhuvan Airport/ }),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: /^B20 Ratna Park .* Panauti/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^B21 Ratna Park .* Dhulikhel/ })).toBeVisible();
   await page.getByLabel("Vehicle type").selectOption("tempo");
   await expect(page.getByText("No matches")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();

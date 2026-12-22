@@ -127,7 +127,7 @@ function useSession() {
       throw new Error(capacityMessage);
     }
     if (user) return save.mutateAsync({ username: user.username, before: preferences, changes });
-    if (!session) {
+    if (!session && !(query.isError && !navigator.onLine)) {
       setSaveError("Couldn’t confirm your account. Try again.");
       throw new Error(fallback);
     }

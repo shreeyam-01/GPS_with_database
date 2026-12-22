@@ -4,10 +4,22 @@ import { routes, stops } from "@aayo/transit/network";
 import { z } from "zod";
 import { displayText, identifier } from "./validation";
 
-export const pilot: Catalogue = { source: "pilot", routes, stops };
+export const pilot: Catalogue = {
+  source: "pilot",
+  routes: routes.map((route) => ({
+    ...route,
+    frequency: {
+      min: route.mode === "tempo" ? 5 : 8,
+      max: route.mode === "tempo" ? 12 : 20,
+      note: "Example daytime spacing in either direction. Allow longer outside busy hours.",
+      noteNe: "दुवै दिशामा दिनको नमुना अन्तराल। कम चापको समयमा बढी समय लाग्न सक्छ।",
+    },
+  })),
+  stops,
+};
 
 // The bundled map bounds are narrower than the allowed GPS reporting area.
-const point = z.tuple([z.number().min(85.17).max(85.53), z.number().min(27.54).max(27.83)]);
+const point = z.tuple([z.number().min(85.17).max(85.57), z.number().min(27.54).max(27.83)]);
 const label = displayText.max(80);
 const stop = z.strictObject({
   id: identifier,
@@ -48,6 +60,15 @@ const route = z.strictObject({
   mode: z.enum(["bus", "micro", "tempo", "minibus"]),
   fare: z.number().int().min(0).max(5000),
   speed: z.number().min(5).max(80),
+  frequency: z
+    .strictObject({
+      min: z.number().int().min(1).max(1440),
+      max: z.number().int().min(1).max(1440),
+      note: displayText.max(160).regex(/[A-Za-z]/),
+      noteNe: displayText.max(160).regex(/[\u0900-\u097f]/),
+    })
+    .refine((f) => f.max >= f.min, "Maximum interval must be at least the minimum.")
+    .optional(),
   boarding: z.array(boarding).min(1).max(198).optional(),
 });
 const schema = z.strictObject({

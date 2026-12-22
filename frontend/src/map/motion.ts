@@ -5,6 +5,7 @@ import {
   type Line,
   metres,
   SIM_STOP_EPSILON,
+  scheduledUnit,
   type TrackedVehicle,
   TURN_SECONDS,
 } from "@aayo/transit";
@@ -22,7 +23,12 @@ function ahead(line: Line, distance: number, direction: number, tolerance: numbe
 /** Only simulator units have a known speed, dwell and path between reports.
  * Keep the actual fix time; never feed a display position back into the planner. */
 export function demoAt(line: Line, fix: TrackedVehicle, time: number): TrackedVehicle {
-  if (!fix.simulated || fix.offRoute || time <= fix.recordedAt || time - fix.recordedAt > FRESH_MS)
+  if (
+    !scheduledUnit(fix) ||
+    fix.offRoute ||
+    time <= fix.recordedAt ||
+    time - fix.recordedAt > FRESH_MS
+  )
     return fix;
   // A late poll must not rewind a fresh vehicle to its last reported stop.
   const now = Math.min(time, fix.recordedAt + horizon);
@@ -127,7 +133,7 @@ export function demoMotion(
   size: Size,
 ) {
   const until = Math.min(now + POLL_MS, unit.recordedAt + horizon);
-  if (!unit.simulated || unit.offRoute || until <= now || now < unit.recordedAt) return;
+  if (!scheduledUnit(unit) || unit.offRoute || until <= now || now < unit.recordedAt) return;
   const leave = unit.speed ? now : Math.max(now, unit.departAt ?? until);
   if (leave >= until) return;
   // An interpolated position can be arbitrarily close to the next stop.
@@ -161,8 +167,8 @@ export function observedMotion(
 ) {
   const elapsed = to.recordedAt - from.recordedAt;
   if (
-    from.simulated ||
-    to.simulated ||
+    scheduledUnit(from) ||
+    scheduledUnit(to) ||
     from.offRoute ||
     to.offRoute ||
     from.id !== to.id ||

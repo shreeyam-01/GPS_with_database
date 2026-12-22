@@ -16,7 +16,7 @@ export function screen(point: Point, view: Camera, size: Size): XY {
   };
 }
 const min = world([85.17, 27.83]);
-const max = world([85.53, 27.54]);
+const max = world([85.57, 27.54]);
 
 /** The GPS service accepts a wider area than the locally drawn streets. */
 export function inMap(point: Point) {
