@@ -10,9 +10,12 @@ export const client = new QueryClient({
 
 type Data = { network: Network; live: Snapshot; session: Session };
 let worker: Worker | undefined;
+let workerVersion: string | undefined;
 async function previewPositions(signal: AbortSignal) {
+  if (!navigator.onLine) throw new Error("Positions unavailable offline");
   const network = await client.ensureQueryData(networkQuery);
   signal.throwIfAborted();
+  const initialize = !worker || network.version !== workerVersion;
   worker ??= new Worker(new URL("./preview.worker.ts", import.meta.url), {
     type: "module",
   });
@@ -30,7 +33,8 @@ async function previewPositions(signal: AbortSignal) {
       signal.removeEventListener("abort", fail);
       resolve(data);
     };
-    current.postMessage({ network, now: Date.now() });
+    current.postMessage({ network: initialize ? network : undefined, now: Date.now() });
+    workerVersion = network.version;
   });
 }
 async function read<K extends keyof Data>(key: K, signal: AbortSignal): Promise<Data[K]> {

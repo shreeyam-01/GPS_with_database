@@ -51,13 +51,13 @@ import { LineDetails } from "./LineDetails";
 import { useLanguage } from "./language";
 import { Nearby, nearbyStops, type RiderLocation } from "./Nearby";
 import { riderLink, useNavigation } from "./navigation";
-import { useFeed, useNetwork } from "./network";
+import { useDepartureTimer, useFeed, useNetwork } from "./network";
 import { PinPicker } from "./PinPicker";
 import { Planner } from "./Planner";
 import { Modal, Search, type SearchFor } from "./Search";
 import { StopBoard } from "./StopBoard";
 import type { Tab } from "./tabs";
-import { accessibleBoard, type Walk, walk } from "./walk";
+import { accessibleBoard, accessMs, type Walk, walk } from "./walk";
 import "./rider.css";
 
 const tabs = [
@@ -86,6 +86,7 @@ export function Rider() {
   const live = useFeed(index);
   const { tab, selection, go } = useNavigation();
   const [pin, setPin] = useState<"from" | "to">();
+  const [nearbyOrigin, setNearbyOrigin] = useState<Walk>();
   const [walks, setWalks] = useState<{ from?: Walk; to?: Walk }>({});
   const start = tab === "/plan" && walks.from?.stop.id === selection.from ? walks.from : undefined;
   const finish = tab === "/plan" && walks.to?.stop.id === selection.to ? walks.to : undefined;
@@ -94,6 +95,8 @@ export function Rider() {
     [start, live.board, live.now],
   );
   const feed = start ? { ...live, board } : live;
+  const first = start && board.get(start.stop.id)?.[0];
+  useDepartureTimer(live, start && first ? first.at - accessMs(start) : undefined);
   const walking = useMemo(() => [start, finish].filter((w): w is Walk => !!w), [start, finish]);
   useEffect(() => {
     if (tab !== "/plan") setWalks({});
@@ -315,11 +318,11 @@ export function Rider() {
   }, [warning]);
   // A slow permission prompt must not replace a new selection or opener.
   useEffect(() => {
-    if (search || info || coverage) {
+    if (search || info || coverage || pin) {
       locationRequest.current++;
       setLocating(false);
     }
-  }, [search, info, coverage]);
+  }, [search, info, coverage, pin]);
   useEffect(
     () => () => {
       locationRequest.current++;
@@ -335,6 +338,7 @@ export function Rider() {
     setSearch(null);
     setFilter(undefined);
     if (target === "any") {
+      setNearbyOrigin(access);
       setSheet("normal");
       go("/", { stop: s.id });
     } else {
@@ -411,6 +415,7 @@ export function Rider() {
     setOutside(undefined);
     if (locating) return;
     setLocation(undefined);
+    setNearbyOrigin(undefined);
     if (!navigator.geolocation) {
       setNotice(t("Location requires a secure browser connection.", "सुरक्षित ब्राउजर जडान आवश्यक छ।"));
       return;
@@ -717,6 +722,7 @@ export function Rider() {
                 nearby={() => setNearby("any")}
                 distance={location ? metres(location.point, stop.point) : undefined}
                 plan={() => {
+                  setWalks({ from: nearbyOrigin?.stop === stop ? nearbyOrigin : undefined });
                   setSheet("full");
                   go("/plan", { from: stop.id });
                 }}

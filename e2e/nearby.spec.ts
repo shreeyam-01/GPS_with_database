@@ -54,9 +54,34 @@ test("a rider close to a stop can compare alternatives without sharing location 
   await nearby.getByRole("button", { name: /^Patan .*174 m/ }).click();
   await expect(page).toHaveURL("/?stop=patan");
   await expect(page.getByText("174 m", { exact: true })).toBeVisible();
+  await button(page.getByRole("complementary"), "Where to?").click();
+  await expect(page.locator(".walk-summary")).toContainText("Walk to Patan · 174 m · ~3 min");
+  await page.goBack();
+  await expect(page).toHaveURL("/?stop=patan");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Patan", exact: true })).toBeVisible();
   await expect(page.getByText("174 m", { exact: true })).toHaveCount(0);
+});
+
+test("a pending location lookup cannot replace a manual starting pin", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.geolocation.getCurrentPosition = (done) => {
+      window.addEventListener("deliver", () =>
+        done({
+          coords: { latitude: 27.66708, longitude: 85.32264, accuracy: 5 },
+        } as GeolocationPosition),
+      );
+    };
+  });
+  await page.goto("/plan");
+  const panel = page.getByRole("complementary");
+  await button(panel, "Find my nearest stop").click();
+  await expect(page.getByRole("status")).toContainText("Getting your location");
+  await button(panel, "Pin your starting point").click();
+  await page.evaluate(() => window.dispatchEvent(new Event("deliver")));
+  await button(page.getByRole("dialog"), "Close").click();
+  await expect(page).toHaveURL("/plan");
+  await expect(button(panel, "Starting stop")).toBeVisible();
 });
 
 test("asking again for the nearest stop uses the new position immediately", async ({

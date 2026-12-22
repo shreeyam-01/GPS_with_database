@@ -73,6 +73,11 @@ jobs:
       - run: bun run build:server
       - run: bunx playwright install --with-deps ${{ matrix.project == 'phone' && 'chromium' || matrix.project }}
       - run: bun run test:e2e --project=${{ matrix.project }}
+      - name: Check the static site and saved journeys offline
+        if: matrix.project == 'chromium'
+        run: |
+          bun run build:pages
+          bun run test:pages
 
   windows:
     name: Standalone Windows demo and Edge

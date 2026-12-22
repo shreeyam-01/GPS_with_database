@@ -26,6 +26,7 @@
     "test:unit": "bun test packages backend frontend/src",
     "test:journeys": "bun tools/check-journeys.ts",
     "test:e2e": "playwright test",
+    "test:pages": "playwright test --config tools/pages.config.ts",
     "smoke:live": "bun tools/live-smoke.ts",
     "rehearse": "bun tools/rehearse.ts",
     "smoke:portable": "bun tools/portable-smoke.ts",

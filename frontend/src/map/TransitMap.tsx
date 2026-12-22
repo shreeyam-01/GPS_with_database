@@ -146,10 +146,14 @@ export function TransitMap(props: Props) {
       const unit = clock && index.demo ? demoAt(line, vehicle, serverNow(clock)) : vehicle;
       return follow(unit, size, previous);
     }
-    if (walks?.length)
+    // While choosing the other end, keep nearby stops in view even if the
+    // GPS fix and the selected stop are only a few metres apart.
+    if (walks?.length && origin && destination)
       return fit(
         [
-          ...walks.flatMap((w) => [w.point, w.stop.point]),
+          origin.point,
+          destination.point,
+          ...walks.map((w) => w.point),
           ...(journey ? paths.flatMap((p) => p.points) : []),
         ],
         size,
@@ -167,7 +171,10 @@ export function TransitMap(props: Props) {
     if (stop) return fit([stop.point], size, size.width < 640 ? 0.118 : 0.136);
     if (origin || destination)
       return fit(
-        [origin, destination].flatMap((s) => (s ? [s.point] : [])),
+        [
+          ...[origin, destination].flatMap((s) => (s ? [s.point] : [])),
+          ...(walks ?? []).map((w) => w.point),
+        ],
         size,
         0.17,
         Boolean(origin && destination),

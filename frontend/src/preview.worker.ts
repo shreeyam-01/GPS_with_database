@@ -82,9 +82,13 @@ function start(network: Network) {
   };
 }
 let read: ReturnType<typeof start> | undefined;
+let catalogue: Network | undefined;
 let previous = 0;
-self.onmessage = ({ data }: { data: { now: number; network: Network } }) => {
-  if (!read || data.now < previous || data.now - previous > 120000) read = start(data.network);
+self.onmessage = ({ data }: { data: { now: number; network?: Network } }) => {
+  if (data.network) catalogue = data.network;
+  if (!catalogue) throw new Error("Missing network");
+  if (data.network || !read || data.now < previous || data.now - previous > 120000)
+    read = start(catalogue);
   previous = data.now;
   self.postMessage(read(previous));
 };

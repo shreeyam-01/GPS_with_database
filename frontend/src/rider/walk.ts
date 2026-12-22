@@ -6,10 +6,12 @@ export function walk(point: Point, stop: Stop): Walk {
   return { point, stop, metres: distance, minutes: Math.ceil(distance / 70) };
 }
 
+export const accessMs = (start: Walk) => (start.minutes + 2) * 60000;
+
 // Apply the same boarding cutoff to the planner, map and alternative vehicles.
 // Leave other stops untouched so a transfer still uses its own arrival time.
 export function accessibleBoard(board: Board, start: Walk, now: number) {
-  const ready = now + (start.minutes + 2) * 60000;
+  const ready = now + accessMs(start);
   const copy = new Map(board);
   copy.set(
     start.stop.id,

@@ -70,9 +70,8 @@ export function Planner({
   onRide,
   onContinue,
 }: Props) {
-  const { t, name, changeAt, mode, time, min, money, when } = useLanguage();
+  const { t, name, changeAt, mode, time, min, money, when, distance } = useLanguage();
   const { loading, now, board } = feed;
-  const { distance } = useLanguage();
   const arrivalWalk = (finish?.minutes ?? 0) * 60000;
   const onFoot =
     from && to && from === to && (start || finish)
@@ -163,6 +162,9 @@ export function Planner({
           )}
           {finish && walking(finish, true)}
           <p>
+            {start &&
+              onFoot === undefined &&
+              t("Allow two extra minutes to board. ", "चढ्न दुई मिनेट थप राख्नुहोस्। ")}
             {t(
               "Straight-line estimates. Check crossings. Only stops are saved.",
               "सिधा दूरीको अनुमान। बाटो काट्ने ठाउँ जाँच्नुहोस्। बिसौनी मात्र सुरक्षित हुन्छन्।",

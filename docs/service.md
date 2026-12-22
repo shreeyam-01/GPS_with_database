@@ -142,6 +142,9 @@ Positions can differ between sessions. There is no shared backend on Pages.
 The contribution form downloads a draft locally; it cannot send reports.
 Open the map before saving the offline package and bookmark the planner
 link for offline use. Precise pin coordinates stay out of URLs and saved trips.
+After building, run `bun run test:pages` with Python 3 and Playwright Chromium
+installed to check the hosted paths, roster, draft form and offline trips at
+phone and desktop widths.
 
 ## Before opening a public site
 

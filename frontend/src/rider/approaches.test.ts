@@ -11,6 +11,7 @@ import {
 } from "@aayo/transit";
 import { routes, stops } from "@aayo/transit/network";
 import { approaches, lineRides } from "./approaches";
+import { accessibleBoard, accessMs, walk } from "./walk";
 
 const now = Date.UTC(2026, 0, 1);
 const index = indexNetwork({
@@ -33,6 +34,42 @@ function before(line: Line, id: string, stop: string, metres = 100): TrackedVehi
     ...along(line, distance),
   };
 }
+
+test("a walk excludes early departures from the planner, map and replacement rides", () => {
+  const line = index.lines.get("B1");
+  const stop = index.stops.get("koteshwor");
+  if (!line || !stop) throw new Error("Missing B1 stop");
+  const start = walk([stop.point[0] + 0.001, stop.point[1]], stop);
+  expect(start.minutes).toBe(2);
+  expect(accessMs(start)).toBe(240000);
+  const to = line.stops.at(-1)?.id;
+  if (!to) throw new Error("Missing destination");
+  const raw = departures(
+    index,
+    [before(line, "too-soon", stop.id), before(line, "catchable", stop.id, 2400)],
+    now,
+  );
+  const board = accessibleBoard(raw, start, now);
+  expect(raw.get(stop.id)).toHaveLength(2);
+  expect(board.get(to)).toBe(raw.get(to));
+  const [trip] = plan(index, board, stop.id, to, now);
+  const direct = directRoutes(index, board, stop.id, to);
+  expect(trip.legs[0].vehicleId).toBe("catchable");
+  expect([...approaches(trip, direct, board).keys()]).toEqual(["catchable"]);
+  const selection = {
+    from: stop.id,
+    to,
+    boarding: stop.id,
+    alight: to,
+    line: "B1",
+    reverse: false,
+  };
+  expect([...(lineRides(index, board, now, line, selection)?.keys() ?? [])]).toEqual(["catchable"]);
+  const cutoff = trip.legs[0].departure;
+  if (!cutoff) throw new Error("Missing departure");
+  expect(accessibleBoard(raw, start, cutoff - accessMs(start)).get(stop.id)).toHaveLength(1);
+  expect(accessibleBoard(raw, start, cutoff - accessMs(start) + 1).get(stop.id)).toHaveLength(0);
+});
 
 test("without a full connection, show every current ride to the first change only", () => {
   const valley = indexNetwork({ stops, routes, demo: true });
