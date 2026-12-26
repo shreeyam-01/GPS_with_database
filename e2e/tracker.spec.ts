@@ -4,6 +4,17 @@ import type { Fleet, Network, Snapshot } from "../packages/transit/src";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
+test("a fleet using mutual TLS offers only pairing on the phone", async ({ page }) => {
+  await page.route("**/api/network", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...(await response.json()), pairingOnly: true } });
+  });
+  await page.goto("/tracker");
+  await expect(page.getByLabel("Pairing code")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use a device token" })).toHaveCount(0);
+  await expect(page.getByLabel("Device token")).toHaveCount(0);
+});
+
 test("only an explicit foreground fleet session publishes phone readings", async ({
   page,
   context,
@@ -85,10 +96,20 @@ test("only an explicit foreground fleet session publishes phone readings", async
     }
     await enter();
     expect(await counts()).toEqual([0, 0]);
+    await page.setViewportSize({ width: 640, height: 320 });
     await start.click();
-    await expect(stop).toBeInViewport();
+    const status = page.getByRole("status");
+    await expect(status).toBeFocused();
+    await expect(status).toBeInViewport({ ratio: 0.99 });
+    await expect(stop).toBeInViewport({ ratio: 0.99 });
+    const scroller = page.locator("main > div").first();
+    await scroller.evaluate((el) => {
+      el.scrollTop = 0;
+    });
     await sample(500, 5, 90);
     await expect(page.getByRole("status")).toContainText("accuracy");
+    await expect(scroller).toHaveJSProperty("scrollTop", 0);
+    await expect(stop).toBeInViewport({ ratio: 0.99 });
     await sample(4, 0, null);
     await expect(page.getByRole("status")).toContainText("direction");
     // Some phones provide a numeric heading even at rest. Wait for motion.
@@ -140,6 +161,8 @@ test("only an explicit foreground fleet session publishes phone readings", async
     await page.clock.setFixedTime(new Date(Date.now() + 61_000));
     await sample(4, 5, 90);
     await stop.click();
+    await expect(status).toBeFocused();
+    await expect(status).toBeInViewport({ ratio: 0.99 });
     await expect(key).toHaveValue("");
     expect(await counts()).toEqual([1, 1]);
     await enter();

@@ -39,6 +39,26 @@ function tracked(line: Line, distance: number, direction: 1 | -1 = 1): TrackedVe
   };
 }
 
+test("a focused stop shows exactly its full-board departures, including turns", () => {
+  const vehicles = [...index.lines.values()].flatMap((line) =>
+    ([1, -1] as const).flatMap((direction) => {
+      const unit = tracked(line, line.length / 2, direction);
+      const id = `${line.route.id}-${direction}`;
+      return [
+        { ...unit, id },
+        { ...unit, simulated: true, id: `demo-${id}` },
+      ];
+    }),
+  );
+  const full = departures(index, vehicles, now);
+  for (const { id } of stops) {
+    const board = departures(index, vehicles, now, id);
+    expect(board.size).toBe(Number(full.has(id)));
+    expect(board.get(id)).toEqual(full.get(id));
+  }
+  expect(departures(index, vehicles, now, "missing").size).toBe(0);
+});
+
 describe("map matching", () => {
   test("round-trips points and headings on every corridor", () => {
     for (const line of index.lines.values()) {

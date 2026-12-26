@@ -1,9 +1,10 @@
 import type { Device, Fleet, FleetVehicle, Network, PairingCode } from "@aayo/transit";
 import { Check, Copy, Cpu, KeyRound, Smartphone, Trash2 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { RecordChanged, request, SessionExpired } from "./api";
 import { Pairing } from "./Pairing";
 import { VehicleRoute } from "./Routes";
+import { useFormDialog } from "./useFormDialog";
 
 export type Edit =
   | { kind: "vehicle"; vehicle?: FleetVehicle; routeId?: string }
@@ -48,8 +49,10 @@ export function Editor({
   const [pending, setPending] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [token, setToken] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
-  const title = useRef<HTMLHeadingElement>(null);
+  const { dialog, title, backTo } = useFormDialog(
+    token ? "token" : (pairing?.expiresAt ?? confirm),
+    error,
+  );
   const assigned = vehicle && fleet.devices.find((d) => d.vehicleId === vehicle.id);
   const taken = new Set(fleet.devices.filter((d) => d.id !== device?.id).map((d) => d.vehicleId));
   const reassigned = device && (device.vehicleId ?? "") !== vehicleId;
@@ -58,17 +61,6 @@ export function Editor({
   const canPair = device?.enabled && enabled && !reassigned && !!vehicleId;
   const linked = fleet.vehicles.find((v) => v.id === vehicleId);
   const current = fleet.devices.find((d) => d.id === device?.id);
-  useLayoutEffect(() => {
-    const node = dialog.current;
-    node?.showModal();
-    return () => node?.close();
-  }, []);
-  useEffect(() => {
-    if (confirm || token || error || pairing) {
-      title.current?.focus();
-      if (dialog.current) dialog.current.scrollTop = 0;
-    }
-  }, [confirm, token, error, pairing]);
 
   async function submit(action: Action) {
     setError("");
@@ -143,9 +135,10 @@ export function Editor({
   function cancel() {
     if (conflict) onConflict();
     else if (confirm) {
+      backTo.current =
+        confirm !== "save" ? confirm : reroute ? "route" : reassigned ? "vehicle" : "enabled";
       setConfirm(undefined);
       setError("");
-      title.current?.focus();
     } else close();
   }
   const heading = conflict
@@ -178,7 +171,9 @@ export function Editor({
       </h2>
       {conflict ? (
         <>
-          <p role="alert">{error}</p>
+          <p role="alert" tabIndex={-1}>
+            {error}
+          </p>
           <div className="aa-footer">
             <button type="button" className="aa-primary" onClick={onConflict}>
               Refresh fleet
@@ -323,6 +318,7 @@ export function Editor({
                       Assigned vehicle
                       <select
                         aria-label="Assigned vehicle"
+                        name="vehicle"
                         aria-describedby="aa-vehicle-help"
                         value={vehicleId}
                         required={browser}
@@ -338,14 +334,13 @@ export function Editor({
                             </option>
                           ))}
                       </select>
-                      <small id="aa-vehicle-help">
-                        Only vehicles without another device are available.
-                      </small>
+                      <small id="aa-vehicle-help">Only vehicles without another device.</small>
                     </label>
                     {device && (
                       <label className="aa-check">
                         <input
                           type="checkbox"
+                          name="enabled"
                           checked={enabled}
                           onChange={(e) => setEnabled(e.target.checked)}
                         />
@@ -366,7 +361,7 @@ export function Editor({
                             ? `Access expires ${new Date(current.senderExpiresAt).toLocaleString("en-US", { timeZone: "Asia/Kathmandu" })} NPT. Disable this device to revoke access.`
                             : "Issue a one-time code to pair a GPS sender on this assignment."}
                         </p>
-                        <button type="button" onClick={() => submit("pair")}>
+                        <button type="button" name="pair" onClick={() => submit("pair")}>
                           <Smartphone />
                           {current?.pairingExpiresAt ? "Replace code" : "Pair sender"}
                         </button>
@@ -380,7 +375,7 @@ export function Editor({
                 {existing && (
                   <div className="aa-actions">
                     {device && (
-                      <button type="button" onClick={() => submit("rotate")}>
+                      <button type="button" name="rotate" onClick={() => submit("rotate")}>
                         <KeyRound />
                         Rotate token
                       </button>
@@ -388,6 +383,7 @@ export function Editor({
                     <button
                       type="button"
                       className="aa-danger"
+                      name="delete"
                       disabled={!!assigned}
                       onClick={() => submit("delete")}
                     >
@@ -398,7 +394,11 @@ export function Editor({
                 )}
               </>
             )}
-            {error && <p role="alert">{error}</p>}
+            {error && (
+              <p role="alert" tabIndex={-1}>
+                {error}
+              </p>
+            )}
             <div className="aa-footer">
               <button type="button" onClick={cancel}>
                 {confirm ? "Back" : "Cancel"}

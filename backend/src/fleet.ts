@@ -449,7 +449,13 @@ export class FleetStore {
     this.revision++;
   }
 
-  ingest(fix: Telemetry, token: string, now: number, expected?: string) {
+  ingest(
+    fix: Telemetry,
+    token: string,
+    now: number,
+    expected?: string,
+    credential: "either" | "hardware" | "paired" = "either",
+  ) {
     const {
       deviceId,
       longitude: lon,
@@ -468,9 +474,16 @@ export class FleetStore {
     // Read the current assignment and commit the point under the same write lock.
     return this.db
       .transaction(() => {
+        // NULL cannot match a hash. Restrict the credential at the same point
+        // as the assignment check, including when a phone just took over.
         const row = this.db
-          .query<Assignment, [string, string, string, number]>(assignmentSql)
-          .get(deviceId, hashed, hashed, now);
+          .query<Assignment, [string, string | null, string | null, number]>(assignmentSql)
+          .get(
+            deviceId,
+            credential === "paired" ? null : hashed,
+            credential === "hardware" ? null : hashed,
+            now,
+          );
         if (!row) throw new Problem(401, "Invalid or disabled device.");
         if (expected !== undefined && expected !== `"${row.revision}"`)
           throw new Problem(409, "The device assignment changed.");
@@ -551,27 +564,34 @@ export class FleetStore {
 
   snapshot(now: number): Snapshot {
     const rows = this.db.query<Row, [number]>(snapshotSql).all(now - EXPIRE_MS);
-    const speeds = conditions(this.db, this.network.version, now);
+    const speeds = rows.some((v) => !v.offRoute && !this.departures.has(v.id))
+      ? conditions(this.db, this.network.version, now)
+      : undefined;
     return {
       time: now,
       networkVersion: this.network.version,
-      vehicles: rows.map(({ lon, lat, offRoute, simulated, suggestionBox, ...vehicle }) => ({
-        ...vehicle,
-        suggestionBox: suggestionBox ?? undefined,
-        distance: Math.round(vehicle.distance * 1000) / 1000,
-        point: [lon, lat],
-        offRoute: Boolean(offRoute),
-        simulated: Boolean(simulated),
-        unscheduled: simulated && !this.departures.has(vehicle.id) ? true : undefined,
-        traffic:
-          offRoute || this.departures.has(vehicle.id)
-            ? undefined
-            : speeds.get(`${vehicle.routeId}:${vehicle.direction}`),
-        departAt:
-          simulated && vehicle.speed === 0
-            ? this.departures.get(vehicle.id)?.(vehicle.recordedAt)
-            : undefined,
-      })),
+      // Explicit public fields avoid copying the rest of each SQL row twice
+      // and keep later additions to the query out of the rider response.
+      vehicles: rows.map((v) => {
+        const schedule = this.departures.get(v.id);
+        return {
+          id: v.id,
+          name: v.name,
+          routeId: v.routeId,
+          recordedAt: v.recordedAt,
+          speed: v.speed,
+          heading: v.heading,
+          distance: Math.round(v.distance * 1000) / 1000,
+          direction: v.direction,
+          suggestionBox: v.suggestionBox ?? undefined,
+          point: [v.lon, v.lat],
+          offRoute: Boolean(v.offRoute),
+          simulated: Boolean(v.simulated),
+          unscheduled: v.simulated && !schedule ? true : undefined,
+          traffic: v.offRoute || schedule ? undefined : speeds?.get(`${v.routeId}:${v.direction}`),
+          departAt: v.simulated && v.speed === 0 ? schedule?.(v.recordedAt) : undefined,
+        };
+      }),
     };
   }
 

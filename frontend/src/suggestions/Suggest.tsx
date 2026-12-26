@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, LockKeyhole, MailX, Send } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { type Back, BackAction, Page } from "../account/Page";
-import { focusHeading } from "../focus";
+import { focusHeading, showFeedback } from "../focus";
 import { useLanguage } from "../rider/language";
 import { riderLink } from "../rider/navigation";
 import { Loader, useNetwork } from "../rider/network";
@@ -248,7 +248,7 @@ function Write({ box, back }: { box: SuggestionBox; back: Back }) {
             )}
           </p>
           {state !== "ready" && !busy && (
-            <p role="alert" className="font-medium text-red-800">
+            <p ref={showFeedback} role="alert" className="font-medium text-red-800">
               {state === "invalid"
                 ? t("Write a short note in plain text.", "छोटो र सरल सुझाव लेख्नुहोस्।")
                 : state === "unsupported"

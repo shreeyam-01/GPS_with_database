@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { reveal } from "../focus";
 import { RoutePreview } from "../map/RoutePreview";
 import { useNetwork } from "../rider/network";
 import { normalizeQuery } from "../search";
@@ -20,6 +21,7 @@ const names: Record<Mode, string> = {
   minibus: "Minibus",
 };
 type VehicleType = Mode | "";
+export type RouteVisit = { id: string; query: string; filter: VehicleType };
 
 function Types({
   id,
@@ -66,8 +68,8 @@ export function RouteSummary({ line }: { line: Line }) {
       <div>
         <strong>{endpoints(line)}</strong>
         <small>
-          {names[route.mode]} · {stops.length} stops · {(length / 1000).toFixed(1)} km · Rs{" "}
-          {route.fare}
+          {names[route.mode]} · {stops.length} stops · {(length / 1000).toFixed(1)}&nbsp;km ·{" "}
+          Rs&nbsp;{route.fare}
         </small>
       </div>
     </div>
@@ -105,6 +107,7 @@ export function VehicleRoute({
         Fixed route
         <select
           aria-label="Route"
+          name="route"
           required
           value={routeId}
           onChange={(e) => {
@@ -230,11 +233,22 @@ export function Routes({
   live,
   add,
   view,
-}: Actions & { vehicles: FleetVehicle[]; live: Set<string> }) {
+  visit,
+}: {
+  vehicles: FleetVehicle[];
+  live: Set<string>;
+  add: Actions["add"];
+  view: (visit: RouteVisit) => void;
+  visit?: RouteVisit;
+}) {
   const { index } = useNetwork();
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<VehicleType>("");
+  const [query, setQuery] = useState(visit?.query ?? "");
+  const [filter, setFilter] = useState<VehicleType>(visit?.filter ?? "");
   const [selected, setSelected] = useState("");
+  const previous = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    reveal(previous.current);
+  }, []);
   const line = index.lines.get(selected);
   const needle = normalizeQuery(query);
   const lines = Array.from(index.lines.values()).filter(
@@ -270,7 +284,10 @@ export function Routes({
         </label>
         <Types value={filter} change={setFilter} />
       </div>
-      <p>Open a fixed route to check both directions or add a vehicle.</p>
+      <p>
+        {lines.length} {lines.length === 1 ? "route" : "routes"} · Open a route to check both
+        directions or add a vehicle.
+      </p>
       {lines.length ? (
         <ul className="aa-lines">
           {lines.map((item) => {
@@ -281,6 +298,7 @@ export function Routes({
               <li key={id}>
                 <button
                   type="button"
+                  ref={id === visit?.id ? previous : undefined}
                   aria-haspopup="dialog"
                   aria-label={`${code} ${endpoints(item)} · ${names[item.route.mode]} · ${status}`}
                   onClick={() => setSelected(id)}
@@ -316,7 +334,7 @@ export function Routes({
             setSelected("");
             add(id);
           }}
-          view={view}
+          view={(id) => view({ id, query, filter })}
           close={() => setSelected("")}
         />
       )}

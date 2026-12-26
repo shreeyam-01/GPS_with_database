@@ -6,6 +6,9 @@
 
 [Open Aayo](https://shreyam1008.github.io/aayo/) · [नेपाली](https://shreyam1008.github.io/aayo/ne.html) · [Plan a trip](https://shreyam1008.github.io/aayo/app.html#/plan)
 
+[**120,000 rider feeds and 300 GPS devices for one minute on local HTTPS**](#how-many-riders-and-gps-devices) ·
+[**5,000 GPS reports/s in a separate test**](docs/capacity.md#retest-with-compact-full-fleets)
+
 In **Plan trip**, pin your starting point and destination. Search near a stop
 or move the pin, then choose a boarding or alighting stop. Open **Walking
 map** to see the approach. **Straight line** means a mapped path was
@@ -32,8 +35,59 @@ the system for travel.
 [Try a trip](#try-a-trip) · [नेपालीमा यात्रा योजना](docs/windows.md#rider-guide-in-nepali) ·
 [Connect a vehicle](docs/devices.md) ·
 [सञ्चालकका लागि नेपालीमा](docs/devices.md#operator-guide-in-nepali) ·
-[Architecture](docs/architecture.md) · [Deployment](docs/deployment.md) ·
+[Capacity](docs/capacity.md) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment.md) ·
 [Verification](docs/verification.md)
+
+## How many riders and GPS devices?
+
+The busiest one-minute test completed **1.44 million live reads and
+1,800 authenticated GPS reports** with no missed requests. The compiled
+Bun server, SQLite, Caddy and load generator shared **four CPU equivalents
+and an 8 GiB limit**.
+
+| Workload | Rider feeds | Reporting devices | Measured result |
+| --- | ---: | ---: | --- |
+| [Busy map, 60 s](docs/capacity.md#a-minute-of-uninterrupted-updates) | 120,000 | 300 | 24,000 reads/s · 1.18 ms read p95 |
+| [Larger fleet, 60 s](docs/capacity.md#a-minute-of-uninterrupted-updates) | 20,000 | 2,000 | 4,000 reads/s · 1.00 ms read p95 |
+| [Returning readers, 20 s](docs/capacity.md#retesting-the-initial-wave) | 130,000 | 300 | 26,000 reads/s with shared initial cursors · cold start filled the queue |
+| [Larger fleet, 20 s](docs/capacity.md#increasing-riders-and-gps-together) | 30,000 | 2,000 | 6,000 reads/s · response bodies alone used 874 Mbit/s |
+| [GPS write test, 20 s](docs/capacity.md#retest-with-compact-full-fleets) | 1,000 | 50,000 | 5,000 reports/s over loopback HTTP · all 50,000 final timestamps verified |
+
+Each row is a separate local test. Riders refreshed every five seconds over
+shared connections. GPS devices reported every ten seconds. A [separate
+HTTP/2 test](docs/capacity.md#an-edit-with-riders-connected) delivered a
+fleet change to **20,000 open connections** with 300 devices on four CPU
+equivalents. Public riders need no account. Signed-in sessions are capped
+at 4,096, including operators.
+
+**What to test on a real host.** Allow room for new visitors and a full
+refresh after an operator edits the fleet. These targets passed local
+[bandwidth-limited trials](docs/capacity.md#limiting-outbound-traffic)
+and leave 30% of the link in reserve in the sizing model.
+
+| Sustained outbound link | Riders with 300 GPS | Riders with 2,000 GPS |
+| --- | ---: | ---: |
+| 500 Mbit/s, all files from the server | 10,000 | 3,000 |
+| 500 Mbit/s, [90% of immutable bytes served by a cache](docs/capacity.md#serving-immutable-assets-elsewhere) | 18,000 | 4,000 |
+| 1 Gbit/s, all files from the server | 20,000 | 6,000 |
+
+**What made the difference:** the server shares a snapshot across readers
+and sends only changes when possible. With 2,000 vehicles, a [five-second
+update](docs/capacity.md#a-smaller-full-fleet) averaged **17,131 bytes**
+versus **65,131** for ordinary full JSON, both with Brotli. Median map
+refresh on [throttled Chromium](docs/capacity.md#refreshing-a-visible-map)
+fell from **367 to 179 ms**.
+
+The tests used synthetic traffic on Linux. The [full report](docs/capacity.md)
+includes the limits reached, unsuccessful experiments, hosting costs and
+commands to repeat the measurements.
+
+**Real trackers send [HTTPS requests](docs/devices.md#send-a-gps-fix)
+directly.** The live server runs without a simulator. Managed fleets can
+[require mutual TLS](docs/deployment.md#mutual-tls-for-gps-hardware)
+for hardware while phones use one-time pairing codes. A separate
+[GPS test](docs/capacity.md#mutual-tls-and-connection-reuse) verified
+10,230 authenticated uploads with up to 2,000 distinct TLS connections.
 
 ## Run locally
 
@@ -238,6 +292,11 @@ To [follow every vehicle to both terminals](docs/simulation.md#follow-every-vehi
 and check every scheduled stop, run `bun run rehearse --full` instead.
 Allow about 193 minutes.
 
+To check hardware authentication on Linux with Caddy, OpenSSL and
+Python 3.11+, run `bun run build:worker` and `bun run smoke:mtls`.
+The [local test](tools/mtls-smoke.py) creates disposable certificates and sends
+the worker's report through the [GPS proxy](deploy/Caddyfile.gps).
+
 ### Try a private suggestion
 
 1. In a second browser profile, open [the inbox](http://127.0.0.1:3000/inbox)
@@ -305,8 +364,14 @@ See [how a fix reaches the rider](docs/architecture.md#one-gps-report),
 [how to migrate from the Flask starter](docs/architecture.md#moving-from-the-starter),
 and the [verification guide](docs/verification.md) for the full command sequence.
 `bun run check` runs TypeScript and Biome; `bun run test:unit` exercises
-the workspace. [Performance measurements](docs/performance.md) use a
-separate 600-device workload.
+the workspace. After building the site and server, use `bun run capacity 10 300`
+on Linux with systemd and cgroup v2 for an isolated [rider and GPS trial](docs/capacity.md).
+With Caddy and OpenSSL, `bun run capacity 10 300 https-recovery 500`
+adds new guests and a fleet edit on a [simulated 500 Mbit/s link](docs/capacity.md#limiting-outbound-traffic).
+`bun run capacity:replay` checks both web formats against the complete
+fleet and compares SQLite writes in memory and on disk. The
+[600-device benchmark](docs/performance.md#repeat-the-backend-benchmark)
+measures the default full feed separately.
 
 ## Data and notices
 

@@ -85,7 +85,9 @@ svg.lucide {
 }
 .message {
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   align-items: center;
   flex-direction: column;
   gap: 12px;
@@ -100,6 +102,9 @@ svg.lucide {
 .message a {
   color: var(--color-accent);
   text-decoration: underline;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
 }
 .guide-links,
 .route-service {

@@ -22,8 +22,10 @@ function useTrips() {
       localStorage.setItem(key, trips.join(","));
       setFailed(false);
       setTrips(trips);
+      return true;
     } catch {
       setFailed(true);
+      return false;
     }
   }
   return { trips, store, failed };
@@ -59,41 +61,60 @@ export function SavedJourneys() {
   const { t, name } = useLanguage();
   const { index } = useNetwork();
   const { trips, store, failed } = useTrips();
-  if (!trips.length) return null;
+  // Keep the last removed row in place for a one-step undo. The change
+  // takes effect in storage immediately, even when leaving this screen.
+  const [removed, setRemoved] = useState<{ id: string; rows: string[] }>();
+  const rows = removed?.rows ?? trips;
+  if (!rows.length) return null;
   return (
     <>
       <h2 className="section-label">{t("Trips on this device", "यस उपकरणमा राखिएका यात्रा")}</h2>
-      {trips.map((id) => {
+      {rows.map((id) => {
         const [from, to] = id.split(":");
         const a = index.stops.get(from);
         const b = index.stops.get(to);
+        const undo = removed?.id === id;
+        const label =
+          a && b ? `${name(a)} → ${name(b)}` : t("Stop no longer listed", "बिसौनी सूचीमा छैन");
         return (
-          <div key={id} className="mx-4 flex items-center justify-between gap-3">
-            {a && b ? (
+          <div
+            key={id}
+            className="mx-4 flex items-center justify-between gap-3 [overflow-wrap:anywhere]"
+          >
+            {undo ? (
+              <span role="status" className="py-3 text-muted">
+                {t("Removed", "हटाइयो")} · {label}
+              </span>
+            ) : a && b ? (
               <Link
                 className="min-w-0 py-3 font-semibold text-accent"
                 to="/plan"
+                data-item={`trip:${id}`}
                 search={{ from, to }}
               >
-                {name(a)} → {name(b)}
+                {label}
               </Link>
             ) : (
-              <span>{t("Stop no longer listed", "बिसौनी सूचीमा छैन")}</span>
+              <span>{label}</span>
             )}
             <button
               type="button"
-              className="quiet"
+              className="quiet max-w-1/2 shrink-0"
               aria-label={
-                a && b
+                !undo && a && b
                   ? t(
                       `Remove ${name(a)} to ${name(b)}`,
                       `${name(a)} देखि ${name(b)} सम्मको यात्रा हटाउनुहोस्`,
                     )
                   : undefined
               }
-              onClick={() => store(trips.filter((v) => v !== id))}
+              onClick={() => {
+                if (undo) {
+                  if (store(rows)) setRemoved(undefined);
+                } else if (store(trips.filter((v) => v !== id))) setRemoved({ id, rows: trips });
+              }}
             >
-              {t("Remove", "हटाउनुहोस्")}
+              {undo ? t("Undo", "फिर्ता ल्याउनुहोस्") : t("Remove", "हटाउनुहोस्")}
             </button>
           </div>
         );

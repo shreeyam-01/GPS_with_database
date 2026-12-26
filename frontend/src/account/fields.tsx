@@ -1,5 +1,6 @@
 import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { useState } from "react";
+import { showFeedback } from "../focus";
 import { useOnline } from "../online";
 import { useLanguage } from "../rider/language";
 
@@ -98,11 +99,11 @@ export function useAction() {
       {t("Reconnect to use your account.", "खाता प्रयोग गर्न इन्टरनेट जोड्नुहोस्।")}
     </p>
   ) : failure ? (
-    <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">
+    <p ref={showFeedback} role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">
       {t(failure, errors[failure] ?? failure)}
     </p>
   ) : success ? (
-    <p role="status" className="rounded-xl bg-emerald-50 p-3 text-emerald-900">
+    <p ref={showFeedback} role="status" className="rounded-xl bg-emerald-50 p-3 text-emerald-900">
       {success}
     </p>
   ) : null;

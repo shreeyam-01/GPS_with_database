@@ -139,6 +139,8 @@ test("an untracked line keeps its roster and frequency without offering a vehicl
   await expect(page.getByRole("table")).toContainText("Rs 33");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page).toHaveURL("/routes?line=B20");
+  await expect(page.getByRole("link", { name: "Fare rules & concessions" })).toBeFocused();
+  await expect(page.getByText(/Without GPS: Local bus/)).toBeVisible();
   await page.goto("/fares");
   await expect(page.getByRole("link", { name: "Map", exact: true })).toHaveAttribute("href", "/");
   await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);

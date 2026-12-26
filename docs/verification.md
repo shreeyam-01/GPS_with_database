@@ -4,15 +4,19 @@
 
 On Linux x64 with Bun 1.5.0, TypeScript, Biome, both catalogue checks and
 the offline geography checks passed. The unit and integration suite passed
-207 tests with 92,622 assertions across 27 files.
+**224 tests with 93,431 assertions** across 29 files. The compiled live
+smoke test covered mode separation, operator setup, saved preferences,
+telemetry, restart and pairing.
 
-All **660 browser cases** passed across the full runs and a focused
-repeat: 165 each in Chromium, emulated phone Chromium, Firefox and WebKit.
-The first runs passed 656. One [session test](../e2e/service.spec.ts) per
-project expected the previous generic connection warning on HTTP 503.
-With the same application build, all four passed after the test checked
-the account-specific warning in both languages and keyboard focus after
-retry. Both [static preview checks](../e2e/pages.preview.ts) also passed.
+Before adding the optional GPS listener, **740 browser cases** passed: 185 each in
+Chromium, emulated phone Chromium, Firefox and WebKit. Each project
+used its own local demo server. Two projects ran at a time, with two
+workers each. The browsers and parallel checks shared four CPU equivalents,
+8 GiB and zero swap. Peak memory was 5.2 GiB. Both [static preview checks](../e2e/pages.preview.ts)
+also passed. The reference runs below checked all ordered stop pairs
+again after narrowing the work done by single-stop departure boards.
+The largest schedule differences were 8.17 ms for the pilot and 8.76 ms
+for practice.
 
 | Scheduled reference | Stops | Ordered pairs | Direct options | Departures |
 | --- | ---: | ---: | ---: | ---: |
@@ -24,14 +28,28 @@ The running [practice service](simulation.md#shared-local-service) starts
 with 306 senders and 224 untracked vehicles. A live estimate depends on
 recent readings in the right direction.
 
-- **Rider checks:** 124 Chromium views in English and Nepali at 320 × 640,
-  390 × 844 and 1280 × 800 logged no page exceptions or horizontal overflow
-  in the sampled controls. Test [destination-first search](../e2e/discovery.spec.ts)
+- **Screen walkthrough:** 74 states at 320 × 640, 390 × 844, 640 × 320
+  and 1280 × 800 in both rider languages gave 592 Chromium views. The
+  operator tools use English. Another 138 views covered 23 states per
+  language at 150% text on the 390 and 640 px screens and 200% at 320 px.
+  These runs logged no page exceptions or unexpected horizontal overflow
+  in the sampled controls. Larger text was simulated by adjusting computed
+  font sizes. This check cannot reproduce a physical phone keyboard.
+- **Returning to a list:** open **Routes**, scroll to S8 and open it.
+  **Back** restored the same offset in all eight configurations. On the
+  320 px phone this was 2,963 px in English and 2,924 px in Nepali.
+  In B1, expand the sheet and select Bhaktapur, then use browser Back.
+  Both languages returned to 975 px on that phone. Previously both
+  sequences returned to 0 across all six original configurations.
+  Tapping **Routes** again now returns to 0. The [navigation tests](../e2e/scroll.spec.ts)
+  also cover keyboard focus, a delayed GPS response, leaving a dialog via
+  Back, switching trip options, moving a map pin and clearing a search.
+- **Planning and arrival:** test [destination-first search](../e2e/discovery.spec.ts)
   from both the default and an explicitly selected board, denied location
   access, a pin on a stop and a journey with changes. Follow a selected
   ride past its boarding point and destination. A moving report 12 m past
   the destination should still say to wait for a full stop, without an
-  expired arrival time. See [startup and routing measurements](performance.md#cold-rider-map).
+  expired arrival time. See [startup and search measurements](performance.md#navigation-and-search).
 - **Returning to a trip:** the [walking tests](../e2e/walking.spec.ts)
   kept a 182 m walk at Koteshwor through failed downloads of the fare
   guide and suggestion form. Reopening the guide and retrying the form
@@ -55,24 +73,100 @@ recent readings in the right direction.
   emulation the browser's `onLine` flag changed without an `online` event.
   The [local recheck](architecture.md#caching-and-drawing) covered that case.
   All 167 manifest files matched their sizes and SHA-256 hashes in each
-  build. The practice download used 8,053,359 bytes plus a 151,027-byte
-  catalogue, about 8.2 MB before browser overhead.
+  build. The practice download used 8,071,377 bytes plus a 151,027-byte
+  catalogue, about 8.2 MB before browser overhead. The separate static
+  preview manifest covered 8,072,096 bytes. The [pilot download over
+  HTTPS](capacity.md#saving-the-map-offline) transferred about 2.77 MB
+  with Brotli, including the manifest, worker and TLS framing.
+- **Incremental GPS:** the [feed tests](../backend/test/feed.test.ts)
+  reconstruct the full response at each simulated refresh, including
+  changed or expired road sections, dwell times, withdrawals, clock changes,
+  old client versions, fractional phone readings and fleet edits. A thousand
+  reads mixing supported and unknown bases shared two response bodies and
+  needed only one additional database snapshot after the initial read.
+  Test the [opt-in full format](capacity.md#a-smaller-full-fleet) with
+  both scheduled and variable-speed senders. Check a signed age, the public
+  suggestion link, traffic shared by two units and an off-route unit on
+  the same line. A missing column value must fail reconstruction. With
+  no preference or an unknown format the ordinary `vehicles` array works.
+  Give two readers the compact and ordinary formats three seconds apart.
+  Each must reconstruct the same next frame from its own base. At nine
+  seconds, only the earlier reader needs a complete replacement.
+  The [browser check](../e2e/motion.spec.ts) verifies that a vehicle card
+  updates from 18 to 23 km/h and disappears with its marker on withdrawal.
+  The [write tests](../backend/test/telemetry.test.ts) cover per-device
+  errors, assignment changes, rollback and retry. In a [separate
+  replay](capacity.md#compression-and-traffic-detail), all 242 frames
+  reconstructed from compact and incremental responses matched their
+  database snapshots. Repeat with [radio faults](capacity.md#receiver-faults)
+  to check that rejected reports and retries never freshen a reading.
+  [Throttled Chromium](capacity.md#refreshing-a-visible-map) kept the
+  selected vehicle through live updates at 300 and 2,000 senders.
 - **Worker and phone controls:** the [practice test](../e2e/practice.spec.ts)
   checks disable, re-enable, assignment change, key rotation, restart,
   rejection of a phone claim without `Origin`, successful pairing with it
-  and the resulting fix in a separate rider session.
+  and the resulting fix in a separate rider session. In the [fleet tests](../e2e/fleet.spec.ts),
+  cancelling a confirmation returned to the device action or invitation
+  field. At 640 × 320 the [phone sender](../e2e/tracker.spec.ts) kept
+  **Stop sharing** visible while a new reading changed the status without
+  moving the scroll position. Location samples were emulated.
+- **Hardware and phone credentials:** `bun run smoke:mtls` exercised
+  [both Caddy sites](deployment.md#mutual-tls-for-gps-hardware) on loopback.
+  Connections without a certificate or with an untrusted one failed.
+  The certified client still needed a token. The hardware site returned
+  404 for the operator dashboard API. The public site refused hardware
+  telemetry and assignment verification. A report from the compiled
+  `aayo-gps` worker reached the rider feed. [API tests](../backend/test/api.test.ts)
+  covered a phone taking over the same device, expiry and exact retries.
+  The twelve practice and tracker cases passed across all four browser
+  projects, including a pairing-only phone screen. After including the
+  `pairingOnly` flag in the offline catalogue check, all 24 offline and
+  tracker cases passed, including the eight tracker cases repeated here.
+  [Separate TLS trials](capacity.md#mutual-tls-and-connection-reuse) verified
+  10,230 uploads with up to 2,000 simultaneous GPS connections.
 - **Recovery:** an isolated practice server stayed available after its
   worker was killed. A replacement reported for all 306 devices within
   18 seconds. Pausing put every fix past the prediction window at 48 seconds.
   After 304 seconds `/api/live` was empty and all 530 registrations and
   48 routes remained. Resuming restored reports.
+- **Practice restart with the compact feed:** the existing 4 KiB-page
+  database passed SQLite `quick_check`. The server and worker retained
+  530 registrations and 306 enabled devices. Anonymous access to the
+  operator fleet returned 401. Compare a compact read and twelve updates
+  at 5.05 s intervals with ordinary full JSON carrying the same cursor.
+  All 13 matched. Every device advanced at least once within 61 seconds,
+  including simulated radio gaps. Mobile Chromium at 4× CPU slowdown kept
+  a Koteshwor → Dhulikhel plan through another refresh. The operator
+  sign-in screen, idle sender and Nepali map opened without a page error,
+  external request or unintended location upload.
 - **Separate live-mode fixtures:** the compiled rehearsal accepted 4,770
   reports from 530 devices through backup, restart and restore. The oldest
-  reading at a cycle boundary was 9,806 ms. The load test used the 42-route
-  catalogue with 307 of 307 devices updating. Nine bursts of 500 reads took
-  25 ms at p95 and 30 ms maximum on the isolated repeat. See the
-  [variation across runs](performance.md#service-under-load).
-- **Packaging:** the Linux standalone demo verified 195 embedded files
+  reading at a cycle boundary was 9,802 ms. The load test used the 42-route
+  catalogue with 307 of 307 devices updating. With a four-core quota,
+  nine bursts of 500 full reads took 34 ms at p95 and 37 ms maximum.
+  The oldest position was 10,018 ms old. In the earlier [paired runs](performance.md#separate-http-connections)
+  with a smaller quota both server versions took 36 ms at p95.
+- **HTTPS recovery:** the [arrival and edit trials](capacity.md#fleet-edits-during-guest-arrivals)
+  delivered 56,110 complete live responses in the first cycle after
+  renaming a vehicle. All returning riders received incremental responses
+  in the next three cycles. The highest guest rate tested was 80/s. These
+  local runs used shared connections. A [separate test](capacity.md#an-edit-with-riders-connected)
+  verified connection reuse and one replacement per reader.
+- **Limited outbound bandwidth:** the [loopback relay](capacity.md#limiting-outbound-traffic)
+  measured within 0.1% of 500 and 1,000 Mbit/s under continuous load.
+  All four proposed host trials passed locally with the corresponding
+  limit. At 20,000 riders / 300 GPS, reducing the link from 1,000 to
+  500 Mbit/s filled the 512-job queue during replacement. The trial
+  stopped after 21 missed slots on both attempts. All 60 uploads
+  completed before each shutdown matched their committed timestamps.
+  The same workload passed with
+  [90% of immutable bytes served elsewhere](capacity.md#serving-immutable-assets-elsewhere)
+  in the model. Across 25 successful rate-limited trials including
+  repeats, the driver verified 752,880 live reads, 42,200 uploads and
+  118,213 other page requests. The client rejected the temporary
+  certificate without its test trust root. The relay closed its listener
+  on both success and an interrupted run.
+- **Packaging:** the Linux standalone demo verified 196 embedded files
   and the Chromium walkthrough. Windows and physical handset checks remain
   open. There was no field trial or operator feed.
 
@@ -181,7 +275,12 @@ still require a desktop test.
 | `test:unit` | Exercises route projection, arrivals, transfers, storage, roles, device changes, cleanup, backup, shutdown, client state and [map placement](../frontend/src/map/markers.test.ts). Some tests start a loopback HTTP service or child process. |
 | [Reference journeys](../tools/check-journeys.ts) | Compares the fastest trip for every ordered pair of pilot stops against a separate search over the [simulator schedules](simulation.md#check-the-journeys). Uses a fixed instant and calls the fleet store directly. |
 | [Live smoke test](../tools/live-smoke.ts) | Starts the compiled live server on loopback with a temporary file database, generated credentials and synthetic readings. Checks mode separation, role enforcement, authenticated HTTP ingestion, public positions, notices and persistence across a restart. Old sessions must expire. |
+| [Optional mutual TLS smoke test](../tools/mtls-smoke.py) | With Caddy, OpenSSL and the compiled worker available, `bun run smoke:mtls` checks the separate GPS site, refused credentials and delivery to the map. |
 | [Live rehearsal](simulation.md#rehearse-the-compiled-live-server) | Registers 530 independent test devices on all 42 routes, sends reports over HTTP for six cycles and tests an online backup, restart and restore. The server's simulator is off. |
+| [Optional capacity trial](capacity.md) | On Linux with systemd user services, `bun run capacity 10 300` starts a disposable live server and measures independent rider refreshes and device uploads. The [driver](../tools/capacity.ts) checks freshness, final stored timestamps and SQLite integrity. `bun run capacity:replay` compares WAL with in-memory storage and checks lossless feed reconstruction. |
+| [Recovery with arrivals](capacity.md#fleet-edits-during-guest-arrivals) | With Caddy and OpenSSL installed, `bun run capacity 1000 300 https-recovery` checks that a rename reaches returning riders and new guests. It counts full responses, the extra page traffic and subsequent incremental reads through the proxy. |
+| [Shared link](capacity.md#limiting-outbound-traffic) | Append `500` or `1000` to the recovery command to pace encrypted responses across the whole local test. Check the first five seconds separately from the full run. Compare `https-recovery` with [the same load after static caching](capacity.md#serving-immutable-assets-elsewhere) using `https-offload`. |
+| [Fault and storage replays](../tools/capacity-replay.ts) | `bun run capacity:replay --receivers` checks the last accepted capture through drift, gaps, retries and rejected reports. `--checkpoints` compares three WAL thresholds twice and requires equal final fleets and section sample counts. |
 | [Browser journeys](../e2e) | Starts the compiled demo at `127.0.0.1:32921` with in-memory SQLite and 600 simulated units. Exercises the map, boarding and transfers, nearby stops, account sync, the operator, sender pairing, encrypted suggestions and recovery from incomplete feeds. |
 | [Shared local fleet](../e2e/practice.spec.ts) | Starts another compiled server and its supervised GPS worker on a free loopback port. Uses a disposable private data directory, an operator and independent rider profiles. |
 | [Portable smoke test](../tools/portable-smoke.ts) | Runs the executable in a new directory with a broken HTTP proxy and no external assets. Compares every web response with the build. The [browser check](../tools/portable-browser.ts) covers movement, Nagarkot, a destination-first trip to New Baneshwor, the return direction, a change at Chabahil, Nepali times and sender cancellation with GPS off. |

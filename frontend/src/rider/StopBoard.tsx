@@ -8,7 +8,9 @@ import {
   type TransitIndex,
   upcoming,
 } from "@aayo/transit";
+import { useRouter } from "@tanstack/react-router";
 import {
+  ArrowLeft,
   BusFront,
   ChevronRight,
   CirclePlay,
@@ -23,6 +25,7 @@ import { type Feed, useDepartureTimer, useNetwork } from "./network";
 
 type Props = {
   stop: Stop;
+  sourceLine?: string;
   feed: Feed;
   favorites: Favorites;
   filter: Filter;
@@ -67,6 +70,7 @@ function movingNearby(feed: Feed, index: TransitIndex, stop: Stop, filter: Filte
 
 export function StopBoard({
   stop,
+  sourceLine,
   feed,
   favorites,
   filter,
@@ -81,6 +85,7 @@ export function StopBoard({
 }: Props) {
   const { t, name, mode, when, time, frequency, distance: format } = useLanguage();
   const { index } = useNetwork();
+  const router = useRouter();
   const moving = movingNearby(feed, index, stop, filter);
   const board = feed.board.get(stop.id) ?? [];
   useDepartureTimer(feed, board[0]?.at);
@@ -119,6 +124,17 @@ export function StopBoard({
       <div className="stop-head">
         <h1 tabIndex={-1}>{name(stop)}</h1>
         <div className="muted-info">
+          {sourceLine && (
+            <button
+              type="button"
+              className="boarding-help"
+              onClick={() => router.history.back()}
+              aria-label={t(`Back to ${sourceLine}`, `${sourceLine} मा फर्कनुहोस्`)}
+            >
+              <ArrowLeft />
+              {sourceLine}
+            </button>
+          )}
           <span lang={t("ne", "en")}>{t(stop.nameNe, stop.name)}</span>
           {distance !== undefined && (
             <button
@@ -189,7 +205,13 @@ export function StopBoard({
           const { route } = a.line;
           const wait = (a.at - feed.now) / 1000;
           return (
-            <button type="button" key={key} className="list-row departure" onClick={() => open(a)}>
+            <button
+              type="button"
+              key={key}
+              data-item={key}
+              className="list-row departure"
+              onClick={() => open(a)}
+            >
               <Badge route={route} />
               <span className="row-text">
                 <strong>{name(a.destination)}</strong>
@@ -238,6 +260,7 @@ export function StopBoard({
             <button
               type="button"
               key={key}
+              data-item={key}
               className="list-row untimed"
               onClick={() => openRoute(route.id, direction)}
             >

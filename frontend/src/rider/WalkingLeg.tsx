@@ -1,6 +1,7 @@
 import { bearing, metres } from "@aayo/transit";
 import { Footprints, MapPin } from "lucide-react";
 import { useMemo, useState } from "react";
+import { showBelow } from "../focus";
 import { RoutePreview } from "../map/RoutePreview";
 import { useLanguage } from "./language";
 import type { Walk } from "./walk";
@@ -56,7 +57,13 @@ export function WalkingLeg({
         <strong className="walk-destination">{description}</strong>
       )}
       {path && (
-        <details open={expanded} onToggle={(e) => setExpanded(e.currentTarget.open)}>
+        <details
+          open={expanded}
+          onToggle={({ currentTarget }) => {
+            setExpanded(currentTarget.open);
+            if (currentTarget.open) showBelow(currentTarget);
+          }}
+        >
           <summary>
             {t("Walking map", "पैदल नक्सा")}
             {toward && t(` · Start ${toward}`, ` · ${toward}तिर सुरु गर्नुहोस्`)}

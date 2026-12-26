@@ -27,9 +27,8 @@ import {
   useCallback,
   useLayoutEffect,
   useRef,
-  useState,
 } from "react";
-import { reveal } from "../focus";
+import { reveal, showBelow } from "../focus";
 import { inMap } from "../map/viewport";
 import type { Rides } from "./approaches";
 import { useBoardingHelp } from "./BoardingHelp";
@@ -47,6 +46,7 @@ import {
 import { useLanguage } from "./language";
 import type { Selection } from "./navigation";
 import { type Feed, useDepartureTimer } from "./network";
+import { useListOption } from "./PanelLists";
 import { ServiceDetails } from "./ServiceDetails";
 import { tripEnded } from "./scheduled";
 import type { SelectedRide } from "./useTrip";
@@ -168,7 +168,7 @@ function useRideFocus(routeId: string, vehicleId: string | undefined, loading: b
         fromLocation?.pathname === "/suggest" &&
         from?.id === vehicleId &&
         from?.routeId === routeId;
-      if (!fromLocation?.state.fromRider && !suggestion) return;
+      if (!(vehicleId && fromLocation?.state.fromRider) && !suggestion) return;
       // The signal may have expired while the rider was away.
       reveal(fallback());
       if (loading) waitingAt.current = heading.current?.closest(".panel-body")?.scrollTop;
@@ -206,8 +206,8 @@ export function LineDetails({
   showLine,
 }: Props) {
   const { t, mode, name, changeAt, when, time } = useLanguage();
-  const [list, setList] = useState(false);
-  const [earlier, setEarlier] = useState(false);
+  const [list, setList] = useListOption("vehicles", false);
+  const [earlier, setEarlier] = useListOption("earlier", false);
   const { line, vehicle, matched, scheduled, direction, traffic } = ride;
   const missing = Boolean(selection.vehicle && !vehicle);
   const unknownDirection = vehicle?.offRoute && selection.reverse === undefined;
@@ -557,11 +557,27 @@ export function LineDetails({
       {!missing && !unknownDirection && (
         <ServiceDetails key={`${route.id}:${direction}`} route={route} sections={traffic} />
       )}
-      <div className="segmented">
-        <button type="button" ref={stopsButton} aria-pressed={!list} onClick={() => setList(false)}>
+      <div className="segmented timeline-switch">
+        <button
+          type="button"
+          ref={stopsButton}
+          aria-pressed={!list}
+          onClick={({ currentTarget }) => {
+            setList(false);
+            showBelow(currentTarget);
+          }}
+        >
           {t("Stops", "बिसौनीहरू")}
         </button>
-        <button type="button" ref={listButton} aria-pressed={list} onClick={() => setList(true)}>
+        <button
+          type="button"
+          ref={listButton}
+          aria-pressed={list}
+          onClick={({ currentTarget }) => {
+            setList(true);
+            showBelow(currentTarget);
+          }}
+        >
           {t("Vehicles", "सवारीहरू")}
           {!feed.loading && ` (${units.length})`}
         </button>
@@ -573,7 +589,10 @@ export function LineDetails({
           ref={earlierButton}
           className="quiet earlier-stops"
           aria-expanded={earlier}
-          onClick={() => setEarlier(!earlier)}
+          onClick={({ currentTarget }) => {
+            if (!earlier) showBelow(currentTarget);
+            setEarlier(!earlier);
+          }}
         >
           {earlier
             ? t("Hide earlier stops", "अघिका बिसौनी लुकाउनुहोस्")
@@ -612,6 +631,7 @@ export function LineDetails({
               <li key={s.id} className={passed ? "passed" : ""}>
                 <button
                   type="button"
+                  data-item={`stop:${s.id}`}
                   onClick={() => onStop(s)}
                   className={`timeline-row ${next === s.id ? "next" : ""}`}
                 >

@@ -47,6 +47,14 @@ export function openDatabase(filename: string, demo: boolean, practice = false) 
   if (filename !== ":memory:") mkdirSync(dirname(filename), { recursive: true, mode: 0o700 });
   const db = new Database(filename, { create: true, strict: true });
   try {
+    // Most writes replace one small fix and one section aggregate. Smaller WAL
+    // frames reduce repeated writes of neighbouring rows. Never rewrite an
+    // existing operator file or change its page size as part of startup.
+    if (
+      filename !== ":memory:" &&
+      db.query<{ page_count: number }, []>("PRAGMA page_count").get()?.page_count === 0
+    )
+      db.exec("PRAGMA page_size=1024");
     db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA temp_store=MEMORY;");
     db.transaction(() => {
       const current = db.query<{ user_version: number }, []>("PRAGMA user_version").get();
@@ -163,6 +171,11 @@ export function openDatabase(filename: string, demo: boolean, practice = false) 
       db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
     }).immediate();
     db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
+    // Keep the checkpoint threshold close to the old 1,000 × 4 KiB budget.
+    // A larger WAL mostly moved stalls beyond p99 and spaced syncs further
+    // apart under NORMAL. See the replay in docs/capacity.md.
+    if (db.query<{ page_size: number }, []>("PRAGMA page_size").get()?.page_size === 1024)
+      db.exec("PRAGMA wal_autocheckpoint=4000");
     return db;
   } catch (error) {
     db.close();

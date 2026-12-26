@@ -1,0 +1,32 @@
+# Optional second site. Set GPS_MTLS_PORT=3001 on the same dedicated host.
+# Use a separate fleet CA for client certificates. Keep its signing key offline.
+gps.example.org {
+	tls {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /etc/caddy/fleet-ca.pem
+		}
+	}
+
+	request_body {
+		max_size 8192
+	}
+
+	@catalogue {
+		method GET
+		path /api/network
+	}
+	@report {
+		method POST
+		path /api/telemetry
+	}
+	handle @catalogue {
+		reverse_proxy 127.0.0.1:3001
+	}
+	handle @report {
+		reverse_proxy 127.0.0.1:3001
+	}
+	handle {
+		respond 404
+	}
+}

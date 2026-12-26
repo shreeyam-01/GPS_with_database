@@ -1,5 +1,74 @@
 import { expect, type Page, test } from "@playwright/test";
-import { along, indexNetwork, type Network, type TrackedVehicle } from "../packages/transit/src";
+import {
+  along,
+  indexNetwork,
+  LAT_SCALE,
+  LON_SCALE,
+  type Network,
+  type TrackedVehicle,
+} from "../packages/transit/src";
+
+test("a rider applies a shared GPS update and accepts a full withdrawal on the next poll", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const line = indexNetwork(network).lines.get("B1");
+  if (!line) throw new Error("B1 missing");
+  const seen: (string | undefined)[] = [];
+  const start = Date.now();
+  const vehicle = {
+    id: "local-1",
+    routeId: "B1",
+    name: "Test Bus",
+    distance: 100,
+    speed: 18,
+    direction: 1,
+    recordedAt: start,
+    ...along(line, 100),
+    offRoute: false,
+  };
+  await page.clock.install();
+  await page.route("**/api/network", (route) => route.fulfill({ json: network }));
+  await page.route("**/api/live", (route) => {
+    const i = seen.length;
+    seen.push(route.request().headers()["aayo-base"]);
+    const time = start + 5000 * i;
+    const next = along(line, 150);
+    return route.fulfill({
+      headers: { "Aayo-Cursor": `v2-${i}` },
+      json: {
+        networkVersion: network.version,
+        time,
+        ...(i === 1
+          ? {
+              base: "v2-0",
+              traffic: {},
+              changes: [1],
+              elapsed: [5000],
+              dx: [(next.point[0] - vehicle.point[0]) * LON_SCALE],
+              dy: [(next.point[1] - vehicle.point[1]) * LAT_SCALE],
+              speed: [23],
+              heading: [next.heading],
+              mm: [50000],
+              direction: [1],
+              offRoute: [false],
+            }
+          : { vehicles: i === 0 ? [vehicle] : [] }),
+      },
+    });
+  });
+  await page.goto("/?line=B1&vehicle=local-1");
+  const card = page.locator(".vehicle-card");
+  await expect(card).toContainText("18 km/h");
+  await page.clock.fastForward(5100);
+  await expect(card).toContainText("23 km/h");
+  await expect(page.locator(".map-bus.active")).toHaveAttribute("data-vehicle", vehicle.id);
+  await page.clock.fastForward(5100);
+  await expect(page.locator(".map-bus")).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  expect(seen).toEqual([undefined, "v2-0", "v2-1"]);
+});
 
 test("Watch a bus follows a moving simulator with an accessible pause and manual map control", async ({
   page,
@@ -150,6 +219,10 @@ test("another moving bus stays clear of the tappable stop name while following B
   const line = indexNetwork(network).lines.get("B1");
   if (!line) throw new Error("B1 missing");
   const time = Date.now();
+  // Sample the first five-second path, even when the browser takes longer
+  // than one poll to load fonts. The next position can be too close to the
+  // stop for this marker to animate. Web Animations still use their own clock.
+  await page.clock.setFixedTime(time);
   const stop = line.offsets[line.route.stops.indexOf("lokanthali")];
   const vehicles = [470, -121.5].map((delta, i) => ({
     id: `bus-${i}`,
@@ -172,19 +245,22 @@ test("another moving bus stays clear of the tappable stop name while following B
   await expect(label).toBeInViewport();
   const other = page.locator('[data-vehicle="bus-1"]');
   await expect(other).toBeInViewport();
-  const clear = await other.evaluate((bus) => {
+  const overlap = await other.evaluate((bus) => {
     const motion = bus.getAnimations()[0];
     const name = document.querySelector('[title="Lokanthali"] .stop-caption');
-    if (!motion || !name) return false;
+    if (!motion) throw new Error("Expected the approaching bus to animate");
+    if (!name) throw new Error("Expected a stop caption at Lokanthali");
     motion.pause();
     const a = name.getBoundingClientRect();
-    return [0, 2500, 3750, 4999].every((ms) => {
-      motion.currentTime = ms;
+    for (let ms = 0; ms <= 5000; ms += 125) {
+      motion.currentTime = Math.min(ms, 4999);
       const b = bus.getBoundingClientRect();
-      return b.left >= a.right || b.right <= a.left || b.top >= a.bottom || b.bottom <= a.top;
-    });
+      if (b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top)
+        return { time: motion.currentTime, caption: a.toJSON(), bus: b.toJSON() };
+    }
+    return null;
   });
-  expect(clear).toBe(true);
+  expect(overlap).toBeNull();
   await label.click();
   await expect(page).toHaveURL("/?stop=lokanthali");
 });

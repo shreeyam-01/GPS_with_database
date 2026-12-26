@@ -53,6 +53,21 @@ function revert(db: Database, version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8) {
   db.exec(`PRAGMA user_version=${version}`);
 }
 
+test("small WAL pages for new fleets and no changes to existing 4 KiB databases", () => {
+  {
+    using db = openDatabase(source, false);
+    expect(db.query("PRAGMA page_size").get()).toEqual({ page_size: 1024 });
+    expect(db.query("PRAGMA wal_autocheckpoint").get()).toEqual({ wal_autocheckpoint: 4000 });
+    db.exec(`INSERT INTO vehicles(id,name,route_id) VALUES ('bus','Bus','B1');
+      PRAGMA journal_mode=DELETE; PRAGMA page_size=4096; VACUUM`);
+  }
+  using existing = openDatabase(source, false);
+  expect(existing.query("PRAGMA page_size").get()).toEqual({ page_size: 4096 });
+  expect(existing.query("SELECT id FROM vehicles").get()).toEqual({ id: "bus" });
+  expect(existing.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
+  expect(existing.query("PRAGMA quick_check").get()).toEqual({ quick_check: "ok" });
+});
+
 test.each([2, 3, 4, 5, 6, 7, 8] as const)(
   "online v%i snapshot includes committed WAL rows only and restores independently",
   (version) => {

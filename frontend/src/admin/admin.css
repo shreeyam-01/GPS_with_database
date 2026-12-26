@@ -117,7 +117,7 @@
     flex-wrap: wrap;
     gap: 12px;
     padding: 16px;
-    margin-bottom: 16px;
+    margin-block: 14px;
     & div {
       flex: 1 1 300px;
     }
@@ -160,6 +160,13 @@
   }
   & main {
     padding-block: 24px calc(40px + env(safe-area-inset-bottom));
+  }
+  & .aa-reports {
+    max-width: 100%;
+    min-height: 44px;
+    padding-inline: 0;
+    color: var(--blue);
+    white-space: normal;
   }
   & .aa-card {
     background: white;
@@ -254,6 +261,8 @@
     display: flex;
     border-bottom: 1px solid var(--line);
     padding-inline: 8px;
+    background: white;
+    border-radius: 16px 16px 0 0;
   }
   & .aa-tabs button {
     flex: 1;
@@ -266,6 +275,59 @@
   & .aa-tabs [aria-pressed="true"] {
     color: var(--blue);
     border-color: currentColor;
+  }
+  & .aa-tabs .aa-overview {
+    margin-left: auto;
+    flex: none;
+    padding-inline: 9px;
+    color: var(--blue);
+  }
+  & .aa-list:focus {
+    outline: none;
+  }
+  & .aa-tabs button:where(:focus-visible) {
+    outline-offset: -4px;
+  }
+  & .aa-page {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    padding: 0 var(--pad) 12px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  & .aa-page select {
+    width: auto;
+    max-width: 100%;
+    color: var(--ink);
+  }
+  & .aa-feedback {
+    padding: 5px 6px 5px 12px;
+    background: #eff8f3;
+    border-radius: 10px;
+    & span {
+      flex: 1 1 110px;
+    }
+    & button:where(:last-child) {
+      margin-left: auto;
+    }
+    &:has([role="alert"]) {
+      color: var(--danger);
+      background: #fff1f0;
+    }
+  }
+  @container usable (height >= 300px) and (width >= 32ch) {
+    & .aa-tabs {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      box-shadow: 0 3px 6px #15243908;
+    }
+    & .aa-list :is(a, button, select, input, .aa-feedback) {
+      scroll-margin-top: 68px;
+    }
   }
   & .aa-tools {
     display: flex;
@@ -363,6 +425,9 @@
     padding-block: 10px;
     margin-block: -10px;
   }
+  & .aa-line-dialog {
+    scroll-padding-block: 72px 14px;
+  }
   & .aa-line-bar a {
     color: var(--blue);
     margin-left: auto;
@@ -450,6 +515,11 @@
     padding-inline: 0;
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  & .aa-gps-actions {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 14px;
   }
   & .aa-notes {
     display: flex;
@@ -622,12 +692,38 @@
     padding-top: 16px;
     border-top: 1px solid var(--line);
   }
-  @media (min-height: 520px) {
+  @container usable (height >= 520px) and (width >= 32ch) {
     & .aa-dialog fieldset > .aa-footer {
       position: sticky;
       bottom: 0;
       background: white;
       box-shadow: 0 30px 0 white;
+    }
+  }
+  /* Keep device actions clear of the sticky save bar on short phones. */
+  @container usable (height <= 660px) {
+    & .aa-dialog:not(.aa-line-dialog) {
+      padding-block: 14px;
+    }
+    & .aa-dialog > h2 {
+      margin-bottom: 12px;
+    }
+    & fieldset {
+      gap: 11px;
+    }
+    & .aa-guide {
+      gap: 6px;
+      padding: 12px;
+    }
+    & .aa-footer {
+      padding-top: 12px;
+    }
+  }
+  @container usable (width < 370px) {
+    & .aa-actions button {
+      font-size: 13px;
+      gap: 5px;
+      padding-inline: 4px;
     }
   }
   & .aa-token > code {
@@ -700,7 +796,7 @@
   /* On Android, larger system text can need the small-screen layout
      even when the viewport is wide enough for the usual desktop table. */
   @container usable (width < 440px) or (width < 48ch) {
-    & .aa-tabs svg {
+    & .aa-tabs :where(button:not(.aa-overview)) svg {
       display: none;
     }
   }
@@ -711,6 +807,38 @@
     & .aa-bar svg,
     & .aa-stats svg {
       display: none;
+    }
+    & .aa-tabs {
+      padding-inline: 2px;
+    }
+    & .aa-tabs button {
+      padding-inline: 3px;
+      font-size: 12px;
+    }
+    & .aa-tabs .aa-overview {
+      padding-inline: 7px;
+    }
+  }
+  @container usable (height < 760px) and (width < 640px) {
+    & main {
+      padding-top: 4px;
+    }
+    & .aa-bar {
+      min-height: 54px;
+    }
+    & .aa-worker {
+      padding: 12px;
+      gap: 7px;
+      font-size: 13px;
+    }
+    & .aa-stats {
+      margin-block: 12px;
+    }
+    & .aa-stats button {
+      padding-block: 7px;
+    }
+    & .aa-stats strong {
+      font-size: 22px;
     }
   }
   @container usable (width < 32ch) {
@@ -730,6 +858,10 @@
     & .aa-tabs button {
       padding-block: 10px;
     }
+    & .aa-tabs .aa-overview {
+      grid-column: 1 / -1;
+      width: 100%;
+    }
     & .aa-stats {
       display: flex;
       flex-direction: column;
@@ -744,6 +876,17 @@
     }
     & .aa-tools select {
       flex-basis: 100%;
+    }
+    & .aa-dialog button,
+    & .aa-line-bar a {
+      white-space: normal;
+      max-width: 100%;
+    }
+    & .aa-dialog {
+      scroll-padding-block: 14px;
+    }
+    & .aa-line-bar {
+      position: static;
     }
   }
   @container usable (width >= 640px) and (width >= 66ch) {
@@ -824,6 +967,34 @@
     }
     & .aa-tools select {
       flex: none;
+    }
+  }
+  @container usable (height <= 480px) and (width >= 56ch) {
+    & .aa-tabs button {
+      padding-block: 8px;
+    }
+    & .aa-tools {
+      padding-block: 8px;
+      gap: 6px;
+    }
+    & .aa-search {
+      flex: 1 1 174px;
+      min-width: 0;
+    }
+    & .aa-search input {
+      padding-inline: 34px 6px;
+    }
+    & .aa-tools select {
+      flex: 1 1 115px;
+    }
+    & .aa-tools button {
+      flex: none;
+    }
+    & .aa-list > p {
+      margin-bottom: 5px;
+    }
+    & .aa-page {
+      padding-bottom: 6px;
     }
   }
   @container usable (width >= 800px) and (width >= 80ch) {

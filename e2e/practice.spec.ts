@@ -100,8 +100,19 @@ test("independent riders share a live worker, and operators control assignments 
     if (!bus) throw new Error("B20 missing");
     const search = page.getByRole("searchbox");
     await search.fill(bus.id);
+    const controls = page.locator(".aa-gps-actions").first();
+    const manual = await controls.getByRole("button", { name: /Set up GPS/ }).boundingBox();
+    const simulate = await controls.getByRole("button", { name: /Simulate GPS/ }).boundingBox();
+    expect(
+      manual &&
+        simulate &&
+        (simulate.y >= manual.y + manual.height || simulate.x >= manual.x + manual.width + 8),
+    ).toBe(true);
     await button(`Simulate GPS for ${bus.id}`).click();
     await expect(page.locator(".aa-sender")).toContainText("Assigned gps-");
+    await expect(page.locator(".aa-feedback")).toBeFocused();
+    await button("Dismiss message").click();
+    await expect(button(`Edit vehicle ${bus.id}`)).toBeFocused();
     const device = (await fleet()).devices.find((d) => d.vehicleId === bus.id);
     if (!device) throw new Error("Device missing");
     expect(device.managed).toBe(true);
@@ -109,7 +120,10 @@ test("independent riders share a live worker, and operators control assignments 
       (await live()).vehicles.some((v) => v.id === bus.id && v.routeId === "B20" && !v.simulated);
     await expect.poll(reported, { timeout: 20000 }).toBe(true);
     await button("Devices").click();
+    const status = page.getByRole("combobox", { name: "Feed status" });
+    await status.selectOption("Live");
     await search.fill(device.id);
+    await expect(button(`Edit device ${device.id}`)).toBeVisible({ timeout: 20000 });
     await button(`Edit device ${device.id}`).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Device enabled").uncheck();
@@ -118,6 +132,13 @@ test("independent riders share a live worker, and operators control assignments 
     await expect(dialog).toContainText("stop accepting GPS");
     await save.click();
     await expect.poll(reported).toBe(false);
+    await expect(status).toHaveValue("Live");
+    await expect(page.getByText("No matches")).toBeVisible();
+    await button("Find device").click();
+    await expect(status).toHaveValue("");
+    await expect(page.locator(".aa-badge")).toHaveText("Disabled");
+    await expect(button(`Edit device ${device.id}`)).toBeFocused();
+    await expect(button(`Edit device ${device.id}`)).toBeInViewport({ ratio: 0.99 });
     await button("Pause simulation").click();
     await expect(button("Start simulation")).toBeVisible();
     await stop();
@@ -168,11 +189,16 @@ test("independent riders share a live worker, and operators control assignments 
     const { code } = await (await write(original.id, "/pair")).json();
     const noOrigin = await alice.request.post("/api/sender/pair", { data: { code } });
     expect(noOrigin.status()).toBe(403);
-    const paired = await alice.request.post("/api/sender/pair", {
-      headers: { Origin: origin },
-      data: { code },
-    });
+    await alice.goto("/tracker");
+    const pairing = alice.getByLabel("Pairing code");
+    await pairing.fill(code);
+    const [paired] = await Promise.all([
+      alice.waitForResponse("**/api/sender/pair"),
+      pairing.press("Enter"),
+    ]);
     expect(paired.status()).toBe(200);
+    await expect(alice.getByText(/Local practice/)).toBeInViewport();
+    await expect(alice.getByRole("button", { name: "Start sharing" })).toBeVisible();
     const sender: PairedSender = await paired.json();
     const catalogue: Network = await (await bob.request.get("/api/network")).json();
     const route = catalogue.routes.find(

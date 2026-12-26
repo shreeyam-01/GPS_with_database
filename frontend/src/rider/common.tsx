@@ -120,6 +120,7 @@ export function RidesFromHere({
       ref={ref}
       type="button"
       className="quiet onward"
+      data-item={`onward:${stop.id}`}
       aria-label={`${label} · ${name(stop)}`}
       onClick={() => select(stop)}
     >
@@ -205,7 +206,7 @@ export function RouteRow({
   const { t, name, mode, frequency } = useLanguage();
   const { route, stops } = line;
   return (
-    <button type="button" className="list-row" onClick={onSelect}>
+    <button type="button" className="list-row" data-item={`line:${route.id}`} onClick={onSelect}>
       <Badge route={route} />
       <span className="row-text">
         <strong>
@@ -251,7 +252,7 @@ export function StopRow({
       .map((l) => l.route.code)
       .join(" · ") + (lines.length > 2 ? ` +${lines.length - 2}` : "");
   return (
-    <button type="button" className="list-row" onClick={onSelect}>
+    <button type="button" className="list-row" data-item={`stop:${stop.id}`} onClick={onSelect}>
       <span className="stop-icon">
         <MapPin />
       </span>
@@ -312,7 +313,7 @@ export function VehicleRow({
         ? t("Off route", "मार्ग बाहिर")
         : null;
   return (
-    <button type="button" className="list-row" onClick={onSelect}>
+    <button type="button" className="list-row" data-item={`unit:${vehicle.id}`} onClick={onSelect}>
       <Badge route={line.route} />
       <span className="row-text">
         <strong>{vehicle.name}</strong>

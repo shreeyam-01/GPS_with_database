@@ -1,10 +1,11 @@
 import type { FleetVehicle, SuggestionManager } from "@aayo/transit";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, ExternalLink, Printer, UserRound } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNetwork } from "../rider/network";
 import { remoteSite, suggestionLink } from "../suggestions/links";
 import { request, SessionExpired } from "./api";
+import { useFormDialog } from "./useFormDialog";
 
 type Props = {
   vehicle: FleetVehicle;
@@ -28,8 +29,6 @@ export function SuggestionSetup({ vehicle, close, refresh, onExpired }: Props) {
   const [remove, setRemove] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
-  const title = useRef<HTMLHeadingElement>(null);
   const path = `vehicles/${encodeURIComponent(vehicle.id)}/suggestions`;
   const query = useQuery({
     queryKey: ["admin", "suggestions", vehicle.id],
@@ -40,22 +39,16 @@ export function SuggestionSetup({ vehicle, close, refresh, onExpired }: Props) {
     networkMode: "always",
   });
   const link = query.data?.link;
+  const { dialog, title, backTo } = useFormDialog(
+    review ? "review" : remove ? "remove" : link?.id,
+    error,
+  );
   const current = link?.vehicle ?? vehicle;
   const name = company ? `Fleet office: ${office.trim()}` : "Vehicle driver";
   const line = index.lines.get(current.routeId);
-  useLayoutEffect(() => {
-    const node = dialog.current;
-    node?.showModal();
-    return () => node?.close();
-  }, []);
   useEffect(() => {
     if (query.error instanceof SessionExpired) onExpired();
   }, [query.error, onExpired]);
-  useEffect(() => {
-    if (!link?.id && !review && !remove && !error) return;
-    title.current?.focus();
-    if (dialog.current) dialog.current.scrollTop = 0;
-  }, [link?.id, review, remove, error]);
   async function submit() {
     if (pending) return;
     setError("");
@@ -99,6 +92,7 @@ export function SuggestionSetup({ vehicle, close, refresh, onExpired }: Props) {
   function cancel() {
     if (pending) return;
     if (!remove && !review) return close();
+    backTo.current = review ? "recipient" : "disconnect";
     setError("");
     setRemove("");
     setReview(false);
@@ -233,6 +227,7 @@ export function SuggestionSetup({ vehicle, close, refresh, onExpired }: Props) {
                 Recipient username
                 <input
                   required
+                  name="recipient"
                   minLength={3}
                   maxLength={32}
                   autoComplete="off"
@@ -248,7 +243,11 @@ export function SuggestionSetup({ vehicle, close, refresh, onExpired }: Props) {
               </p>
             </>
           )}
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <p tabIndex={-1} role="alert">
+              {error}
+            </p>
+          )}
           <div className="aa-footer">
             <button type="button" onClick={cancel}>
               {review || remove ? "Back" : link ? "Done" : "Cancel"}
@@ -256,6 +255,7 @@ export function SuggestionSetup({ vehicle, close, refresh, onExpired }: Props) {
             {query.isSuccess && (
               <button
                 type="submit"
+                name={link ? "disconnect" : undefined}
                 className={link ? (remove === link.id ? "aa-delete" : "aa-danger") : "aa-primary"}
               >
                 {pending

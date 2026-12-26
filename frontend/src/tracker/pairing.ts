@@ -34,11 +34,9 @@ export async function connect(value: string, deviceId?: string): Promise<Result>
   const code = digits(value);
   if (deviceId === undefined) {
     if (!/^\d{10}$/.test(code)) return { error: "invalidCode" };
-  } else if (
-    !/^[A-Za-z0-9][A-Za-z0-9_-]{1,31}$/.test(deviceId) ||
-    !/^[A-Za-z0-9_-]{43}$/.test(value)
-  ) {
-    return { error: "invalid" };
+  } else {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{1,31}$/.test(deviceId)) return { error: "invalidId" };
+    if (!/^[A-Za-z0-9_-]{43}$/.test(value)) return { error: "invalidToken" };
   }
   try {
     const response =

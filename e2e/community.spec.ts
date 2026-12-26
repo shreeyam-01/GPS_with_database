@@ -29,7 +29,7 @@ test("an anonymous rider contributes in Nepali; only an operator can review, exp
   await expect(page.getByRole("heading", { name: "Suggest a route update" })).toBeVisible();
   await button(page, "Send suggestion").click();
   await expect(page.getByLabel("From", { exact: true })).toBeFocused();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("alert")).toBeInViewport();
   await button(page, "Frequency").click();
   const service = `परीक्षण ${randomUUID().slice(0, 8)}`;
   await page.getByLabel("Route name, number or endpoints").fill(service);
@@ -54,7 +54,7 @@ test("an anonymous rider contributes in Nepali; only an operator can review, exp
   await expect(entry.getByText("15", { exact: true })).toBeVisible();
   await check(page);
   await entry.getByRole("button", { name: "Mark reviewed" }).click();
-  await expect(page.getByText("Marked as reviewed.")).toBeVisible();
+  await expect(page.getByText("Marked as reviewed.")).toBeInViewport();
   await button(page, "Reviewed").click();
   await expect(entry).toBeVisible();
   const link = page.getByRole("link", { name: "Export all reviewed (JSON)" });
@@ -70,6 +70,55 @@ test("an anonymous rider contributes in Nepali; only an operator can review, exp
   await expect(page.getByText("Suggestion dismissed.")).toBeVisible();
   expect(await (await page.request.get(`${queue}/export`)).text()).not.toContain(service);
   expect(await (await page.request.get("/api/network")).text()).not.toContain(service);
+});
+
+test("reviewers can return one page at a time and switch queues from the start", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      json: {
+        authenticated: true,
+        demoLogin: true,
+        user: {
+          username: "admin",
+          role: "admin",
+          preferenceRevision: "1",
+          preferences: { language: "en", saved: [], recent: [], homeStop: null, mode: "all" },
+        },
+      },
+    }),
+  );
+  await page.route("**/api/admin/contributions?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const first = Number(query.get("after")) + 1;
+    const items = Array.from({ length: 4 }, (_, i) => ({
+      id: first + i,
+      submittedAt: Date.now(),
+      proposal: {
+        kind: "stop",
+        stop: `${query.get("status")} stop ${first + i}`,
+        location: "North side",
+      },
+    }));
+    return route.fulfill({ json: { items, next: first < 9 ? first + 3 : null } });
+  });
+  await page.goto("/contributions");
+  for (const [action, n] of [
+    ["Next page", 2],
+    ["Next page", 3],
+    ["Previous page", 2],
+    ["Reviewed", 1],
+  ] as const) {
+    await button(page, action).click();
+    const label = page.getByText(`Page ${n}`, { exact: true });
+    const state = action === "Reviewed" ? "reviewed" : "pending";
+    await expect(page.getByRole("article").first()).toContainText(`${state} stop ${4 * n - 3}`);
+    await expect(label).toBeInViewport();
+    await expect(page.locator(".community [aria-live=polite]")).toBeFocused();
+    await expect(page.getByRole("article").first()).toBeInViewport();
+  }
 });
 
 test("a failed submission keeps the draft, and only the chosen fields are sent", async ({

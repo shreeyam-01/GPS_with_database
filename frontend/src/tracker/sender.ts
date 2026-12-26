@@ -23,10 +23,11 @@ export const messages = {
     "Open in an HTTPS browser with location support.",
     "स्थान सुविधा भएको ब्राउजरमा HTTPS प्रयोग गर्नुहोस्।",
   ],
-  invalid: [
-    "Check the device ID and 43-character token.",
-    "उपकरणको आईडी र ४३ अक्षरको टोकन जाँच्नुहोस्।",
+  invalidId: [
+    "Enter the device ID (2–32 characters). Start with a letter or number.",
+    "उपकरणको आईडी (२–३२ अक्षर) हाल्नुहोस्। अक्षर वा अङ्कबाट सुरु गर्नुहोस्।",
   ],
+  invalidToken: ["Enter the 43-character device token.", "उपकरणको ४३ अक्षरको टोकन हाल्नुहोस्।"],
   waiting: ["Waiting for a fresh GPS reading…", "नयाँ GPS स्थानको प्रतीक्षा गर्दै…"],
   weak: [
     "Waiting for GPS accuracy of 30 m or better…",

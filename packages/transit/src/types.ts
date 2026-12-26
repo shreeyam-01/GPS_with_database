@@ -34,7 +34,12 @@ export type Route = {
   boarding?: Boarding[];
 };
 export type Catalogue = { routes: Route[]; stops: Stop[]; source: "pilot" | "operator" };
-export type Network = Catalogue & { demo: boolean; version: string; simulation?: true };
+export type Network = Catalogue & {
+  demo: boolean;
+  version: string;
+  simulation?: true;
+  pairingOnly?: true;
+};
 
 /** Wire format for one authenticated GPS fix. Other timestamps are Unix milliseconds. */
 export type Telemetry = {

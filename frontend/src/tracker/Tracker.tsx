@@ -9,14 +9,18 @@ import {
   Square,
 } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { showFeedback } from "../focus";
 import { nepalClock, useLanguage } from "../rider/language";
+import { useNetwork } from "../rider/network";
 import { type Access, type Assignment, connect, release } from "./pairing";
 import { createSender, messages, type Status } from "./sender";
+import "./tracker.css";
 
 const clock = nepalClock("second");
 
 function Vehicle({ assignment }: { assignment: Assignment }) {
   const { t, mode, name, time } = useLanguage();
+  const { network } = useNetwork();
   const { vehicle, route, deviceId, expiresAt, demo } = assignment;
   return (
     <div className="space-y-3 wrap-anywhere">
@@ -33,7 +37,11 @@ function Vehicle({ assignment }: { assignment: Assignment }) {
         <div>
           <span className="text-sm text-muted">
             {mode(route.mode)} ·{" "}
-            {demo ? t("Local demo", "स्थानीय डेमो") : t("Live service", "प्रत्यक्ष सेवा")}
+            {network.simulation
+              ? t("Local practice", "स्थानीय अभ्यास")
+              : demo
+                ? t("Local demo", "स्थानीय डेमो")
+                : t("Live service", "प्रत्यक्ष सेवा")}
           </span>
           <strong className="flex flex-wrap items-center gap-x-2 text-base">
             {name(route.from)} <ArrowLeftRight aria-label={t("both directions", "दुवै दिशा")} />{" "}
@@ -52,6 +60,7 @@ function Vehicle({ assignment }: { assignment: Assignment }) {
 
 export default function Tracker() {
   const { t, toggle, ne } = useLanguage();
+  const { network } = useNetwork();
   const time = ne ? clock.ne : clock.en;
   const id = useRef<HTMLInputElement>(null);
   const key = useRef<HTMLInputElement>(null);
@@ -59,13 +68,33 @@ export default function Tracker() {
   const attempt = useRef<symbol | null>(null);
   const sending = useRef<ReturnType<typeof createSender> | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const feedback = useRef<HTMLDivElement>(null);
+  const switching = useRef(false);
   const [assignment, setAssignment] = useState<Assignment>();
   const [active, setActive] = useState(false);
-  const [hardware, setHardware] = useState(false);
+  const [useToken, setUseToken] = useState(false);
+  const hardware = useToken && !network.pairingOnly;
   const [status, setStatus] = useState<Status>("ready");
   const [last, setLast] = useState<number>();
   const supported = window.isSecureContext && Boolean(navigator.geolocation);
   const checking = status === "checking";
+  const problem =
+    !assignment && supported && !checking && !["ready", "cancelled", "stopped"].includes(status);
+
+  // Keep the error and the field being corrected together on short screens.
+  // Subsequent GPS fixes must leave the driver's scroll position alone.
+  const prompt = active ? "sharing" : !assignment && status !== "ready" ? status : undefined;
+  const invalidId = prompt === "invalidId";
+  const invalidKey = prompt === "invalidToken" || prompt === "invalidCode" || prompt === "used";
+  useLayoutEffect(() => {
+    if (document.visibilityState !== "visible" || (!switching.current && !prompt)) return;
+    const useId = invalidId || (switching.current && hardware);
+    const field = useId ? id.current : switching.current || invalidKey ? key.current : null;
+    switching.current = false;
+    if (prompt !== "checking") (field ?? feedback.current)?.focus({ preventScroll: true });
+    showFeedback(feedback.current);
+    if (field) showFeedback(field.closest("label"));
+  }, [prompt, hardware, invalidId, invalidKey]);
 
   const clear = useCallback(() => {
     if (key.current) key.current.value = "";
@@ -173,10 +202,10 @@ export default function Tracker() {
   const secondary =
     "flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-2 font-semibold text-accent hover:bg-soft";
   return (
-    <main className="flex h-full flex-col bg-soft">
+    <main className="flex h-full flex-col bg-soft [overflow-wrap:anywhere]">
       <div className="min-h-0 flex-1 overflow-y-auto">
         <header className="border-b border-line bg-white">
-          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-2">
+          <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-2">
             <a href="/" className="flex items-center gap-2 text-2xl font-extrabold tracking-tight">
               <img src="/aayo.svg" width="32" height="32" alt="" />
               Aayo
@@ -192,8 +221,8 @@ export default function Tracker() {
             </button>
           </div>
         </header>
-        <section className="mx-auto max-w-lg px-4 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pt-10">
-          <div className="flex items-center gap-3">
+        <section className="sender-panel mx-auto max-w-lg px-4 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pt-10">
+          <div className="sender-title flex items-center gap-3">
             <span className="rounded-2xl bg-blue-100 p-3 text-accent">
               <Satellite aria-hidden />
             </span>
@@ -216,10 +245,16 @@ export default function Tracker() {
                   "अधिकृत सवारी उपकरणका लागि। सञ्चालकसँग निजी कोड माग्नुहोस्। साइन इन गर्नु पर्दैन।",
                 )}
           </p>
-          <div className="mt-4 space-y-4 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-6">
-            <div role="status" className="flex items-center gap-2 font-semibold">
+          <div className="sender-card mt-4 space-y-4 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-6">
+            <div
+              ref={feedback}
+              id="sender-status"
+              tabIndex={-1}
+              role="status"
+              className={`flex scroll-mt-4 items-center gap-2 font-semibold ${problem ? "text-red-800" : ""}`}
+            >
               <span
-                className={`size-2.5 shrink-0 rounded-full ${status === "accepted" ? "bg-emerald-600" : active ? "bg-amber-600" : "bg-slate-400"}`}
+                className={`size-2.5 shrink-0 rounded-full ${status === "accepted" ? "bg-emerald-600" : active ? "bg-amber-600" : problem ? "bg-red-700" : "bg-slate-400"}`}
               />
               {t(english, nepali)}
             </div>
@@ -231,13 +266,25 @@ export default function Tracker() {
               </div>
             )}
             {!assignment && supported && (
-              <div className="space-y-3">
+              <div
+                className="sender-fields space-y-3"
+                onInput={() => {
+                  if (invalidId || invalidKey) setStatus("ready");
+                }}
+              >
                 {hardware ? (
                   <>
                     <label className="block font-semibold">
                       {t("Device ID", "उपकरणको आईडी")}
                       <input
                         ref={id}
+                        aria-describedby="sender-status"
+                        aria-invalid={invalidId}
+                        enterKeyHint="next"
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" && !event.nativeEvent.isComposing)
+                            key.current?.focus();
+                        }}
                         disabled={checking}
                         className={input}
                         autoComplete="off"
@@ -251,6 +298,13 @@ export default function Tracker() {
                       <input
                         key="token"
                         ref={key}
+                        aria-describedby="sender-status"
+                        aria-invalid={invalidKey}
+                        enterKeyHint="go"
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" && !event.nativeEvent.isComposing)
+                            void verify();
+                        }}
                         disabled={checking}
                         type="password"
                         className={input}
@@ -269,7 +323,13 @@ export default function Tracker() {
                         key="code"
                         ref={key}
                         disabled={checking}
-                        aria-describedby="sender-hint"
+                        aria-describedby="sender-status sender-hint"
+                        aria-invalid={invalidKey}
+                        enterKeyHint="go"
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" && !event.nativeEvent.isComposing)
+                            void verify();
+                        }}
                         className={`${input} text-center font-mono !text-xl tracking-widest`}
                         inputMode="numeric"
                         maxLength={20}
@@ -298,23 +358,26 @@ export default function Tracker() {
                     ? t("Check assignment", "गाडी जाँच्नुहोस्")
                     : t("Pair device", "उपकरण जोड्नुहोस्")}
                 </button>
-                <button
-                  type="button"
-                  className={secondary}
-                  onClick={() => {
-                    if (checking) return disconnect("cancelled");
-                    clear();
-                    setHardware(!hardware);
-                    setStatus("ready");
-                  }}
-                >
-                  <KeyRound aria-hidden />
-                  {checking
-                    ? t("Cancel", "रद्द गर्नुहोस्")
-                    : hardware
-                      ? t("Use a pairing code", "कोड प्रयोग गर्नुहोस्")
-                      : t("Use a device token", "उपकरणको टोकन प्रयोग गर्नुहोस्")}
-                </button>
+                {(checking || !network.pairingOnly) && (
+                  <button
+                    type="button"
+                    className={secondary}
+                    onClick={() => {
+                      if (checking) return disconnect("cancelled");
+                      clear();
+                      switching.current = true;
+                      setUseToken(!hardware);
+                      setStatus("ready");
+                    }}
+                  >
+                    <KeyRound aria-hidden />
+                    {checking
+                      ? t("Cancel", "रद्द गर्नुहोस्")
+                      : hardware
+                        ? t("Use a pairing code", "कोड प्रयोग गर्नुहोस्")
+                        : t("Use a device token", "उपकरणको टोकन प्रयोग गर्नुहोस्")}
+                  </button>
+                )}
               </div>
             )}
             {assignment && (

@@ -19,6 +19,7 @@ import {
 } from "@tanstack/react-table";
 import {
   Activity,
+  ArrowUp,
   BusFront,
   ChevronLeft,
   ChevronRight,
@@ -36,15 +37,19 @@ import {
   Satellite,
   Search,
   Waypoints,
+  X,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { reveal } from "../focus";
+import { normalizeQuery } from "../search";
 import { request, SessionExpired } from "./api";
 import { type Edit, Editor } from "./Editor";
-import { Routes } from "./Routes";
+import { Routes, type RouteVisit } from "./Routes";
 import { SuggestionSetup } from "./SuggestionSetup";
 
 type Props = { network: Network; fleet: Fleet; refresh: () => void; onExpired: () => void };
 type View = "Vehicles" | "Devices" | "Routes" | "Events";
+type Notice = { message: string; id?: string; error?: boolean };
 type FleetRow = {
   id: string;
   vehicle?: FleetVehicle;
@@ -171,23 +176,43 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
   );
   const [view, setView] = useState<View>("Vehicles");
   const [search, setSearch] = useState("");
+  // Find from a save message must reach the exact record, even if its ID
+  // is also a prefix of several pages of other vehicle or device IDs.
+  const [found, setFound] = useState("");
   const [filter, setFilter] = useState("");
-  const [lineId, setLineId] = useState("");
+  const [routeVisit, setRouteVisit] = useState<RouteVisit>();
+  const lineId = view === "Vehicles" ? routeVisit?.id : undefined;
   const [sort, setSort] = useState(sorts[0]);
   const [page, setPage] = useState(0);
   const list = useRef<HTMLElement>(null);
-  function changePage(next: number) {
-    setPage(next);
+  const title = useRef<HTMLHeadingElement>(null);
+  // Switching from a short or empty list can add several screens of
+  // results. Scroll after the new rows exist, and only on a user action.
+  const [jump, setJump] = useState(0);
+  useLayoutEffect(() => {
+    if (!jump) return;
     list.current?.focus({ preventScroll: true });
     list.current?.scrollIntoView({ block: "start" });
+  }, [jump]);
+  function changePage(next: number) {
+    setPage(next);
+    setJump((n) => n + 1);
   }
   const [edit, setEdit] = useState<Edit>();
   const [suggestions, setSuggestions] = useState<FleetVehicle>();
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<Notice>();
+  const feedback = useRef<HTMLParagraphElement>(null);
+  const edited = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (found) reveal(edited.current);
+  }, [found]);
+  useLayoutEffect(() => {
+    if (notice && !edit) reveal(feedback.current);
+  }, [notice, edit]);
   const [adding, setAdding] = useState("");
   async function simulate(vehicle: FleetVehicle) {
     setAdding(vehicle.id);
-    setNotice("");
+    setNotice(undefined);
     setRegistered("");
     try {
       const { id } = await request<{ id: string }>(
@@ -196,12 +221,13 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
         {},
         { revision: vehicle.revision },
       );
-      setNotice(
-        `Assigned ${id} to ${vehicle.name}. ${fleet.worker?.enabled ? "Waiting for its first GPS report." : "Start the simulation to receive GPS reports."}`,
-      );
+      setNotice({
+        id: vehicle.id,
+        message: `Assigned ${id} to ${vehicle.name}. ${fleet.worker?.enabled ? "Waiting for its first GPS report." : "Start the simulation to receive GPS reports."}`,
+      });
     } catch (error) {
       if (error instanceof SessionExpired) onExpired();
-      else setNotice((error as Error).message);
+      else setNotice({ error: true, id: vehicle.id, message: (error as Error).message });
     } finally {
       await refresh();
       setAdding("");
@@ -229,7 +255,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
   const catalogue = view === "Routes";
   const line = network.routes.find((r) => r.id === lineId);
   const events = view === "Events";
-  const query = search.trim().toLowerCase();
+  const query = normalizeQuery(search);
   const rows = useMemo(() => {
     if (events || catalogue) return [];
     const routes = new Map(network.routes.map((r) => [r.id, r]));
@@ -245,18 +271,20 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
         ? vehicles.map((v) => row(v.id, v, byVehicle.get(v.id)))
         : devices.map((d) => row(d.id, d.vehicleId ? byId.get(d.vehicleId) : undefined, d))
     ).filter(
-      ({ vehicle, device, route, status }) =>
+      ({ id, vehicle, device, route, status }) =>
+        (!found || id === found) &&
         (!lineId || vehicle?.routeId === lineId) &&
         (!filter || (filter === "Rejected fix" ? !!device?.rejected : status === filter)) &&
-        [vehicle?.name, vehicle?.id, device?.id, route?.code, route?.mode]
-          .join(" ")
-          .toLowerCase()
-          .includes(query),
+        (!query ||
+          [vehicle?.name, vehicle?.id, device?.id, route?.code, route?.mode].some(
+            (value) => value && normalizeQuery(value).includes(query),
+          )),
     );
   }, [
     devices,
     events,
     filter,
+    found,
     isVehicle,
     network.routes,
     query,
@@ -265,9 +293,13 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
     lineId,
     catalogue,
   ]);
-  const logs = fleet.events.filter((e) => `${e.action} ${e.subject}`.toLowerCase().includes(query));
+  const logs =
+    events && query
+      ? fleet.events.filter((e) => normalizeQuery(`${e.action} ${e.subject}`).includes(query))
+      : fleet.events;
   const total = events ? logs.length : rows.length;
-  const current = Math.min(page, Math.max(0, Math.ceil(total / pageSize) - 1));
+  const pages = Math.ceil(total / pageSize);
+  const current = Math.min(page, Math.max(0, pages - 1));
   if (current !== page) setPage(current);
   const table = useTable({
     features,
@@ -283,17 +315,23 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
     ),
   });
   const start = current * pageSize;
-  function show(next: View, status = "") {
+  const visibleRows = table.getRowModel().rows;
+  const hiddenRecord =
+    notice?.id &&
+    !visibleRows.some(({ original }) => original.id === notice.id) &&
+    (isVehicle ? vehicles : devices).some((row) => row.id === notice.id);
+  function show(next: View, status = "", visit?: RouteVisit) {
     setView(next);
-    setLineId("");
+    setRouteVisit(visit);
     setFilter(status);
+    setFound("");
     setSearch("");
     setPage(0);
-    setNotice("");
+    setNotice(undefined);
     setRegistered("");
   }
   function open(item: Edit) {
-    setNotice("");
+    setNotice(undefined);
     setRegistered("");
     setEdit(item);
   }
@@ -301,7 +339,9 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
     <>
       <div className="aa-title">
         <div>
-          <h1>Fleet overview</h1>
+          <h1 ref={title} tabIndex={-1}>
+            Fleet overview
+          </h1>
           <p>
             <Activity />
             Updated {clock.format(time)} NPT · Refreshes every 10s
@@ -342,12 +382,13 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
             key={name}
             type="button"
             data-health={name}
-            onClick={() =>
+            onClick={() => {
               show(
                 name === "Vehicles" ? "Vehicles" : "Devices",
                 name === "Vehicles" || name === "Devices" ? "" : name,
-              )
-            }
+              );
+              changePage(0);
+            }}
           >
             <span>
               <Icon />
@@ -360,7 +401,15 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
       <section className="aa-card aa-list" ref={list} tabIndex={-1} aria-label={view}>
         <div className="aa-tabs">
           {(["Vehicles", "Devices", "Routes", "Events"] as const).map((tab) => (
-            <button key={tab} type="button" aria-pressed={view === tab} onClick={() => show(tab)}>
+            <button
+              key={tab}
+              type="button"
+              aria-pressed={view === tab}
+              onClick={() => {
+                if (view !== tab) show(tab);
+                changePage(tab === view ? current : 0);
+              }}
+            >
               {tab === "Vehicles" ? (
                 <BusFront />
               ) : tab === "Devices" ? (
@@ -373,6 +422,18 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
               {tab}
             </button>
           ))}
+          <button
+            type="button"
+            className="aa-overview"
+            aria-label="Back to fleet overview"
+            title="Back to fleet overview"
+            onClick={() => {
+              title.current?.focus({ preventScroll: true });
+              title.current?.closest(".aayo-admin")?.scrollTo(0, 0);
+            }}
+          >
+            <ArrowUp />
+          </button>
         </div>
         {catalogue ? (
           <Routes
@@ -385,9 +446,9 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
               )
             }
             add={(routeId) => open({ kind: "vehicle", routeId })}
-            view={(id) => {
-              show("Vehicles");
-              setLineId(id);
+            visit={routeVisit}
+            view={(visit) => {
+              show("Vehicles", "", visit);
               changePage(0);
             }}
           />
@@ -399,9 +460,10 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
                 <input
                   type="search"
                   aria-label={`Search ${view.toLowerCase()}`}
-                  placeholder={events ? "Search events" : "Search name, ID or route"}
-                  value={search}
+                  placeholder={events ? "Search events" : "Name, ID, route"}
+                  value={found || search}
                   onChange={(e) => {
+                    setFound("");
                     setSearch(e.target.value);
                     setPage(0);
                   }}
@@ -460,14 +522,33 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
             {line && (
               <p className="aa-sender">
                 Route {line.code} only{" "}
+                <button
+                  type="button"
+                  className="aa-tracker"
+                  onClick={() => show("Routes", "", routeVisit)}
+                >
+                  Back to {line.code} in Routes
+                </button>
                 <button type="button" className="aa-tracker" onClick={() => show("Vehicles")}>
                   Show all routes
                 </button>
               </p>
             )}
             {notice && (
-              <p className="aa-sender">
-                <span role="status">{notice}</span>
+              <p className="aa-sender aa-feedback" tabIndex={-1} ref={feedback}>
+                <span role={notice.error ? "alert" : "status"}>{notice.message}</span>
+                {hiddenRecord && (
+                  <button
+                    type="button"
+                    className="aa-tracker"
+                    onClick={() => {
+                      show(view);
+                      setFound(notice.id ?? "");
+                    }}
+                  >
+                    Find {isVehicle ? "vehicle" : "device"}
+                  </button>
+                )}
                 {registered && !fleet.devices.some((d) => d.vehicleId === registered) && (
                   <button
                     type="button"
@@ -478,6 +559,16 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
                     Set up GPS
                   </button>
                 )}
+                <button
+                  type="button"
+                  aria-label="Dismiss message"
+                  onClick={() => {
+                    setNotice(undefined);
+                    reveal(edited.current ?? list.current?.querySelector("input") ?? null);
+                  }}
+                >
+                  <X />
+                </button>
               </p>
             )}
             {view === "Devices" && (
@@ -499,11 +590,39 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
                 </p>
               )
             )}
+            {total > 0 && (
+              <div className="aa-page">
+                <span>
+                  {total} {total === 1 ? view.toLowerCase().slice(0, -1) : view.toLowerCase()}
+                </span>
+                {pages > 1 && (
+                  <select
+                    aria-label="Go to page"
+                    value={current}
+                    onChange={(event) => changePage(Number(event.target.value))}
+                  >
+                    {Array.from({ length: pages }, (_, i) => i + 1).map((number) => (
+                      <option key={number} value={number - 1}>
+                        Page {number} of {pages}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
             {total === 0 ? (
               <div className="aa-empty">
-                <strong>{search || filter ? "No matches" : `No ${view.toLowerCase()} yet`}</strong>
-                {(search || filter) && (
-                  <button type="button" onClick={() => show(view)}>
+                <strong>
+                  {search || filter || found ? "No matches" : `No ${view.toLowerCase()} yet`}
+                </strong>
+                {(search || filter || found) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      show(view, "", routeVisit);
+                      changePage(0);
+                    }}
+                  >
                     Clear filters
                   </button>
                 )}
@@ -530,134 +649,133 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
                   <span>Last fix</span>
                 </div>
                 <ul>
-                  {table
-                    .getRowModel()
-                    .rows.map(({ original: { id, vehicle, device, route, status } }) => {
-                      const fix = device?.lastFix;
-                      const publicFix = device?.enabled && fix != null && time - fix <= EXPIRE_MS;
-                      const vehicleLabel = vehicle ? (
-                        <>
-                          {publicFix ? (
-                            <a
-                              className="aa-map"
-                              href={`/routes?${new URLSearchParams({ line: vehicle.routeId, vehicle: vehicle.id })}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              aria-label={`${vehicle.name} (${vehicle.id}) on rider map (opens in new tab)`}
-                            >
-                              {vehicle.name} <ExternalLink aria-hidden="true" />
-                            </a>
-                          ) : (
-                            <strong>{vehicle.name}</strong>
-                          )}
-                          <small>{vehicle.id}</small>
-                          {isVehicle && (
-                            <button
-                              type="button"
-                              className="aa-notes"
-                              aria-label={`Suggestions for ${vehicle.id}`}
-                              onClick={() => setSuggestions(vehicle)}
-                            >
-                              <Mail />
-                              Suggestions
-                              {vehicle.suggestions === "pending"
-                                ? " · Invited"
-                                : vehicle.suggestions === "open"
-                                  ? " · On"
-                                  : ""}
-                            </button>
-                          )}
-                        </>
-                      ) : (
-                        "Unassigned"
-                      );
-                      const tracker = device ? (
-                        <>
-                          {device.id}
-                          {device.managed && <small>GPS simulation</small>}
-                          {device.rejected && (
-                            <small className="aa-danger">
-                              {device.rejected.reason === "jump" ? "GPS jump" : "Weak GPS"} ignored
-                              · {age(time - device.rejected.at)}
-                            </small>
-                          )}
-                          {device.pairingExpiresAt && <small>Code pending</small>}
-                          {device.senderExpiresAt && (
-                            <small>Paired until {clock.format(device.senderExpiresAt)} NPT</small>
-                          )}
-                        </>
-                      ) : vehicle && !virtual ? (
-                        <>
+                  {visibleRows.map(({ original: { id, vehicle, device, route, status } }) => {
+                    const fix = device?.lastFix;
+                    const publicFix = device?.enabled && fix != null && time - fix <= EXPIRE_MS;
+                    const vehicleLabel = vehicle ? (
+                      <>
+                        {publicFix ? (
+                          <a
+                            className="aa-map"
+                            href={`/routes?${new URLSearchParams({ line: vehicle.routeId, vehicle: vehicle.id })}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`${vehicle.name} (${vehicle.id}) on rider map (opens in new tab)`}
+                          >
+                            {vehicle.name} <ExternalLink aria-hidden="true" />
+                          </a>
+                        ) : (
+                          <strong>{vehicle.name}</strong>
+                        )}
+                        <small>{vehicle.id}</small>
+                        {isVehicle && (
+                          <button
+                            type="button"
+                            className="aa-notes"
+                            aria-label={`Suggestions for ${vehicle.id}`}
+                            onClick={() => setSuggestions(vehicle)}
+                          >
+                            <Mail />
+                            Suggestions
+                            {vehicle.suggestions === "pending"
+                              ? " · Invited"
+                              : vehicle.suggestions === "open"
+                                ? " · On"
+                                : ""}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      "Unassigned"
+                    );
+                    const tracker = device ? (
+                      <>
+                        {device.id}
+                        {device.managed && <small>GPS simulation</small>}
+                        {device.rejected && (
+                          <small className="aa-danger">
+                            {device.rejected.reason === "jump" ? "GPS jump" : "Weak GPS"} ignored ·{" "}
+                            {age(time - device.rejected.at)}
+                          </small>
+                        )}
+                        {device.pairingExpiresAt && <small>Code pending</small>}
+                        {device.senderExpiresAt && (
+                          <small>Paired until {clock.format(device.senderExpiresAt)} NPT</small>
+                        )}
+                      </>
+                    ) : vehicle && !virtual ? (
+                      <div className="aa-gps-actions">
+                        <button
+                          type="button"
+                          className="aa-tracker"
+                          aria-label={`Set up GPS for ${vehicle.id}`}
+                          onClick={() => open({ kind: "device", vehicleId: vehicle.id })}
+                        >
+                          Set up GPS
+                        </button>
+                        {fleet.worker && (
                           <button
                             type="button"
                             className="aa-tracker"
-                            aria-label={`Set up GPS for ${vehicle.id}`}
-                            onClick={() => open({ kind: "device", vehicleId: vehicle.id })}
+                            disabled={!!adding}
+                            aria-label={`Simulate GPS for ${vehicle.id}`}
+                            onClick={() => simulate(vehicle)}
                           >
-                            Set up GPS
+                            {adding === vehicle.id ? "Adding…" : "Simulate GPS"}
                           </button>
-                          {fleet.worker && (
-                            <button
-                              type="button"
-                              className="aa-tracker"
-                              disabled={!!adding}
-                              aria-label={`Simulate GPS for ${vehicle.id}`}
-                              onClick={() => simulate(vehicle)}
-                            >
-                              {adding === vehicle.id ? "Adding…" : "Simulate GPS"}
-                            </button>
+                        )}
+                      </div>
+                    ) : (
+                      "No device"
+                    );
+                    return (
+                      <li className="aa-row" key={id}>
+                        <div>{isVehicle ? vehicleLabel : <strong>{tracker}</strong>}</div>
+                        <div>{isVehicle ? tracker : vehicleLabel}</div>
+                        <div>
+                          {route ? (
+                            <span className="aa-route">
+                              <i style={{ backgroundColor: route.color }} />
+                              {route.code} · {route.mode}
+                            </span>
+                          ) : (
+                            "—"
                           )}
-                        </>
-                      ) : (
-                        "No device"
-                      );
-                      return (
-                        <li className="aa-row" key={id}>
-                          <div>{isVehicle ? vehicleLabel : <strong>{tracker}</strong>}</div>
-                          <div>{isVehicle ? tracker : vehicleLabel}</div>
-                          <div>
-                            {route ? (
-                              <span className="aa-route">
-                                <i style={{ backgroundColor: route.color }} />
-                                {route.code} · {route.mode}
-                              </span>
-                            ) : (
-                              "—"
-                            )}
-                          </div>
-                          <span className="aa-badge" data-health={status}>
-                            {status}
-                          </span>
-                          <div>
-                            {fix != null ? (
-                              <time
-                                title={`${stamp.format(fix)} NPT`}
-                                dateTime={new Date(fix).toISOString()}
-                              >
-                                {age(time - fix)}
-                              </time>
-                            ) : (
-                              "—"
-                            )}
-                          </div>
-                          {!virtual && (
-                            <button
-                              type="button"
-                              aria-label={`Edit ${isVehicle ? "vehicle" : "device"} ${id}`}
-                              onClick={() =>
-                                open(
-                                  isVehicle
-                                    ? { kind: "vehicle", vehicle }
-                                    : { kind: "device", device },
-                                )
-                              }
+                        </div>
+                        <span className="aa-badge" data-health={status}>
+                          {status}
+                        </span>
+                        <div>
+                          {fix != null ? (
+                            <time
+                              title={`${stamp.format(fix)} NPT`}
+                              dateTime={new Date(fix).toISOString()}
                             >
-                              <Pencil />
-                            </button>
+                              {age(time - fix)}
+                            </time>
+                          ) : (
+                            "—"
                           )}
-                        </li>
-                      );
-                    })}
+                        </div>
+                        {!virtual && (
+                          <button
+                            type="button"
+                            ref={id === (notice?.id ?? found) ? edited : undefined}
+                            aria-label={`Edit ${isVehicle ? "vehicle" : "device"} ${id}`}
+                            onClick={() =>
+                              open(
+                                isVehicle
+                                  ? { kind: "vehicle", vehicle }
+                                  : { kind: "device", device },
+                              )
+                            }
+                          >
+                            <Pencil />
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </>
             )}
@@ -715,7 +833,8 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
               show(edit.kind === "vehicle" ? "Vehicles" : "Devices");
               if (edit.kind === "vehicle") setRegistered(created);
             }
-            setNotice(message);
+            const existing = edit.kind === "vehicle" ? edit.vehicle : edit.device;
+            setNotice({ message, id: created ?? existing?.id });
             refresh();
           }}
           refresh={refresh}

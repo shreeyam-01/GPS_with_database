@@ -12,9 +12,11 @@ on both sides.
 flowchart TB
   Rider["Rider browser<br/>Map and trip planner"] -->|Public reads, optional account| TLS
   Admin["Operator browser<br/>Fleet dashboard"] -->|Session cookie| TLS
-  Device["GPS unit or mounted phone"] -->|Device token| TLS
+  Phone["Mounted phone"] -->|Paired sender token| TLS
+  Device["Managed GPS unit or gateway"] -->|Client certificate + device token| GPS
   subgraph Host["Linux host"]
     TLS["Caddy · HTTPS"] -->|Loopback| API["Bun AOT · Hono"]
+    GPS["Caddy · GPS hostname"] -->|Private GPS port| API
     Web["Vite build<br/>UI, fonts and street layers"] -->|Load at boot| API
     Routes["Bundled pilot or NETWORK_PATH"] -->|Validate and index| API
     API <-->|Transactions| DB[("SQLite + WAL")]
@@ -22,7 +24,14 @@ flowchart TB
   end
 ```
 
-The diagram shows [live mode](deployment.md). The [local demo](simulation.md)
+The diagram shows [live mode with hardware mTLS](deployment.md#mutual-tls-for-gps-hardware).
+The optional GPS port and the main port share the same validator, writer
+and database. Caddy verifies the fleet certificate; the hardware port
+accepts only device tokens and the rider port only paired sender tokens
+for GPS uploads. Without `GPS_MTLS_PORT`, both credentials work on the
+main HTTPS site.
+
+The [local demo](simulation.md)
 uses plain HTTP on loopback, a separate database and an in-process simulator
 that sends real HTTP requests. A live server never starts the simulator.
 The [shared local service](simulation.md#shared-local-service) instead
@@ -57,22 +66,24 @@ sequenceDiagram
   participant S as SQLite
   participant R as Rider browser
   D->>H: POST /api/telemetry with Bearer token
-  H->>H: Check JSON, bounds and clock
-  H->>F: Validated reading and device credential
-  F->>S: Begin immediate, read assignment and latest fix
+  H->>H: Check JSON and bounds, record receipt time
+  H->>F: Queue reading with its own credential and optional revision
+  Note over F,S: Up to 64 ready reports share one write transaction
+  F->>S: Check capture time, read assignment and latest fix under lock
   alt Disabled, unassigned, out of order or too frequent
-    F->>S: Roll back
+    F->>S: Roll back this report
     F-->>H: Reject report
     H-->>D: 401, 409 or 429
   else Exact retry of latest fix
-    F->>S: End transaction without writing
+    F->>S: Leave the original fix unchanged
     H-->>D: 202 duplicate
   else Poor accuracy or implausible jump
     F->>S: Keep the last accepted fix
     H-->>D: 422 rejected
   else New fix
     F->>F: Project onto assigned route and infer direction
-    F->>S: Replace device fix and commit
+    F->>S: Update eligible traffic and replace device fix
+    S-->>F: Commit succeeded for the group
     H-->>D: 202 accepted
   end
   par Catalogue
@@ -84,9 +95,9 @@ sequenceDiagram
   end
   R->>R: Match versions before calculating predictions
   loop Visible rider page, every 5 seconds
-    R->>H: GET /api/live
-    H-->>R: Shared snapshot with networkVersion
-    R->>R: Check version, age fixes and update predictions
+    R->>H: GET /api/live with last cursor when available
+    H-->>R: Changed rows or a full snapshot
+    R->>R: Restore fleet, check version, age fixes and update predictions
   end
 ```
 
@@ -108,8 +119,8 @@ and its distance along the assigned shape.
 
 | Path | Response | Use |
 | --- | --- | --- |
-| `GET /api/network` | `Network`: `routes`, `stops`, `source`, `demo`, `version`, optional `simulation` | Load once, build an index and revalidate when service changes. |
-| `GET /api/live` | `Snapshot`: `time`, `networkVersion`, `vehicles` | Replace the previous snapshot. An empty list is valid. |
+| `GET /api/network` | `Network`: `routes`, `stops`, `source`, `demo`, `version`, optional `simulation` and `pairingOnly` | Load once, build an index and revalidate when service changes. `pairingOnly` hides long-term credentials on the phone sender. |
+| `GET /api/live` | Default `Snapshot`: `time`, `networkVersion`, `vehicles` | Replace the previous snapshot. An empty list is valid. `Aayo-Full` negotiates a [compact full response](#caching-and-drawing); `Aayo-Base` permits an update. |
 | `GET /api/services` | Registered vehicles by route, public name and GPS status | Distinguish registration, equipment and a current signal. |
 | `GET /valley.json`, `GET /streets.json` | WGS84 paths and labels | Download the [street databases](geography.md) for reuse. |
 | `GET /assets/valley-<hash>.json`, `GET /assets/streets-<hash>.json` | Overview and detail indexes | Draw the major roads, land and water; look up labels and road tiles for the current view. |
@@ -304,11 +315,9 @@ use a [history marker](../frontend/src/rider/GuideLink.tsx) to return to a
 known rider screen. A copied account link has a [validated return path](../frontend/src/rider/navigation.ts)
 with public selections only. The navigation hook checks the tab before
 rendering the map so a transition to another screen cannot clear the pins.
-Returning to the same ride restores the panel size, vehicle filter and
-motion setting. Keyboard focus returns to the trip summary, vehicle card
-or panel heading. Departures use the current feed. Clearing a trip,
-switching rider tabs or loading a new document, including after successful
-authentication, discards the pins. Saving a journey keeps only the two stop IDs.
+Clearing a trip, switching rider tabs or loading a new document, including
+after successful authentication, discards the pins. Saving a journey keeps
+only the two stop IDs.
 
 React caches failed imports on each `lazy` component. The [page loader](../frontend/src/main.tsx)
 keeps that component for one visit, above its `Suspense` boundary. After
@@ -319,6 +328,37 @@ retains the walking paths. **Back** remains available during the download.
 The planner does not model walking between different stops or bays,
 service calendars or future traffic. The [reference check](simulation.md#check-the-journeys)
 measures agreement with the simulator. Field accuracy requires observed trips.
+
+### Returning to a list
+
+The [rider layout](../frontend/src/rider/RiderLayout.tsx) remembers up to
+32 visits in memory. Each entry belongs to a history index, a router key
+and a validated rider URL. This distinguishes two visits to the same stop.
+Opening a different ride after Back discards the unused forward entries.
+Dialogs close when the visit changes. Search text, walking coordinates,
+GPS readings and DOM nodes stay out of the saved entries.
+
+- Before navigation, record the sheet height setting, vehicle filter,
+  [expanded lists and batch counts](../frontend/src/rider/PanelLists.ts),
+  scroll position and the visible selected row's ID and vertical offset.
+  On return, restore the list controls first, then place that row at the
+  same offset. If the row is gone, use the previous scroll position.
+  Apply the space for the **Top** bar before moving keyboard focus.
+- The route's **Back** button can skip consecutive direction and vehicle
+  details for the same board or trip. It uses browser history only when
+  the matching parent is known. A direct link constructs a local list
+  instead. A stop opened from a timeline can return to that exact stop
+  on the route. A guide returns to a trip summary, vehicle card or list.
+  If a stop board is awaiting GPS, defer the deep scroll until it has
+  rows, and cancel it if the rider has already scrolled or moved focus.
+- On a feed change, a direction may move between the timed and untimed
+  lists. Capture the focused row before React updates the board. If a
+  planner departure disappears, focus the matching route or trip summary.
+  When someone is simply reading, preserve the middle row without taking
+  focus. Always recompute departures from the current feed.
+
+The [navigation tests](../e2e/scroll.spec.ts) check both viewport reach
+and whether a sticky control covers the top or bottom of a target.
 
 ### Distinguishing nearby stretches of road
 
@@ -459,6 +499,14 @@ erDiagram
 
 [SQLite schema v8](../backend/src/database.ts) uses strict tables, foreign
 keys, WAL and `synchronous=NORMAL`. A power failure can lose recent commits.
+New file databases use 1 KiB pages with an automatic checkpoint after
+4,000 pages. Small fixes share less of each page with unrelated records.
+Existing files retain their page size. The [GPS writer](../backend/src/telemetry.ts)
+groups reports ready in the same event-loop turn, up to 64. Each sender
+still authenticates independently. An invalid fix rolls back to its
+savepoint. A database failure rolls back the group. The server sends 202
+only after the outer transaction commits.
+
 The `settings` row locks a file to one mode. Routes live in the catalogue;
 startup checks all actual `route_id` references and vehicle types. Each nullable assignment is
 unique and each device has at most one fix. The server normally removes
@@ -515,9 +563,66 @@ current vehicle on the map.
   app scripts and styles and Valley overview use Brotli quality 11 at
   startup. Other Brotli bodies use quality 5 on demand, including the live
   feed. Gzip uses level 4 on demand.
-- The server shares a serialized live snapshot for up to one second. Fleet
-  edits invalidate it immediately. Live, session, admin and health responses
-  use `no-store`.
+- The [live feed](../backend/src/feed.ts) shares a snapshot for up to one
+  second. `GET /api/live` returns a complete JSON fleet by default. A rider
+  may echo the last `Aayo-Cursor` in `Aayo-Base`. All readers of the same
+  snapshot share the cursor. Past public frames in RAM can serve as bases
+  for eight seconds, independent of how many riders poll. The server
+  drops older bases on each rebuild. An idle timer releases the entire
+  cache eight seconds after the last rebuild. The server encodes each
+  requested update once per base per snapshot. There is no per-rider
+  subscription or database table of public frames. Live, session,
+  admin and health responses use `no-store`.
+- A reader can request `Aayo-Full: columns-v1` on every live GET, including
+  the first. This preference is independent of the base. On a full read,
+  `columns` holds parallel arrays in public vehicle order. For vehicle `i`,
+  use `time - age[i]` for its capture time (ms), `[lon[i], lat[i]]` for
+  its reported position and `mm[i] / 1000` for projected metres. All other
+  columns are absolute. A false `unscheduled` flag means the optional
+  property is absent. Look up optional `departures[i]` and `suggestions[i]`
+  for a simulated dwell or a public suggestion box. Route speeds come from
+  the shared `traffic` table for `routeId:direction`, excluding off-route
+  and scheduled units. A full response always replaces every previous row
+  and table. Empty fleets, older servers and unsupported preferences use
+  ordinary `vehicles`. A client that ignores this option can still use deltas.
+- An update contains the base cursor, current server time, catalogue version,
+  changed rows by index and changes to speeds by route and direction.
+  Only echo cursors beginning with `v2-` when using the current decoder.
+  The [wire format](../packages/transit/src/feed.ts) groups similar numbers
+  into JSON arrays to improve compression. Start at index −1 and add each
+  positive `changes` gap to locate the next row in the previous **complete**
+  list, before filtering or sorting for display. At the same array offset:
+  - `elapsed` is the increase in capture time in ms. `mm` is the change
+    in projected distance in millimetres, the existing public precision.
+  - Add `dx / 2^46` and `dy / 2^48` to the previous longitude and latitude.
+    The accepted coordinate ranges each lie within one binary exponent.
+    These are exact integer counts of adjacent double-precision values.
+    Recheck this assumption before changing the service area.
+  - `speed`, `direction`, `offRoute` and `heading` are absolute. A `null`
+    heading repeats the prior one. `departures` maps absolute fleet indices
+    to known demo departure times. Absence clears a changed row's departure.
+
+  The `traffic` field is a patch per `routeId:direction`. Keep omitted
+  sections, replace a numbered section on a numeric value (including zero)
+  and remove it on `null`. A `null` table clears the whole direction, even
+  without a new fix. Copy the table before modifying it; vehicles in the
+  previous frame can share it.
+  [Restore the fleet](../packages/transit/src/feed.ts) before applying
+  freshness rules. No GPS coordinates or times lose precision. New devices,
+  withdrawals, expired rows, fleet edits, a server restart, a clock rollback
+  or an unknown cursor cause a full response. A missing header also works
+  with older clients, servers and proxies.
+- A native reader can start with ordinary JSON. To adopt the web protocol,
+  keep the last successful response's cursor and reconstructed fleet together
+  in memory. Never send a base unless that exact fleet is available. Replace
+  both together after decoding. If a delta fails validation, request a full
+  fleet on the next poll. Keep ageing the last confirmed fixes during a
+  network interruption. Public reads need neither a session nor a device
+  credential. See the [feed equivalence cases](../backend/test/feed.test.ts)
+  for examples of signed ages, fractional coordinates and expired bases.
+- Map and search retain the entire public fleet. A stop board only forecasts
+  lines serving that stop. The route view computes its own estimates; the
+  planner uses the complete departure index for transfers.
 - The [rider clock](../frontend/src/clock.ts) starts at the snapshot time
   and counts elapsed time on the handset. A second rider can receive a
   snapshot prepared just before a bus left. An identical snapshot timestamp

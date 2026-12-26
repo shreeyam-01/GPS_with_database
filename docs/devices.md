@@ -249,6 +249,13 @@ readings and take a new fix after saving. A name-only edit keeps the fix.
 
 ## Send a GPS fix
 
+For managed vehicles, provision a [fleet client certificate and a
+per-device token](deployment.md#mutual-tls-for-gps-hardware). If the
+tracker cannot present a certificate, use a trusted gateway that can
+authenticate the tracker and forward the original reading. The gateway
+must select a different token for each registered unit. A paired phone
+reports directly to the rider hostname with its temporary credential.
+
 `POST /api/telemetry` over HTTPS with `Authorization: Bearer <token>` and
 `Content-Type: application/json`. Use the exact 43-character base64url token
 without padding. Verify TLS, refuse redirects and omit cookies. Send one
@@ -263,6 +270,24 @@ JSON object with six required fields and optional `accuracyM` (body limit: 8 KiB
 | `speedKmph` | 0–140 km/h inclusive. Multiply m/s by 3.6 or knots by 1.852. |
 | `headingDegrees` | Course clockwise from north, 0 inclusive to 360 exclusive (east = 90). |
 | `accuracyM` | Optional positive horizontal accuracy in metres. Include when available. The server rejects uncertainty above 30 m. |
+
+Example from a tracker on the certificate-protected site, shown with a
+placeholder token and an illustrative capture time:
+
+```http
+POST /api/telemetry HTTP/1.1
+Host: gps.example.org
+Authorization: Bearer <device-token>
+Content-Type: application/json
+Content-Length: 157
+
+{"deviceId":"gps-21","recordedAt":"2026-12-26T09:14:32.810+05:45","latitude":27.70615,"longitude":85.31622,"speedKmph":17,"headingDegrees":175,"accuracyM":8}
+```
+
+Let the HTTPS library frame the body and present the certificate during
+the TLS handshake. Keep the private key on the device. A successful new
+report returns `202 {"status":"accepted"}` after the database commit.
+The server looks up the vehicle and route; the sender cannot select them.
 
 Use JSON numbers for coordinates and motion. Catalogue and public `point`
 arrays use `[longitude, latitude]`. Skip unreliable measurements; never fill
@@ -297,6 +322,17 @@ Synchronize clocks. The server accepts capture times from **90 s behind to
 10 s ahead** of server time, inclusive, and no earlier than assignment.
 Send increasing timestamps, typically every 5–10 s, one request at a time.
 Leave at least 250 ms between new fixes reaching the server per device.
+Stagger reporting across the interval. For example, 300 units on a
+ten-second cycle average 30 authenticated requests per second. Each POST
+carries one device's fix. Aayo can commit simultaneous valid reports
+together without distributing a fleet credential to drivers. At ten
+seconds per fix, 2,000 units produce 200 POSTs/s. Reuse the HTTPS
+connection [when the radio permits](capacity.md#mutual-tls-and-connection-reuse).
+Randomize the initial offset over
+the ten seconds, including after a power outage. A rider's five-second
+refresh is independent of this upload rate. See the [capacity
+measurements](capacity.md#what-ran-inside-the-8-gib-limit).
+
 For a trial, [compare both reporting intervals](verification.md#when-a-bus-runs-slowly-or-passes-a-stop)
 on the same route. Record the time a vehicle actually stops and leaves,
 and count any vehicles that pass without stopping. A fix near a stop is
@@ -309,6 +345,10 @@ trusted HTTPS certificate. This posts a synthetic Ratna Park reading stamped
 with the current UTC time. Replace the hostname and device ID first. Run in
 an interactive terminal with Python 3; enter the token only at the hidden
 prompt. The example aborts if hidden input is unavailable.
+It uses the default token-only configuration. For mutual TLS, use the
+GPS hostname and pass a verified client context to `HTTPSConnection`:
+create it with `ssl.create_default_context()`, load the device chain and
+key with `context.load_cert_chain(...)` and pass `context=context`.
 
 ```sh
 python3 -I -B - <<'PY'
@@ -424,6 +464,11 @@ logs and browser storage. Responses use `Cache-Control: no-store`.
 | `/api/sender/pair` | `code` | The assignment, a temporary `token` and `expiresAt` |
 | `/api/sender/verify` | `deviceId` + hardware Bearer header | The assignment only |
 | `/api/sender/stop` | `deviceId` + temporary Bearer header | End the matching temporary credential |
+
+When `/api/network` includes `pairingOnly: true`, the browser must use
+`/api/sender/pair`. Hardware verification on the rider site returns 403
+and hardware telemetry there returns 401. The GPS hostname accepts only
+the catalogue GET and hardware telemetry POST.
 
 An assignment includes `deviceId`, `revision`, `demo`, `vehicle` and `route`
 (code, mode and both endpoints). Confirm them before starting GPS. Send

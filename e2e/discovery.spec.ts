@@ -95,12 +95,15 @@ test("browse departures from a saved stop, compare six lines and reverse the tri
   await page.keyboard.press("Tab");
   await expect(route.getByRole("button", { name: /KTM .*Departs/ }).nth(2)).toBeFocused();
   const later = route.getByRole("button", { name: /After turnaround/ }).first();
+  const selected = await later.getAttribute("data-item");
   await later.click();
   await expect(page).toHaveURL(/boarding=koteshwor/);
   await expect(trip.getByText(/Board at Koteshwor/)).toBeVisible();
   await expect(trip.locator(".vehicle-card")).toContainText("Get off at Tinkune");
   await expect(trip.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
   await button(trip, "Back").click();
+  await expect(button(route, "Fewer vehicles")).toHaveAttribute("aria-expanded", "true");
+  await expect(route.locator(`[data-item="${selected}"]`)).toBeFocused();
   await button(trip, "Swap stops").click();
   await expect(page).toHaveURL("/plan?from=tinkune&to=koteshwor&direct=true");
   for (const name of [
@@ -810,10 +813,16 @@ test("continue from the interchange after the first bus has left the starting st
   // say they are already at the change and ready to board there.
   await expect(trip.getByRole("status")).toContainText("No live estimate for the full trip");
   await expect(trip.locator(".leg-time")).toHaveCount(0);
-  await trip.getByRole("button", { name: /^T1 Maitighar to Thapathali/ }).click();
+  const secondLeg = trip.getByRole("button", { name: /^T1 Maitighar to Thapathali/ });
+  await secondLeg.click();
   await expect(onward).toBeVisible();
   await expect(card).toHaveCount(0);
   await button(trip, "Back").click();
+  // Both the detail and the itinerary have a “Rides from here” button.
+  // Wait for history traversal and the original leg before pressing Enter.
+  await expect(page).toHaveURL(path);
+  await expect(secondLeg).toBeFocused();
+  await expect(secondLeg).toBeInViewport({ ratio: 0.99 });
   await onward.press("Enter");
   await expect(page).toHaveURL(remaining);
   await ride.click();
@@ -1777,6 +1786,94 @@ test("live departures reorder the vehicle list without losing keyboard focus", a
   await expect(guide.getByRole("status")).toContainText("Check departures");
   await page.keyboard.press("Escape");
   await expect(trip.getByRole("heading", { name: "Bhaktapur" })).toBeFocused();
+});
+
+test("withdrawn planner departures return focus to the trip or the matching route", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const line = indexNetwork(network).lines.get("B1");
+  if (!line) throw new Error("Missing pilot bus");
+  const stop = line.offsets[line.route.stops.indexOf("koteshwor")];
+  const time = Date.now();
+  const approaching = () => vehicle(line, "west", snapshot.time, stop + 200, -1);
+  const snapshot: Snapshot = { networkVersion: network.version, time, vehicles: [] };
+  snapshot.vehicles = [approaching()];
+  await serve(page, network, snapshot);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/plan?from=koteshwor&to=tinkune&direct=true");
+  const trip = panel(page);
+  const track = trip.locator(".track-trip");
+  const route = trip.getByRole("region", { name: "B1 · Ratna Park" });
+  const ride = route.locator(".direct-ride");
+  async function report(available: boolean) {
+    snapshot.time += 5000;
+    snapshot.vehicles = available ? [approaching()] : [];
+    await page.clock.fastForward(5100);
+  }
+  await track.focus();
+  await expect(track).toBeInViewport({ ratio: 0.99 });
+  await report(false);
+  await expect(track).toHaveCount(0);
+  const summary = trip.locator(".trip-meta");
+  await expect(summary).toBeFocused();
+  await expect(summary).toContainText("No live estimate");
+  await report(true);
+  await expect(ride).toBeVisible();
+  await expect(summary).toBeFocused();
+  await ride.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await ride.focus();
+  await report(false);
+  await expect(ride).toHaveCount(0);
+  await expect(route.locator(".leg-button")).toBeFocused();
+  await expect(route.locator(".leg-button")).toBeInViewport({ ratio: 0.99 });
+});
+
+test("a direction stays in view as it gains and loses a departure estimate", async ({ page }) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const index = indexNetwork(network);
+  const here = "koteshwor";
+  const snapshot: Snapshot = { networkVersion: network.version, time: Date.now(), vehicles: [] };
+  await serve(page, network, snapshot);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`/?stop=${here}`);
+  const body = page.locator(".panel-body");
+  await expect(body.locator(".untimed").nth(7)).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const id = await body.locator(".untimed").nth(7).getAttribute("data-item");
+  if (!id) throw new Error("Missing route direction");
+  const [routeId, direction] = id.split(":");
+  const line = index.lines.get(routeId);
+  if (!line) throw new Error("Missing route");
+  const stop = line.offsets[line.route.stops.indexOf(here)];
+  const row = body.locator(`[data-item="${id}"]`);
+  const center = async () => row.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  const position = () => row.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  await center();
+  await row.focus();
+  const before = await position();
+  snapshot.time += 5000;
+  snapshot.vehicles = [
+    vehicle(line, "new", snapshot.time, stop - Number(direction) * 90, direction === "1" ? 1 : -1),
+  ];
+  await page.clock.fastForward(5100);
+  await expect(row).toContainText("Valley new");
+  await expect(row).toBeFocused();
+  await expect(row).toBeInViewport({ ratio: 0.99 });
+  expect(Math.abs((await position()) - before)).toBeLessThan(3);
+  // A touch reader who has scrolled away from the controls gets the
+  // same stable position without moving the keyboard focus.
+  await row.blur();
+  await center();
+  const middle = await position();
+  snapshot.time += 5000;
+  snapshot.vehicles = [];
+  await page.clock.fastForward(5100);
+  await expect(row).toHaveClass(/untimed/);
+  await expect(page.locator("body")).toBeFocused();
+  expect(Math.abs((await position()) - middle)).toBeLessThan(3);
 });
 
 test("the stop list keeps keyboard focus as a bus moves and loses GPS", async ({ page }) => {

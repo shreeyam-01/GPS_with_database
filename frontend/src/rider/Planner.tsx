@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { useRef } from "react";
+import { showBelow } from "../focus";
 import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Empty, Fare, RidesFromHere } from "./common";
 import { DirectRides, FirstRides } from "./DirectRides";
@@ -224,8 +225,12 @@ export function Planner({
                   <button
                     type="button"
                     key={option.legs.length}
+                    data-item={`option:${option.legs.length}`}
                     aria-pressed={i === active}
-                    onClick={() => update(from, to, i)}
+                    onClick={({ currentTarget }) => {
+                      update(from, to, i);
+                      showBelow(currentTarget);
+                    }}
                   >
                     <span>
                       {label}
@@ -261,7 +266,12 @@ export function Planner({
                     )}
             </p>
             {current.arrival !== null && current.legs[0].departure !== null && (
-              <button type="button" className="track-trip" onClick={() => onLeg(current.legs[0])}>
+              <button
+                type="button"
+                className="track-trip"
+                data-item="track"
+                onClick={() => onLeg(current.legs[0])}
+              >
                 <BusFront />
                 <span>
                   {t(
@@ -300,6 +310,7 @@ export function Planner({
               {services.map((service) => (
                 <DirectRides
                   key={`${service.from.id}:${service.to.id}:${service.line.route.id}`}
+                  remember
                   service={service}
                   recommended={service.line === single.line ? single : undefined}
                   onRide={onRide}
@@ -326,7 +337,12 @@ export function Planner({
                       <RidesFromHere stop={leg.from} select={onContinue} />
                     </div>
                   )}
-                  <button className="leg-button" type="button" onClick={() => onLeg(leg)}>
+                  <button
+                    className="leg-button"
+                    data-item={`leg:${leg.line.route.id}:${leg.from.id}`}
+                    type="button"
+                    onClick={() => onLeg(leg)}
+                  >
                     <Badge route={leg.line.route} />
                     <span className="row-text">
                       <strong aria-hidden="true">

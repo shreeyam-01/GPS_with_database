@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, CheckCircle2, Download, Map as MapIcon, RefreshCw, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { focusHeading } from "../focus";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { focusHeading, reveal } from "../focus";
 import { useOnline } from "../online";
 import { useRiderBack } from "../rider/GuideLink";
 import { nepalClock, useLanguage } from "../rider/language";
@@ -43,6 +43,18 @@ export default function Offline() {
   const { saved, present, free } = status.data ?? {};
   const changed = saved && (saved.version !== network.version || !currentBuild(saved.paths));
   const busy = progress !== undefined || removing;
+  const result = useRef<HTMLDivElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const previous = useRef({ busy, confirm });
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = { busy, confirm };
+    if (confirm) reveal(cancelButton.current);
+    else if (before.confirm && !busy) reveal(removeButton.current);
+    else if (before.busy && !busy && document.activeElement === document.body)
+      reveal(result.current);
+  }, [busy, confirm]);
   const locale = ne ? ["ne-NP", "en-GB"] : "en-GB";
   const numberingSystem = ne ? "deva" : "latn";
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, numberingSystem });
@@ -122,7 +134,7 @@ export default function Offline() {
               `${number.format(network.routes.length)} मार्ग · ${number.format(network.stops.length)} बिसौनी · सडक, पैदल मार्ग र भाडादर`,
             )}
           </p>
-          <div role="status">
+          <div role="status" ref={result} tabIndex={-1}>
             {!enabled || status.isError ? (
               <p>
                 {t(
@@ -222,16 +234,26 @@ export default function Offline() {
                 </>
               ) : confirm ? (
                 <>
-                  <p>
+                  <p id="remove-warning">
                     {t(
                       "Remove the routes and map from this browser? Your saved trips and bookmarks will stay.",
                       "यो ब्राउजरबाट मार्ग र नक्सा हटाउने हो? सुरक्षित यात्रा, मार्ग र बिसौनी हट्ने छैनन्।",
                     )}
                   </p>
-                  <button type="button" className="offline-remove" onClick={() => run(true)}>
+                  <button
+                    type="button"
+                    className="offline-remove"
+                    aria-describedby="remove-warning"
+                    onClick={() => run(true)}
+                  >
                     {t("Yes, remove", "हो, हटाउनुहोस्")}
                   </button>
-                  <button type="button" onClick={() => setConfirm(false)}>
+                  <button
+                    type="button"
+                    ref={cancelButton}
+                    aria-describedby="remove-warning"
+                    onClick={() => setConfirm(false)}
+                  >
                     {t("Cancel", "रद्द गर्नुहोस्")}
                   </button>
                 </>
@@ -251,6 +273,7 @@ export default function Offline() {
                   {present && (
                     <button
                       type="button"
+                      ref={removeButton}
                       className="offline-remove"
                       disabled={busy}
                       onClick={() => setConfirm(true)}

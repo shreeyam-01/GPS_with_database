@@ -120,10 +120,18 @@ export function nextDeparture(entry: Pick<Arrival, "at" | "repeatMs">, ready: nu
   return at + Math.ceil((ready - at) / repeatMs) * repeatMs;
 }
 
-/** Index once per snapshot so the planner and boards see the same departures. */
-export function departures(index: TransitIndex, vehicles: TrackedVehicle[], now: number) {
+/** The planner needs all connections. A rider watching a single stop only
+ * needs forecasts from its lines, including the scheduled return journey. */
+export function departures(
+  index: TransitIndex,
+  vehicles: TrackedVehicle[],
+  now: number,
+  stopId?: string,
+) {
   const board = new Map<string, Arrival[]>();
+  const serving = stopId === undefined ? undefined : new Set(index.serving.get(stopId));
   function add(entry: Arrival) {
+    if (stopId !== undefined && entry.stop.id !== stopId) return;
     const at = nextDeparture(entry, now);
     if (at === undefined) return;
     if (at > entry.at) entry.afterTurn = true;
@@ -134,7 +142,7 @@ export function departures(index: TransitIndex, vehicles: TrackedVehicle[], now:
   }
   for (const vehicle of vehicles) {
     const line = index.lines.get(vehicle.routeId);
-    if (!line) continue;
+    if (!line || (serving && !serving.has(line))) continue;
     const timeline = forecast(line, vehicle, now);
     const terminal = timeline.at(-1);
     if (!terminal) continue;

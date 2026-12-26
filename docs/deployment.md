@@ -92,6 +92,64 @@ Use your hostname for the last check. Confirm the same live response,
 load `/`, sign in at `/admin` and verify an authorized [tracker](tracker.md)
 can report. Locations are public; obtain authorization before sharing.
 
+## Mutual TLS for GPS hardware
+
+For a managed fleet, use **a client certificate plus a different bearer
+token for each device**. Caddy admits clients signed by the fleet CA.
+Aayo checks the token against the enabled device and its current
+assignment on every report. A gateway can send for several devices with
+one certificate, each with its own token. The certificate grants access
+to the fleet endpoint; it is not bound to a particular `deviceId`.
+
+| Client | HTTPS site | Accepted credential for `POST /api/telemetry` |
+| --- | --- | --- |
+| Installed tracker or authorized gateway | `gps.example.org` | Fleet client certificate **and** device token |
+| [Foreground phone](tracker.md) | `transit.example.org` | Temporary sender token from a one-use pairing code |
+| Rider | `transit.example.org` | Public reading requires no credentials and grants no reporting access |
+
+The following is opt-in. Without `GPS_MTLS_PORT` the main listener
+continues to accept both kinds of tokens over the usual HTTPS site.
+**Adding the GPS hostname alone leaves that behavior in place.**
+
+1. Give the GPS hostname its own DNS entry pointing to Caddy. Terminate
+   client TLS there. Keep this hostname out of the static asset CDN.
+   Use a dedicated fleet CA. Install only the public trust bundle as
+   `/etc/caddy/fleet-ca.pem`, readable by Caddy and writable only by
+   administrators. Keep the signing key offline. Issue a separate
+   client-auth certificate per tracker or approved gateway. Generate and
+   store the private key on the device, ideally in a secure element.
+2. Add [Caddyfile.gps](../deploy/Caddyfile.gps) alongside the
+   [public site](../deploy/Caddyfile). Replace both hostnames. The GPS
+   site requires a verified certificate and forwards only `GET /api/network`
+   and `POST /api/telemetry` to **127.0.0.1:3001**. The public site continues
+   to forward to **127.0.0.1:3000**. Validate the combined configuration
+   with Caddy and check the CA file permissions before cutover.
+3. Pause reporting, set `GPS_MTLS_PORT=3001` in `/etc/aayo/aayo.env`,
+   restart Aayo and reload Caddy. Keep `APP_ORIGIN` on the **rider**
+   HTTPS site. Only Caddy may forward traffic to the hardware port.
+   Both upstreams are plain HTTP inside the dedicated host. Treat local
+   processes as trusted, keep both ports off the network and never run
+   untrusted workloads there. Aayo uses the listener to select the token
+   policy. It ignores client identity headers.
+4. On private staging, verify the GPS hostname requires a certificate,
+   rejects a missing token with 401, and accepts a [valid fix](devices.md#send-a-gps-fix)
+   with 202. The same hardware token must receive 401 on the rider
+   hostname, where `/tracker` should offer only pairing. Use a different
+   device to test a phone: claiming a code retires that device's hardware
+   token. Resume reporting gradually and check timestamps in `/admin`.
+5. Track certificate expiry and rehearse renewal on the device. For a
+   lost unit, disable its assignment immediately, rotate its token and
+   revoke or remove trust in the certificate using the fleet PKI. The
+   example checks chains and expiry; it has no online revocation service.
+   Plan for existing connections and any shared gateway credentials when
+   changing trust. Do not switch to unauthenticated HTTP on a TLS error.
+
+**Local rehearsal:** with Python 3.11+, OpenSSL and Caddy on `PATH`, run
+`bun run build:worker` and `bun run smoke:mtls` after the server and web
+builds. The [test](../tools/mtls-smoke.py) uses disposable certificates,
+both proxy templates, a temporary database and the compiled worker. It
+binds only to loopback. No fleet certificates or DNS changes are needed.
+
 ## Routine operations
 
 - Probe HTTPS `/healthz` for HTTP 200 and both JSON values. It checks the
@@ -99,6 +157,32 @@ can report. Locations are public; obtain authorization before sharing.
   [GPS freshness](devices.md#read-the-dashboard) separately. Alert on stale
   expected vehicles, high latency, 5xx responses, restarts, certificate
   expiry, disk or WAL growth and missed backups.
+- Check outbound traffic with the expected [rider and device counts](capacity.md).
+  Preserve `Aayo-Base` and `Aayo-Full` on requests and `Aayo-Cursor` on
+  responses. With an active fleet, verify a visible rider gets a full
+  `/api/live` response followed by smaller updates. Respect `no-store`
+  on live data. Fingerprinted assets can be cached independently. Repeat the
+  [local proxy trial](capacity.md#reproduce-the-experiment) before changing
+  the proxy or feed version. Measure sustainable egress and sync latency
+  on the actual host before committing to a rider count.
+- Track [open connections](capacity.md#separate-http2-connections) separately
+  from requests per second. Allow file descriptors and memory for Caddy,
+  listen queues, upstream sockets and reconnects. Test a rolling browser
+  refresh and a fleet edit. A mass return to full snapshots can saturate
+  the [outbound link](capacity.md#from-a-refresh-to-a-link-budget) even
+  when sustained CPU and median latency are low. Test arrivals with a cold
+  browser cache as well as returning devices. The [recovery trial](capacity.md#fleet-edits-during-guest-arrivals)
+  combines both cases and supports [local egress limits](capacity.md#limiting-outbound-traffic).
+  Budget for [offline downloads](capacity.md#saving-the-map-offline)
+  separately. Measure [cache hits](capacity.md#serving-immutable-assets-elsewhere)
+  for fingerprinted files in bytes. Repeat with a cold cache after a
+  release. Limit any long-lived shared cache to the public immutable
+  files under `/assets/` and retain previous hashes.
+- Public riders can browse without accounts. The [current session
+  store](../backend/src/auth.ts) evicts the oldest session when a sign-in
+  would exceed 4,096. Include operators in that limit. A restart clears
+  those sessions. Test login rates, account changes and operator access
+  separately from public feed capacity.
 - Inspect `sudo journalctl -u aayo -u caddy --since today`. The proxy caps
   bodies at 8192 bytes like the server and drops request and response
   headers and URLs from access logs. Keep credential logging and debug

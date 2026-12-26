@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Download, RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
-import { focusHeading } from "../focus";
+import { focusHeading, reveal } from "../focus";
 import { useAccount } from "../rider/account";
 import { useLanguage } from "../rider/language";
 import { type Field, type Kind, useLabels } from "./labels";
@@ -39,7 +39,8 @@ export function Review() {
   const { refresh } = useAccount();
   const { categories, fields } = useLabels();
   const [status, setStatus] = useState<Status>("pending");
-  const [after, setAfter] = useState(0);
+  const [pages, setPages] = useState<number[]>([]);
+  const after = pages.at(-1) ?? 0;
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<Action | "stale" | "failed">();
   const feedback = useRef<HTMLDivElement>(null);
@@ -57,11 +58,12 @@ export function Review() {
   });
   const pending = status === "pending";
   const busy = saving || query.isFetching;
-  function show(state: Status, cursor: number) {
+  function show(state: Status, cursors: number[] = []) {
     setNotice(undefined);
-    setAfter(cursor);
+    setPages(cursors);
     setStatus(state);
-    feedback.current?.focus();
+    feedback.current?.focus({ preventScroll: true });
+    feedback.current?.scrollIntoView({ block: "start" });
   }
   async function decide(id: number, action: Action) {
     if (
@@ -85,7 +87,7 @@ export function Review() {
     } finally {
       await query.refetch();
       setSaving(false);
-      feedback.current?.focus();
+      reveal(feedback.current);
     }
   }
   return (
@@ -108,7 +110,7 @@ export function Review() {
             type="button"
             disabled={saving}
             aria-pressed={status === state}
-            onClick={() => show(state, 0)}
+            onClick={() => show(state)}
           >
             {state === "pending" ? t("Pending", "जाँच्न बाँकी") : t("Reviewed", "जाँचिएका")}
           </button>
@@ -135,6 +137,11 @@ export function Review() {
         )}
       </div>
       <div tabIndex={-1} ref={feedback} aria-live="polite">
+        {!!(pages.length || batch?.next) && (
+          <p className="font-medium text-muted">
+            {t(`Page ${pages.length + 1}`, `पृष्ठ ${pages.length + 1}`)}
+          </p>
+        )}
         {query.isError ? (
           <p role="alert">
             {t(
@@ -212,14 +219,24 @@ export function Review() {
         </article>
       ))}
       <div className="flex flex-wrap gap-2">
+        {pages.length > 1 && (
+          <button
+            type="button"
+            className="account-link"
+            disabled={busy}
+            onClick={() => show(status)}
+          >
+            {t("First page", "पहिलो पृष्ठ")}
+          </button>
+        )}
         {after > 0 && (
           <button
             type="button"
             className="account-link"
             disabled={busy}
-            onClick={() => show(status, 0)}
+            onClick={() => show(status, pages.slice(0, -1))}
           >
-            {t("First page", "पहिलो पृष्ठ")}
+            {t("Previous page", "अघिल्लो पृष्ठ")}
           </button>
         )}
         {batch?.next != null && (
@@ -227,7 +244,7 @@ export function Review() {
             type="button"
             className="account-link"
             disabled={busy}
-            onClick={() => show(status, batch.next ?? 0)}
+            onClick={() => show(status, [...pages, batch.next ?? 0])}
           >
             {t("Next page", "अर्को पृष्ठ")}
           </button>

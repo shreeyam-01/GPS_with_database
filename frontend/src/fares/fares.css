@@ -21,6 +21,37 @@
 .fare-guide h2 svg {
   color: var(--color-accent);
 }
+.fare-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 14px;
+}
+.fare-index button,
+.fare-top {
+  color: #114fc9;
+  font-weight: 620;
+  font-size: 13px;
+  border-radius: 10px;
+  min-height: 40px;
+  padding: 6px 12px;
+  background: #edf4ff;
+}
+.fare-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+.fare-index button:hover,
+.fare-top:hover {
+  background: #deebff;
+}
+.fare-guide > section + section {
+  padding-top: 18px;
+  margin-top: 18px;
+  border-top: 1px solid var(--color-line);
+}
 .fare-guide h3 {
   margin-top: 14px;
   font-size: 15px;
@@ -32,6 +63,24 @@
   margin: 20px 0;
   padding: 20px 0;
   border-block: 1px solid var(--color-line);
+}
+@container usable (width < 540px) {
+  .fare-index {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fare-index button {
+    padding-inline: 5px;
+  }
+  .fare-columns {
+    margin-top: 14px;
+    padding-top: 14px;
+  }
+}
+@container usable (width < 26ch) {
+  .fare-index {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @container usable (width >= 850px) {
   .fare-columns {

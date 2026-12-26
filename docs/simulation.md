@@ -32,7 +32,10 @@ ordinary demo or live mode. Sessions and unclaimed codes end on restart.
 
 1. Sign in, open **Fleet overview**, then open anonymous rider windows
    in two browser profiles. Compare the same `ktm-` vehicle in both.
-   Each rider refreshes every five seconds, so the ages can differ.
+   Each rider refreshes every five seconds, so the ages can differ. Select
+   **Live**, **Off route** or **Stale** to jump to the matching devices.
+   Use the page selector above the rows or the arrows below them. The
+   up arrow beside **Events** returns to the overview.
 2. Under **Vehicles**, search for a vehicle on B20. Select **Simulate GPS**
    on a vehicle without a device. The worker sends a first report during
    the next ten-second cycle. **Set up GPS** instead provisions a phone or
@@ -47,6 +50,20 @@ ordinary demo or live mode. Sessions and unclaimed codes end on restart.
    To restore simulation, unassign or delete that device, then use
    **Simulate GPS** on the vehicle. The dashboard shows recent weak fixes
    and implausible jumps. Check a device's last accepted time separately.
+
+To inspect one route, search **Routes** for a stop or route code. Open
+the route and select **Vehicles**. **Clear filters** clears the vehicle
+search and status within that route. **Show all routes** restores the
+whole fleet. The link back to the route restores the original stop
+search, vehicle type and route row. If an edit hides a record from the
+current list, use **Find device** or **Find vehicle** in the confirmation
+to focus that exact record.
+
+In an editor, **Back** or Escape at a confirmation returns to the field
+or action that opened it. Check the draft before submitting again. For a
+private suggestion invitation, **Back** from review keeps the draft and
+returns to **Recipient username**. No invitation is sent until you choose
+**Send invitation**.
 
 The initial [48 routes and 210 stops](network.md#local-practice-corridors)
 use the [historical sizing assumption](#why-530) below. All 530 vehicles
@@ -177,6 +194,12 @@ refuses to open a demo database.
    then sends one of 50 groups every 200 ms, about 30 fixes/s at the default
    size. Busy ticks are skipped, and subsequent samples use the current
    time. Failed reports generate an aggregate warning at the end of a cycle.
+   The [capacity driver](capacity.md#what-ran-inside-the-8-gib-limit)
+   generates readings in its own client process and includes that
+   process in the same resource budget as the live server. It also
+   tests individually staggered reports. `bun run capacity:replay --receivers`
+   [repeats the managed receiver faults](capacity.md#receiver-faults)
+   with a fixed clock and checks each public fix against its acknowledgement.
 4. `/api/live` returns accepted GPS readings. The default traffic profile
    follows [the same forecasting rules](service.md) as ordinary GPS through
    the next terminal. `SIM_PROFILE=scheduled` uses constant speeds, 12 s

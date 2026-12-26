@@ -1,9 +1,9 @@
-import { EXPIRE_MS, FRESH_MS, SNAPSHOT_CACHE_MS, type Snapshot } from "@aayo/transit";
+import { EXPIRE_MS, type FeedSnapshot, FRESH_MS, SNAPSHOT_CACHE_MS } from "@aayo/transit";
 
 export const POLL_MS = 5_000;
 
 export type Clock = { server: number; received: number };
-export type TimedSnapshot = Snapshot & { clock: Clock };
+export type TimedSnapshot = FeedSnapshot & { clock: Clock };
 
 export const serverNow = (clock: Clock, time = Date.now()) =>
   clock.server + Math.max(0, time - clock.received);
@@ -11,7 +11,7 @@ export const serverNow = (clock: Clock, time = Date.now()) =>
 /** A repeated snapshot must keep ageing. For a new snapshot, correct only
  * for the shared cache and request delay; the phone clock can jump. */
 export function timeSnapshot(
-  snapshot: Snapshot,
+  snapshot: FeedSnapshot,
   previous: TimedSnapshot | undefined,
   received: number,
   requestMs: number,

@@ -32,6 +32,24 @@ payment. Its pilot prices are examples; use the [fare guide](fares.md)
 and confirm the applicable fare with the operator. A field trial still
 needs to verify boarding points, walking routes and estimates.
 
+### Finding your place again
+
+- Search for `Ra`. Tap **Routes** beside the count to skip the matching
+  stops. Tap **Stops** to return. A stop name opens its board, while
+  **Directions** uses it as the destination. The × clears the text and
+  keeps search open. **Close** returns to the screen underneath.
+- On a phone, **Expand details** opens the longer list. **Show map**
+  brings the map back. On a long list, tap **Top** or select the same
+  list tab again. Selecting **Plan trip** again keeps both endpoints.
+- Open a stop near the end of B1, then use the arrow beside **B1** on
+  the stop board to return to that stop on the timeline. From a ride,
+  **Back** returns to the list or itinerary. Browser Back and Forward
+  move through individual selections, including changes of direction.
+- Open **Fares & discounts** from **Routes** to jump to fares, discounts,
+  night service or passenger rights. **Back** goes straight to the trip
+  or route list. **Saved** has the offline download and an **Undo** action
+  for the last trip removed while that page stays open.
+
 ## Traffic and retention
 
 ```mermaid
@@ -136,9 +154,10 @@ in staggered groups. Slow requests time out after four seconds; missed
 readings are dropped. The next report uses its own capture timestamp.
 Stop with Ctrl+C and disable the staging devices after the run.
 
-For mutual TLS, configure a dedicated ingest hostname at the TLS proxy
-to verify client certificates against your fleet CA and allow only
-`GET /api/network` and `POST /api/telemetry` there. Set `GPS_CERT` and
+For [mutual TLS](deployment.md#mutual-tls-for-gps-hardware), enable the
+separate GPS listener and point the worker at its certificate-protected
+HTTPS hostname. The proxy allows only `GET /api/network` and
+`POST /api/telemetry` there. On the worker host, set `GPS_CERT` and
 `GPS_KEY` to paths to the worker's PEM certificate chain and private key.
 Set `GPS_CA` for a private server CA. Restrict file access to the worker
 account and rotate the client certificate separately from device tokens.

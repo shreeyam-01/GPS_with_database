@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { CheckCircle2, Clock3, MapPin, Pencil, Route, Send } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Page } from "../account/Page";
-import { focusHeading } from "../focus";
+import { focusHeading, showBelow, showFeedback } from "../focus";
 import { useAccount } from "../rider/account";
 import { useRiderBack } from "../rider/GuideLink";
 import { useLanguage } from "../rider/language";
@@ -192,10 +192,11 @@ function Contribute() {
                   type="button"
                   key={item}
                   aria-pressed={kind === item}
-                  onClick={() => {
+                  onClick={({ currentTarget }) => {
                     setKind(item);
                     setInvalid(undefined);
                     setStatus("idle");
+                    showBelow(currentTarget);
                   }}
                 >
                   <Icon />
@@ -229,7 +230,7 @@ function Contribute() {
                   }}
                 />
                 {invalid === field && (
-                  <p id="field-error" role="alert">
+                  <p ref={showFeedback} id="field-error" role="alert">
                     {minutes
                       ? t("Enter a whole number from 1 to 360.", "१ देखि ३६० सम्मको पूर्ण अङ्क लेख्नुहोस्।")
                       : t("Use words or numbers here.", "यहाँ शब्द वा अङ्क लेख्नुहोस्।")}
@@ -245,7 +246,7 @@ function Contribute() {
             )}
           </p>
           {status === "limit" && (
-            <p role="alert">
+            <p role="alert" ref={showFeedback}>
               {t(
                 "The queue is busy. Please try again later.",
                 "अहिले धेरै सुझाव आएका छन्। पछि प्रयास गर्नुहोस्।",
@@ -253,12 +254,12 @@ function Contribute() {
             </p>
           )}
           {status === "invalid" && (
-            <p role="alert">
+            <p role="alert" ref={showFeedback}>
               {t("Check the fields and try again.", "विवरण जाँचेर फेरि प्रयास गर्नुहोस्।")}
             </p>
           )}
           {status === "error" && (
-            <p role="alert">
+            <p role="alert" ref={showFeedback}>
               {t(
                 "Couldn’t confirm delivery. Check your connection and try again.",
                 "पठाएको पुष्टि हुन सकेन। इन्टरनेट जाँचेर फेरि प्रयास गर्नुहोस्।",

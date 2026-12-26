@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import type { Snapshot } from "../packages/transit/src";
 
 // Only synthetic test notes. Do not record the recipient's browser.
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -9,6 +10,17 @@ const credentials = () => ({
   username: `member-${randomUUID().slice(0, 8)}`,
   password: randomUUID(),
 });
+// All browser projects can share a demo server. Each vehicle can have only
+// one recipient, so parallel workers must invite on different vehicles.
+async function availableVehicle(page: Page, routeId: string) {
+  const feed: Snapshot = await (await page.request.get("/api/live")).json();
+  const vehicles = feed.vehicles
+    .filter((v) => v.simulated && v.routeId === routeId)
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const vehicle = vehicles[test.info().parallelIndex];
+  if (!vehicle) throw new Error(`Need a demo vehicle per worker on ${routeId}`);
+  return vehicle;
+}
 async function check(page: Page) {
   const findings = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
@@ -47,7 +59,7 @@ test("a driver or a company can opt in without exposing private suggestions to a
   const unrelated = await other.newPage();
   for (const browserPage of [admin, reader, office, unrelated, page])
     browserPage.setDefaultTimeout(12_000);
-  const id = "demo-0001";
+  const { id, name } = await availableVehicle(page, "B1");
   const path = `/api/suggestions/${id}`;
   const sample = "बिसौनीको नाम भनिदिनुहोस्। धन्यवाद 🙏";
   const signed = async (p: Page, member: ReturnType<typeof credentials>, register: boolean) => {
@@ -64,7 +76,7 @@ test("a driver or a company can opt in without exposing private suggestions to a
   ) => {
     await button(admin, `Suggestions for ${id}`).click();
     const dialog = admin.getByRole("dialog", { name: "Private suggestions" });
-    await expect(dialog.getByText("KTM 0001 · B1")).toBeVisible();
+    await expect(dialog.getByText(`${name} · B1`)).toBeVisible();
     if (officeName) {
       await button(admin, "Fleet office").click();
       await dialog.getByLabel("Public company name").fill(officeName);
@@ -96,7 +108,7 @@ test("a driver or a company can opt in without exposing private suggestions to a
     await check(admin);
     const address = await dialog.getByRole("link", { name: "Passenger form" }).getAttribute("href");
     if (!address) throw new Error("Missing passenger link");
-    expect(address).toMatch(/^\/suggest\?vehicle=demo-0001&box=[a-f0-9-]{36}$/);
+    expect(address).toMatch(new RegExp(`^/suggest\\?vehicle=${id}&box=[a-f0-9-]{36}$`));
     const poster = await dialog
       .getByRole("link", { name: "Preview vehicle sign" })
       .getAttribute("href");
@@ -120,6 +132,7 @@ test("a driver or a company can opt in without exposing private suggestions to a
     await button(admin, "Try demo operator").click();
     // A separate device test may have registered a real row on the shared server.
     await button(admin, "Simulated").click();
+    await admin.getByRole("searchbox").fill(id);
     await reader.goto("/inbox");
     await button(reader, "Sign up").click();
     await reader.getByLabel("Username", { exact: true }).fill(first.username);
@@ -134,14 +147,14 @@ test("a driver or a company can opt in without exposing private suggestions to a
     await office.getByRole("link", { name: "Suggestion inbox" }).click();
     await expect(office.getByText(/No vehicles linked/)).toBeVisible();
     const address = await setup(first, reader);
-    const ride = "/routes?line=B1&vehicle=demo-0001";
+    const ride = `/routes?line=B1&vehicle=${id}`;
     await page.goto(ride);
     const link = page.getByRole("link", { name: "Leave a private suggestion" });
     await expect(link).toHaveAttribute("href", address);
     await link.click();
     await expect(page).toHaveURL(new URL(address, baseURL).href);
     await expect(page.getByText("This vehicle’s driver")).toBeVisible();
-    await expect(page.getByText("KTM 0001")).toBeVisible();
+    await expect(page.getByText(name)).toBeVisible();
     await expect(page.getByText(/Ratna Park.*Bhaktapur/)).toBeVisible();
     await check(page);
     await button(page, "नेपालीमा हेर्नुहोस्").click();
@@ -240,7 +253,7 @@ test("a driver or a company can opt in without exposing private suggestions to a
     await page.goto(fresh);
     await expect(page.getByText("Fleet office: Valley Transit")).toBeVisible();
     // A copied or scanned form has no previous ride to return to.
-    const map = "/?line=B1&vehicle=demo-0001";
+    const map = `/?line=B1&vehicle=${id}`;
     await expect(page.getByRole("link", { name: "Back", exact: true })).toHaveAttribute(
       "href",
       map,
@@ -285,12 +298,24 @@ test("a driver or a company can opt in without exposing private suggestions to a
     await expect(reader.getByText(sample)).toBeVisible();
     await expect(reader.getByRole("article")).toHaveCount(1);
     await button(reader, "Delete note").click();
+    await expect(button(reader, "Cancel")).toBeFocused();
+    await button(reader, "Cancel").press("Enter");
+    await expect(button(reader, "Delete note")).toBeFocused();
+    await button(reader, "Delete note").press("Enter");
+    await expect(button(reader, "Delete permanently")).toBeInViewport();
     await button(reader, "Delete permanently").click();
     await expect(reader.getByText("No suggestions here.")).toBeVisible();
+    await expect(reader.getByText(/Suggestions · page 1/)).toBeFocused();
     await button(office, "Hide notes").click();
     await button(office, "Disconnect vehicle").click();
+    await expect(button(office, "Cancel")).toBeFocused();
+    await expect(button(office, "Confirm disconnect")).toBeInViewport();
+    await button(office, "Cancel").press("Enter");
+    await expect(button(office, "Disconnect vehicle")).toBeFocused();
+    await button(office, "Disconnect vehicle").press("Enter");
     await button(office, "Confirm disconnect").click();
     await expect(office.getByText(/No vehicles linked/)).toBeVisible();
+    await expect(office.getByText(/^Disconnected\./)).toBeInViewport();
     expect((await page.request.get(path)).status()).toBe(404);
   } finally {
     for (const [context, account] of [
@@ -313,7 +338,7 @@ test("an unavailable key store keeps the vehicle private and allows declining or
 }) => {
   const headers = { Origin: new URL(baseURL as string).origin };
   const member = credentials();
-  const id = "demo-0002";
+  const { id } = await availableVehicle(page, "B2");
   const recipient = await browser.newContext({ baseURL, viewport: { width: 320, height: 568 } });
   const reader = await recipient.newPage();
   const pending = async () => {
@@ -336,11 +361,13 @@ test("an unavailable key store keeps the vehicle private and allows declining or
     await page.goto("/admin");
     await button(page, "Try demo operator").click();
     await button(page, "Simulated").click();
+    await page.getByRole("searchbox").fill(id);
     await button(page, `Suggestions for ${id}`).click();
     await page.getByLabel("Recipient username").fill("admin");
     await button(page, "Review invitation").click();
     await button(page, "Send invitation").click();
     await expect(page.getByRole("alert")).toContainText("non-operator account");
+    await expect(page.getByRole("alert")).toBeInViewport({ ratio: 0.99 });
     await pending();
     await reader.goto("/inbox");
     await button(reader, "Accept on this device").click();
@@ -350,6 +377,9 @@ test("an unavailable key store keeps the vehicle private and allows declining or
     await expect(reader.getByText(/No vehicles linked/)).toBeVisible();
     await expect(page.getByLabel("Recipient username")).toHaveValue("");
     await pending();
+    await button(page, "Cancel invite").click();
+    await button(page, "Back").click();
+    await expect(button(page, "Cancel invite")).toBeFocused();
     await button(page, "Cancel invite").click();
     await button(page, "Confirm cancellation").click();
     await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -1,16 +1,25 @@
 # Local performance measurements
 
+Start with the [four-core trials](capacity.md) for the current feed, Linux
+resource guards, proxy costs, repeatable storage replay and link estimates.
+The earlier studies below record the baselines used to choose those changes.
+
 The measurements below describe the builds and datasets named in each
 section. The [default demo](simulation.md) now uses 307 senders.
 
 The [backend benchmark](../tools/benchmark.ts) measures a compiled server
-under a fixed load. The [browser measurements](#browser-measurements) cover
+under a fixed load. The [rider and GPS trials](#riders-and-gps-devices)
+vary the two populations independently. The [browser measurements](#browser-measurements) cover
 cold page loads, search and map gestures. For the default fleet size and
 the service assumptions, see [simulation](simulation.md).
 
 ## Shared local service · 26 December 2026
 
 ### Cold rider map
+
+The first comparison below covers map loading and compression through
+`9487e8d`. The [navigation comparison](#navigation-and-search) measures
+the subsequent interface changes against that build.
 
 The clearest change was when a rider could see the streets. In throttled
 phone emulation the Valley overview appeared about 630 ms earlier and
@@ -67,6 +76,47 @@ depend on when the browser collects garbage.
   to seven. The fleet and GPS expiry times differed across runs. These short
   samples do not establish a reduction in drawing work or power use.
 
+### Navigation and search
+
+The updated rider remembers where a list was scrolled, keeps its selection
+through live updates and offers shortcuts for long searches. In phone
+emulation the stop heading took **37.5 ms longer** to appear. Search took
+3 ms longer and selecting the second stop took 2 ms less. Desktop search
+was unchanged. The main script grew from 132,004 to 134,457 encoded bytes;
+the initial stylesheet grew from 14,416 to 14,964 bytes.
+
+| Median | Phone `9487e8d` | Phone updated | Desktop `9487e8d` | Desktop updated |
+| --- | ---: | ---: | ---: | ---: |
+| Stop board heading (ms) | 1,327 | 1,364.5 | 56.5 | 55.5 |
+| First vehicle marker (ms) | 1,444.5 | 1,465.5 | 115.5 | 88 |
+| Valley overview (ms) | 1,509.8 | 1,531.2 | 103.2 | 78.9 |
+| Local roads (ms) | 1,903.8 | 1,928.0 | 167.1 | 141.8 |
+| Encoded resource bodies (bytes) | 501,153 | 505,390 | 565,720 | 569,564 |
+| Open search (ms) | 62.5 | 65.5 | 20 | 20 |
+| Choose Dhulikhel from Koteshwor (ms) | 35.5 | 33.5 | 9 | 8.5 |
+
+Use the same browser, throttling, routes and timing boundaries as above.
+Serve the two web builds with the same compiled server on separate
+loopback ports and isolated practice databases. Run six rounds, each with
+both sizes and builds in fresh contexts. Reverse the build order each
+round. All 24 loads completed without a page exception. The two fleets
+move independently. Of the 4,237 additional bytes in the phone median,
+3,001 came from the main script and stylesheet and 1,236 from the live
+response. Phone heading times ranged from 1,287–1,336 ms before and
+1,355–1,371 ms after. Both the heading and local roads appeared later
+in all six matched phone runs. The road timing ranges overlapped.
+
+Host load matters. In an earlier interleaved comparison on a busier host,
+the same `9487e8d` phone search took 94 ms and an intermediate version
+took 113.5 ms. For two smaller experiments, replay identical responses
+from the 210-stop catalogue, wait for fonts and network idle, then time
+opening search and entering `Ra` through two animation frames. Alternate
+order for 12 pairs per experiment with 4× CPU throttling. Opening with 16
+instead of 32 stops gave nearly the same median (112.2 vs 112.5 ms), so
+the list still starts at 32. Replacing the blurred map behind a phone
+dialog with a plain overlay gave 91.4 vs 98.9 ms. These samples support
+keeping the simpler phone backdrop. A physical device test is still needed.
+
 ### Route search
 
 With Bun 1.5.0, compare five batches of 1,200 calls to
@@ -104,6 +154,302 @@ all 307 senders updated during nine bursts of 500 reads. The isolated
 repeat took 25 ms at p95 and 30 ms maximum, with a 10,036 ms oldest
 sample. A concurrent run reached 33 ms at p95 and 36 ms maximum.
 Neither exercise measures public capacity or cellular latency.
+
+## Riders and GPS devices
+
+**First round · 26 December 2026 · local HTTP, Linux x64, Bun 1.5.0 AOT.**
+These results used the first, row-based incremental format. The host used
+an Intel Core Ultra 7 270K Plus and ext4. Budget outgoing bandwidth first.
+At 300 reporting devices, 10,000 active riders consumed
+about **68 Mbit/s** for GPS response bodies alone. This excludes initial
+page loads, HTTP headers, TLS, retransmission and other endpoints. Leave
+headroom for all of them. These short runs establish tested request rates
+on this machine. They do not establish a production limit.
+
+### Repeat a trial
+
+Build the frontend and server as in the [benchmark](#repeat-the-backend-benchmark).
+On Linux with a delegated systemd user manager and cgroup v2, run these
+one at a time. The first number is active readers; the second is reporting
+devices. No target URL or existing credentials are used. These commands
+now run the [current format and resource limits](capacity.md#reproduce-the-experiment).
+The earlier settings below describe how the measurements were made.
+
+```sh
+bun run capacity 10 100
+bun run capacity 100 200
+bun run capacity 1000 300
+bun run capacity 1000 300 full
+bun run capacity 1000 300 mixed
+bun run capacity 1000 300 phones
+bun run capacity 1000 300 spread
+bun run capacity 1000 300 minute
+```
+
+- The [driver](../tools/capacity.ts) starts the compiled **live** service
+  on an ephemeral loopback port with a fresh file database, registers
+  `max(530, devices)` vehicles via the operator API and obtains a separate
+  credential for each sender. Registration and the first fixes are untimed.
+  The [road model](../backend/src/road-service.ts) runs outside the server.
+  Gaps and bad readings are disabled here so a missed report fails the test.
+  See the [receiver tests](../backend/test/traffic.test.ts) for those cases.
+- Each virtual rider requests `/api/live` every five seconds with an
+  independent cursor. `full` omits the cursor. Devices POST one fix every
+  ten seconds, staggered in 50 groups. `spread` distributes the same
+  reports individually over those ten seconds. `phones` tests five-second
+  uploads in 25 groups using the same synthetic device credentials. `mixed` replaces
+  about 2% of polls with a new guest, including a full feed, page, assets,
+  session, catalogue, overview and a large street tile.
+- Warm up for five seconds and measure for 20 seconds (`minute`: 60).
+  Read times run from dispatch through downloading the gzip or plain body.
+  Upload times include checking the acknowledgement. The client checks
+  body length on every read and reconstructs each distinct cached response
+  by ETag. It shares HTTP connections. It does not open a browser or a
+  separate socket for every rider. `dispatchLagMs` measures scheduling
+  delay separately. In the original runs a slot over 100 ms late or beyond
+  256 pending jobs counted as missed. Errors, misses, missing updates, a
+  sampled age of 18 s or more, a wrong fix count or a failed SQLite
+  `quick_check` fail the run.
+  The driver also compares each sender's final acknowledged timestamp
+  with the stored row after timing stops.
+- In this first round the server, SQLite and load generator shared a
+  2 GiB memory limit, no swap, 1.5 CPU cores, 256 tasks and a 90 s
+  deadline. The driver checked the cgroup and required more than 4 GiB
+  available on the host. The ceilings of 50,000 readers, 2,000 devices
+  and a product of 12 million limited test cost. `minute` and `mixed`
+  capped the rider count at 5,000. The staged runs stopped on any
+  failure, peak memory above 1,400 MiB, average group CPU above 105%
+  of one core or a p95 over 100 ms on either endpoint. The current
+  [four-core driver](capacity.md) has different limits.
+
+### Rider demand and fleet size
+
+The first three rows repeat the initial steps after tuning. The fourth
+and fifth hold the rider count at 5,000 while changing the fleet. The last
+two use smaller fleets at higher rider counts. All reads and GPS writes completed,
+every reporting device advanced and the databases passed `quick_check`.
+
+| Active riders | GPS | GET/s | POST/s | Read p95 (ms) | POST p95 (ms) | Bytes/read | Mbit/s out |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 100 | 2 | 10 | 1.02 | 1.20 | 1,554 | 0.02 |
+| 100 | 200 | 20 | 20 | 1.77 | 3.15 | 2,926 | 0.47 |
+| 1,000 | 300 | 200 | 30 | 0.91 | 2.98 | 4,297 | 6.88 |
+| 5,000 | 1,000 | 1,000 | 100 | 0.52 | 4.79 | 13,858 | 110.87 |
+| 5,000 | 2,000 | 1,000 | 200 | 1.20 | 6.39 | 27,656 | 221.24 |
+| 40,000 | 300 | 8,000 | 30 | 1.39 | 5.19 | 4,310 | 275.80 |
+| 50,000 | 200 | 10,000 | 20 | 0.37 | 1.44 | 2,880 | 230.36 |
+
+At 1,000 riders and 300 GPS devices, the previous build sent 10,869 bytes
+per full read (17.39 Mbit/s). Incremental reads cut that by **60.5%**.
+Read/upload p95 was 0.92/3.40 ms before and 0.91/2.98 ms after. The
+server's write count fell from 5,870,552 to 1,450,440 bytes by the
+`wchar` measure below. The same comparison at 10 riders and 100 GPS
+devices started at 3,945 bytes/read and 3.54/2.35 ms.
+
+A repeat with the same new binary averaged 10,925 bytes in `full` mode
+and 4,312 in `steady`. A follow-up check compared the latest stored
+timestamp with each sender's last acknowledged fix, even if it arrived
+after the last poll. All matched for 0, 101, 300 and 2,000 devices.
+
+The 300-device ramp passed at 2,500, 5,000, 10,000, 20,000, 30,000 and
+40,000 readers. GPS responses used 17.2, 34.2, 68.5, 136.8, 204.6 and
+272.4 Mbit/s respectively. At a fixed 1,000 readers, 0, 100, 200, 300,
+600, 1,000 and 2,000 senders used 0.12, 2.54, 4.67, 6.84, 13.33, 22.21
+and 44.2 Mbit/s. With no devices, the roster still contained 530
+vehicles; the live feed was 72 bytes. These sweeps preceded the last
+traffic-table encoding change. The 600- and 1,000-sender sweeps also
+preceded the page-size change.
+
+In the final 40,000-rider repeat all 160,000 reads used deltas. Server
+CPU averaged 17.7% of one core, the whole group averaged 40.0%, and
+the group peaked at 161.5 MiB with no throttling. Dispatch lag p95 was
+1.05 ms. Short timings varied: the first 40,000-rider read p95 was
+0.39 ms. With 200 devices the driver reached its 50,000-rider ceiling:
+200,000 reads, 400 accepted uploads and a group peak of 125.3 MiB.
+The system stayed within the test budget. A 100 Mbit/s link would
+already run out of outbound bandwidth between the 10,000- and
+20,000-rider steps at 300 devices, even with no other traffic.
+
+### Separate HTTP connections
+
+A second check used a dedicated Node 24 `http.Agent` with one keep-alive
+socket per rider. Start a compiled loopback demo with 300 traffic-profile
+senders, 100% equipped, no radio gaps and a disposable SQLite file.
+Stagger the first reads over five seconds. Repeat three times at five-second
+intervals, echoing the previous cursor. Require a distinct local port per
+rider, the same socket on every repeat, a matching base on every delta
+and newer capture times from all 300 senders. Both processes ran under
+the 2 GiB, 1.5-core cap, with a 16,384 file descriptor limit per process.
+
+| Open sockets | First GET p95 (ms) | Update p95 (ms) | Successful updates | Group peak (MiB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 4.99 | 2.45 | 30 | 76.2 |
+| 100 | 1.84 | 1.34 | 300 | 60.1 |
+| 1,000 | 0.89 | 0.66 | 3,000 | 90.8 |
+| 2,500 | 0.67 | 0.47 | 7,500 | 135.4 |
+| 5,000 | 0.69 | 0.41 | 15,000 | 203.1 |
+| 10,000 | 3.44 | 0.43 | 30,000 | 333.5 |
+
+These are real local TCP connections with synthetic readers. HTTP headers,
+client memory and socket state differ with TLS, HTTP/2 and a reverse proxy.
+No test opened thousands of graphical browsers.
+
+For a synchronized burst instead, [the worker test](../tools/load-riders.ts)
+sends 500 concurrent full reads every five seconds for nine rounds.
+In consecutive trials under the same cap, the previous and updated servers
+both completed 4,500 reads with p95 of 36 ms. Maximum latency was 43 and
+42 ms respectively. The same standalone worker advanced all 307 devices
+on both servers. Earlier runs on the updated server reached 41 ms at p95
+and 48 ms while browser tests ran concurrently.
+
+### How often to report
+
+Start with a ten-second device interval and a five-second refresh on
+visible rider pages. At 300 devices and 1,000 readers, each synthetic
+device sent about 157 bytes of JSON per fix, or 56 kB per hour. Each
+active reader received about 3.1 MB per hour at the short-run average.
+Over a longer 60-second window, all 12,000 reads and 1,800 writes
+completed. As traffic evidence built up the mean response rose to 4,625
+bytes (7.40 Mbit/s). Real reports may include accuracy, longer IDs and
+extra headers.
+
+- **Faster reporting:** five-second uploads reduced the oldest sampled
+  reading from 10.81 to 5.81 seconds. They doubled the reports to 60/s
+  and raised rider traffic from 6.88 to 13.23 Mbit/s. The foreground
+  [phone sender](../frontend/src/tracker/sender.ts) already limits
+  itself to one outstanding request and at most one new fix per five seconds.
+- **New riders:** adding four cold guest launches per second at the same
+  active reader count raised body traffic from 6.88 to 24.25 Mbit/s.
+  Across 80 arrivals the 880 extra reads averaged 539,487 bytes per
+  arrival. This is a specific asset sample; a browser may reuse downloaded
+  files or request different tiles. Serve fingerprinted assets from cache.
+- **Planning a link:** for a first estimate in Mbit/s, multiply bytes per
+  refresh by active riders, divide by five and multiply by 8/1,000,000.
+  Add the cost of new arrivals, then budget separately for network overhead,
+  bursts and sustained traffic as road observations accumulate.
+
+### Polling, SSE and POST
+
+Keep authenticated `POST /api/telemetry` for uploads. Each device needs an
+individual acknowledgement or rejection. Server-sent events (SSE) only
+carry data from the server to the rider. The shipped rider app uses
+[incremental GET](architecture.md#caching-and-drawing) with full responses
+on first use and after a gap.
+
+To compare delivery costs, advance 300 road drivers at ten-second intervals
+with half reporting between successive five-second frames. Build up five
+minutes of simulated traffic before measuring the next 60 frames. Recreate
+each full fleet from the update and compare all public fields. The average
+sizes below exclude headers and the first full fleet.
+
+| Body, same data | Bytes/update |
+| --- | ---: |
+| Full JSON, gzip 4 | 14,023 |
+| Changed fixes and all current traffic tables, gzip 4 | 6,011 |
+| Changed fixes and changed traffic tables, gzip 4 | 5,054 |
+| Same incremental GET, Brotli 5 | 4,930 |
+| Plain SSE with event IDs | 14,569 |
+| Continuous gzip 4 SSE with a sync flush per event | 4,213 |
+
+For example, at 5,054 bytes per refresh and four new guests per second,
+the estimated body rate is **58 Mbit/s for 5,000 active riders** and
+**98 Mbit/s for 10,000**. This combines two separate samples. A 100 Mbit/s
+uplink would leave very little room at the second rate.
+
+Compressed SSE saved about 17% over gzip polling on an uninterrupted
+stream, plus the HTTP requests. With a full-fleet restart every 30, 60
+or 300 seconds the stream averaged 6,071, 5,134 or 4,374 bytes/event.
+Quick reconnects can reuse a recent base. A separate Chromium prototype
+sent the last event ID on two forced reconnects. It received an update
+and then a full fleet. A loopback Bun prototype with 1,000 open plain SSE
+streams delivered 3,000 updates at 29.5 ms p95 from broadcast to receipt.
+The process grew by 59 MiB including **both** clients and server. The
+prototype did not isolate server memory or measure proxy buffering.
+
+Polling keeps visibility cancellation, bounded requests and recovery on
+an ordinary HTTP endpoint. Revisit SSE if sustained sessions dominate
+and the intended proxy can flush compressed frames promptly. Test slow
+connections, tab suspension, reconnect bursts and per-client queue limits
+there before changing the transport.
+
+### Visible map updates
+
+The table here covers the first incremental encoding. See the
+[current full and incremental sizes](capacity.md#a-smaller-full-fleet)
+and [repeat on throttled Chromium](capacity.md#refreshing-a-visible-map)
+for the update using movement columns and section changes.
+
+In Chromium at 390 × 844 with 4× CPU throttling, 100 ms latency and
+250 kB/s download, open the map, observe three updates, then follow one
+vehicle through another refresh. A separate client aimed for 200 live
+reads/s. Both web builds used a compiled demo server with the same
+settings and no radio gaps. Values are medians over three refreshes and the longest
+animation-frame interval overlapping any of the first 450 ms after a
+response. This is a short emulation with independently moving vehicles.
+
+| GPS | Full → incremental bytes | Request ms | Longest frame interval ms |
+| ---: | ---: | ---: | ---: |
+| 300 | 10,148 → 4,160 | 150 → 126 | 33 → 33 |
+| 2,000 | 65,620 → 27,024 | 370 → 211 | 83 → 33 |
+
+Both builds kept the selected vehicle. The final samples averaged about
+60 animation callbacks per second, with no interval exceeding 50 ms.
+A previous incremental run at 2,000 devices had a
+67 ms interval. These results do not guarantee smoothness on a physical
+phone. The map still animates only between suitable observed positions
+for real vehicles. A missed reading cannot turn into an invented trip.
+
+The default stop now forecasts only serving lines. In a separate Bun
+test at Ratna Park with 2,000 units, median board construction fell from
+1,262 to 243 µs. The [equivalence test](../packages/transit/src/transit.test.ts)
+compares each pilot stop with the whole board, including scheduled
+turnarounds. Journey planning retains the full departure index.
+
+### SQLite writes
+
+One reader or thousands share the [same one-second snapshot](architecture.md#caching-and-drawing).
+The database keeps one latest fix per device, plus counts, distance and
+elapsed time for each directed road section in five-minute buckets.
+The [writer](../backend/src/telemetry.ts) commits up to 64 reports already
+waiting in the same event-loop turn. No timer waits to fill a batch.
+Each report keeps its own authentication, assignment and validation checks.
+
+For 300 devices reporting individually, about 33 ms apart, there is
+little opportunity to share commits. In two 20-second trials with 1,000
+riders the previous build wrote 6,586,968 bytes and the new build wrote
+1,592,968 bytes, a 75.8% reduction. Upload p95 was 1.49 and 1.00 ms.
+
+With 600 synthetic devices, seed one fix each and replay 1,000 groups of
+12 reports at simulated 200 ms intervals. Sample the fleet after every
+fifth group. Linux `/proc` `wchar` counts bytes passed to write calls,
+including WAL and checkpoints. It does not measure physical flash wear.
+
+| 12,000 reports | Write bytes (`wchar`) |
+| --- | ---: |
+| Separate commits, 4 KiB pages | 98,225,240 |
+| Grouped commits, 4 KiB pages | 78,617,432 |
+| Grouped commits, 2 KiB pages | 45,242,056 |
+| Grouped commits, 1 KiB pages | 24,671,168–24,673,216 |
+
+Every replay ended with 10,250 section samples, the same final fleet
+checksum and a clean `quick_check`. The smaller pages cut repeated writes
+of neighbouring rows. They can cost more on reads: in the paired page-size
+test 600-vehicle snapshot p95 was 886–915 µs at 1 KiB and 688–850 µs at
+4 KiB. **Only new files** default to 1 KiB, with a checkpoint threshold of
+4,000 pages. Existing operator databases keep their page size. WAL and
+`synchronous=NORMAL` are unchanged; a power loss can lose recent commits.
+
+With 403,200 synthetic traffic rows (100 per bucket for 14 days), SQLite
+used the primary key to read only the current and previous buckets.
+Section speeds took 53 µs at p50 and 61 µs at p95. A complete snapshot of
+1,000 vehicles including those speeds took 649 and 924 µs respectively.
+
+Forcing SQLite to start with fixes instead of scanning vehicles in ID
+order improved the median row query from 344 to 73 µs at 100 fixes among
+2,000 registrations. At 2,000 fixes it slowed from 1,199 to 1,415 µs.
+At 300 fixes among 530 registrations the default plan was already faster
+(170 vs 184 µs). Keep the default join order: the query runs at most
+once a second during steady polling and changing it penalized busy fleets.
 
 ## Repeat the backend benchmark
 

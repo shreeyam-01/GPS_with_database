@@ -15,8 +15,8 @@ this page or location permission.
    a simulation with GPS off, see the [Android USB walkthrough](windows.md#try-the-demo-on-android-over-usb).
 2. Choose **नेपाली** for Nepali. Enter the digits, including any leading zeroes.
    Both `0123456789` and `०१२३४५६७८९` work, with or without spaces. Select
-   **Pair device** within five minutes. This replaces the previous sender,
-   revokes its hardware token and removes its last fix.
+   **Pair device** or press Enter within five minutes. This replaces the
+   previous sender, revokes its hardware token and removes its last fix.
 3. Check the vehicle name, both IDs, type, route code and terminals. GPS is
    still off. If anything is wrong, use **Cancel and disconnect** and contact
    the operator. Otherwise select **Start sharing** and allow precise location.
@@ -37,8 +37,13 @@ vehicle is off route. This only confirms delivery of a reading.
 If you see **Access ended**, leave the phone alone until parked.
 Check the assignment with the operator and use a new code to resume.
 
-**Use a device token** is for an authorized sender with a long-term token.
-Enter the device ID and token and choose **Check assignment**. The same
+If the fleet uses [mutual TLS for hardware](deployment.md#mutual-tls-for-gps-hardware),
+the browser offers pairing only. Request a code from the operator.
+On other installations, **Use a device token** is for an authorized
+sender with a long-term token.
+Enter the device ID, press Enter to move to the token, then choose
+**Check assignment** or press Enter again. A format error returns to
+the field to correct. Re-enter the token after each attempt. The same
 confirmation and foreground requirements apply. Stopping clears this
 browser's copy. The hardware token stays valid until revoked. Rotate any
 exposed token. Never put a credential in a URL or save it in the browser.

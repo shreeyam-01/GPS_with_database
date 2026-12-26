@@ -1,4 +1,4 @@
-import { BusFront, IdCard, ReceiptText } from "lucide-react";
+import { ArrowUp, BusFront, IdCard, Moon, ReceiptText } from "lucide-react";
 import { Page } from "../account/Page";
 import { focusHeading } from "../focus";
 import { useOnline } from "../online";
@@ -22,7 +22,7 @@ function ValleyFares() {
   const price = (fare: number) => (ne ? `रु ${nepaliNumber.format(fare)}` : `Rs ${fare}`);
   return (
     <section>
-      <h2>
+      <h2 id="prices" tabIndex={-1}>
         <BusFront aria-hidden="true" />
         {t("Kathmandu Valley buses", "काठमाडौं उपत्यकाका बस")}
       </h2>
@@ -78,7 +78,7 @@ function Concessions() {
   const { t } = useLanguage();
   return (
     <section>
-      <h2>
+      <h2 id="discounts" tabIndex={-1}>
         <IdCard aria-hidden="true" />
         {t("Discounts and ID", "भाडा छुट र परिचयपत्र")}
       </h2>
@@ -119,6 +119,13 @@ function Concessions() {
   );
 }
 
+// Keep the trip as the previous history entry, including in the hash-based preview.
+function jumpTo(id: string) {
+  const heading = document.getElementById(id);
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView({ block: "start" });
+}
+
 export default function Fares() {
   const { t } = useLanguage();
   const back = useRiderBack();
@@ -127,7 +134,7 @@ export default function Fares() {
     <Page back={back}>
       <article className="account-card fare-guide">
         <div>
-          <h1 tabIndex={-1} ref={focusHeading}>
+          <h1 id="fare-title" tabIndex={-1} ref={focusHeading}>
             {t("Fares and discounts", "भाडादर र छुट")}
           </h1>
           <p>
@@ -144,14 +151,28 @@ export default function Fares() {
               )}
             </p>
           )}
+          <nav className="fare-index" aria-label={t("Jump to a section", "खण्ड छान्नुहोस्")}>
+            <button type="button" onClick={() => jumpTo("prices")}>
+              {t("Fares", "भाडा")}
+            </button>
+            <button type="button" onClick={() => jumpTo("discounts")}>
+              {t("Discounts", "छुट")}
+            </button>
+            <button type="button" onClick={() => jumpTo("night")}>
+              {t("Night buses", "रात्रि बस")}
+            </button>
+            <button type="button" onClick={() => jumpTo("rights")}>
+              {t("Passenger rights", "यात्रु अधिकार")}
+            </button>
+          </nav>
         </div>
         <div className="fare-columns">
           <ValleyFares />
           <Concessions />
         </div>
         <section>
-          <h2>
-            <BusFront aria-hidden="true" />
+          <h2 id="night" tabIndex={-1}>
+            <Moon aria-hidden="true" />
             {t("Night buses", "रात्रि बस")}
           </h2>
           <p>
@@ -170,9 +191,9 @@ export default function Fares() {
           </div>
         </section>
         <section>
-          <h2>
+          <h2 id="rights" tabIndex={-1}>
             <ReceiptText aria-hidden="true" />
-            {t("On the bus", "बसमा यात्रा गर्दा")}
+            {t("Passenger rights", "यात्रु अधिकार")}
           </h2>
           <p>
             {t(
@@ -197,6 +218,9 @@ export default function Fares() {
           </div>
         </section>
         <small>{t("Sources checked 22 December 2026", "स्रोत जाँचिएको मिति: २२ डिसेम्बर २०२६")}</small>
+        <button type="button" className="fare-top" onClick={() => jumpTo("fare-title")}>
+          <ArrowUp /> {t("Back to top", "माथि जानुहोस्")}
+        </button>
       </article>
     </Page>
   );

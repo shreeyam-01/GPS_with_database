@@ -49,6 +49,8 @@ test("the map defers street detail and reuses both layers without external reque
     page.goto("/"),
   ]);
   expect(live.headers()["cache-control"]).toBe("no-store");
+  expect(live.request().headers()["aayo-full"]).toBe("columns-v1");
+  expect((await live.json()).columns.id.length).toBeGreaterThan(0);
   expect(script.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
   const requests = (path: RegExp) => urls.filter((url) => path.test(url.pathname)).length;
   const map = page.getByRole("region", { name: "Transit map" });

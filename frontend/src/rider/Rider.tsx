@@ -1,6 +1,15 @@
-import { type Arrival, type Leg, metres, type Stop, type TrackedVehicle } from "@aayo/transit";
-import { Link, useRouter } from "@tanstack/react-router";
 import {
+  type Arrival,
+  destination,
+  type Leg,
+  metres,
+  type Stop,
+  type TrackedVehicle,
+} from "@aayo/transit";
+import { Link } from "@tanstack/react-router";
+import {
+  ArrowLeft,
+  ArrowUp,
   Bookmark,
   BusFront,
   ChevronDown,
@@ -27,7 +36,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { reveal } from "../focus";
 import { usePreventClickAfterDrag } from "../map/gestures";
 import { TransitMap } from "../map/TransitMap";
 import { inMap } from "../map/viewport";
@@ -38,11 +46,18 @@ import { type Filter, useSaved } from "./common";
 import { LineDetails } from "./LineDetails";
 import { useLanguage } from "./language";
 import { Nearby } from "./Nearby";
-import { useNavigation } from "./navigation";
+import { parentSelection, useNavigation } from "./navigation";
 import { useFeed, useNetwork } from "./network";
+import { PanelLists } from "./PanelLists";
 import { PinPicker } from "./PinPicker";
 import { Planner } from "./Planner";
-import { useRiderView } from "./RiderLayout";
+import {
+  LiveBoard,
+  restorePanel,
+  updatePanelDepth,
+  useGuideReturn,
+  useRiderView,
+} from "./RiderLayout";
 import { RoutesPanel } from "./RoutesPanel";
 import { SavedPanel } from "./SavedPanel";
 import { Search, type SearchFor } from "./Search";
@@ -81,11 +96,29 @@ export function Rider() {
 function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNavigation>>) {
   const { network, index } = useNetwork();
   const simulation = network.demo || network.simulation;
-  const live = useFeed(index);
+  const { session, preferences, update, saveError, dismissError } = useAccount();
+  const stop =
+    index.stops.get(selection.stop ?? "") ??
+    index.stops.get(preferences.homeStop ?? "") ??
+    index.stops.get("ratna-park") ??
+    network.stops[0];
+  // Keep all public positions available to the map and search. Only the
+  // planner needs to recalculate transfers across the whole city on a poll.
+  const live = useFeed(
+    index,
+    tab === "/plan"
+      ? "all"
+      : (index.lines.get(selection.line ?? "") ?? (tab === "/" ? stop : "none")),
+  );
   const [pin, setPin] = useState<"from" | "to">();
   const [nearbyOrigin, setNearbyOrigin] = useState<Walk>();
   const {
     link: next,
+    panel,
+    saved,
+    lists,
+    sourceLine,
+    returnToList,
     sheet,
     setSheet,
     typeOverride,
@@ -116,7 +149,6 @@ function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNa
   const walking = useMemo(() => [start, finish].filter((w): w is Walk => !!w), [start, finish]);
   const { t, ne, toggle, time, name } = useLanguage();
   const favorites = useSaved();
-  const { session, preferences, update, saveError, dismissError } = useAccount();
   const preferred = typeOverride ?? preferences.mode;
   const filter = network.routes.some((route) => route.mode === preferred) ? preferred : "all";
   const { user } = session ?? {};
@@ -154,24 +186,9 @@ function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNa
   useEffect(() => {
     if (!feed.unavailable) setDismissed(false);
   }, [feed.unavailable]);
-  const panel = useRef<HTMLDivElement>(null);
-  const router = useRouter();
-  useLayoutEffect(() => {
-    // LineDetails handles a selected vehicle, including a delayed GPS refresh.
-    if (line) return;
-    return router.subscribe("onRendered", ({ fromLocation }) => {
-      const body = panel.current;
-      if (fromLocation?.state.fromRider && body)
-        reveal(body.querySelector<HTMLElement>(".trip-meta") ?? body.querySelector("h1"));
-    });
-  }, [router, line]);
+  useGuideReturn(panel, saved, !line && tab === "/" && feed.loading, !!(line && selection.vehicle));
   const sheetDrag = useRef<{ pointer: number; y: number } | null>(null);
   const { moved: dragged, ...handleEvents } = usePreventClickAfterDrag();
-  const stop =
-    index.stops.get(selection.stop ?? "") ??
-    index.stops.get(preferences.homeStop ?? "") ??
-    index.stops.get("ratna-park") ??
-    network.stops[0];
   const searchOrigin =
     tab === "/plan" ? from : tab === "/" && selection.stop === stop.id ? stop : undefined;
   const picking = tab === "/plan" && !line && (!from || !to);
@@ -212,6 +229,7 @@ function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNa
     stop.id,
     line?.route.id,
     selection.vehicle,
+    selection.reverse,
     selection.from,
     selection.to,
     selection.option,
@@ -219,7 +237,7 @@ function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNa
   ].join(":");
   const [reopened, setReopened] = useState(0);
   const panelKey = `${focusKey}:${reopened}`;
-  const previousKey = useRef(panelKey);
+  const previousKey = useRef({ panelKey, focusKey });
   const geo = useRiderLocation(
     panelKey,
     !!(search || info || coverage || pin),
@@ -235,18 +253,24 @@ function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNa
         : problem && t("Couldn’t get your location.", "स्थान पाउन सकिएन।");
   const showOutage = feed.unavailable && !dismissed && !saveError && !notice && !locating;
   useLayoutEffect(() => {
-    if (previousKey.current !== panelKey) {
-      previousKey.current = panelKey;
+    if (previousKey.current.panelKey !== panelKey) {
+      const returning = previousKey.current.focusKey !== focusKey;
+      previousKey.current = { panelKey, focusKey };
       const body = panel.current;
-      body?.scrollTo(0, 0);
-      const card = body?.querySelector<HTMLElement>(".vehicle-card");
+      if (!body) return;
+      if (saved && returning && restorePanel(body, saved)) return;
+      body.scrollTop = 0;
+      updatePanelDepth(body);
+      const card = body.querySelector<HTMLElement>(".vehicle-card");
       card?.focus({ preventScroll: true });
+      if (!card && document.activeElement === document.body)
+        body.querySelector("h1")?.focus({ preventScroll: true });
       // Wait for a resizing sheet to reach its final height. Scrolling
       // against the previous height can push the route sign out of view.
-      if (card && !body?.parentElement?.getAnimations().length)
+      if (card && !body.parentElement?.getAnimations().length)
         card.querySelector(".alight-selection")?.scrollIntoView({ block: "nearest" });
     }
-  }, [panelKey]);
+  }, [panelKey, panel, saved, focusKey]);
   useEffect(() => {
     const target = (event: KeyboardEvent) => {
       if (
@@ -266,9 +290,26 @@ function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNa
     return () => window.removeEventListener("keydown", target);
   }, [search, info, coverage, searchTarget, setSheet]);
   function chooseTab(to: Tab) {
+    if (to === tab && !line) {
+      setSheet(to === "/" ? "normal" : "full");
+      scrollToTop();
+      return;
+    }
+    if (to === tab && line) return back();
     setSheet(to === "/" ? "normal" : "full");
     setFilter(undefined);
     go(to, to === "/" && selection.stop === stop.id ? { stop: stop.id } : {});
+  }
+  function scrollToTop() {
+    const body = panel.current;
+    if (!body) return;
+    body.scrollTop = 0;
+    body.querySelector("h1")?.focus({ preventScroll: true });
+  }
+  function back() {
+    if (returnToList()) return;
+    go(tab, parentSelection(selection));
+    setSheet(tab === "/" ? "normal" : "full");
   }
   function openRoute(id: string) {
     go(tab, { line: id });
@@ -280,6 +321,7 @@ function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNa
     if (target === "any") {
       setNearbyOrigin(access);
       setSheet("normal");
+      if (tab === "/" && !line && s === stop) setReopened((n) => n + 1);
       go("/", { stop: s.id });
     } else {
       setWalks((prev) => ({ ...prev, [target]: access }));
@@ -378,6 +420,19 @@ function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNa
   function cancelDrag(event: PointerEvent<HTMLButtonElement>) {
     if (sheetDrag.current?.pointer === event.pointerId) sheetDrag.current = null;
   }
+  const currentTab = tabs.find((item) => item.to === tab);
+  const tabTitle = currentTab ? t(currentTab.label, currentTab.ne) : "";
+  const context = ride
+    ? `${ride.line.route.code} · ${ride.vehicle?.offRoute && selection.reverse === undefined ? t("Direction unknown", "दिशा खुलेको छैन") : name(destination(ride.line, ride.direction))}`
+    : tab === "/"
+      ? name(stop)
+      : from && to
+        ? `${name(from)} → ${name(to)}`
+        : from
+          ? t(`From ${name(from)}`, `${name(from)} बाट`)
+          : to
+            ? t(`To ${name(to)}`, `${name(to)} सम्म`)
+            : tabTitle;
 
   return (
     <div
@@ -394,6 +449,7 @@ function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNa
           onClick={() => {
             setFilter(undefined);
             setSheet("normal");
+            if (tab === "/" && !line) scrollToTop();
             go("/");
           }}
         >
@@ -574,134 +630,158 @@ function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNa
             <small>{sheetLabel}</small>
             {sheet === "full" ? <ChevronDown /> : <ChevronUp />}
           </button>
+          <div className="panel-context">
+            {line && (
+              <button
+                type="button"
+                onClick={back}
+                aria-label={t(`Back to ${tabTitle}`, `${tabTitle} मा फर्कनुहोस्`)}
+              >
+                <ArrowLeft /> {tabTitle}
+              </button>
+            )}
+            <button type="button" onClick={scrollToTop}>
+              <span className="truncate">{context}</span>
+              <ArrowUp />
+              {t("Top", "माथि")}
+            </button>
+          </div>
           <div
             className="panel-body"
             ref={panel}
             tabIndex={-1}
+            onScroll={({ currentTarget }) => updatePanelDepth(currentTarget)}
+            onClickCapture={({ target }) => {
+              // WebKit touch activation doesn't focus the selected button.
+              if (target instanceof Element)
+                target.closest<HTMLElement>("[data-item]")?.focus({ preventScroll: true });
+            }}
             onFocusCapture={(e) => {
               // Tab can leave a stop or departure partly below a short sheet.
               if (
                 e.currentTarget.contains(e.target) &&
-                e.target.matches("button:focus-visible, a:focus-visible")
+                e.target.matches(
+                  "button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible",
+                )
               )
                 e.target.scrollIntoView({ block: "nearest" });
             }}
           >
-            {ride ? (
-              <LineDetails
-                key={`${ride.line.route.id}:${selection.vehicle ?? ""}`}
-                ride={ride}
-                finish={finish}
-                animate={animate}
-                toggleMotion={allowMotion ? () => setAnimate(!animate) : undefined}
-                feed={feed}
-                favorites={favorites}
-                selection={selection}
-                alternatives={alternatives}
-                onVehicle={selectVehicle}
-                trackCurrent={showVehicle}
-                onStop={(s) => chooseStop(s)}
-                onContinue={tab === "/plan" && from && to && from !== to ? continueFrom : undefined}
-                showLine={(reverse, keepRide) =>
-                  go(tab, {
-                    ...selection,
-                    vehicle: undefined,
-                    boarding: keepRide && tab === "/plan" ? selection.boarding : undefined,
-                    alight: keepRide && tab === "/plan" ? selection.alight : undefined,
-                    at: undefined,
-                    reverse,
-                  })
-                }
-                back={() => {
-                  go(tab, {
-                    ...selection,
-                    line: undefined,
-                    vehicle: undefined,
-                    boarding: undefined,
-                    alight: undefined,
-                    at: undefined,
-                    reverse: undefined,
-                  });
-                  setSheet(tab === "/" ? "normal" : "full");
-                }}
-              />
-            ) : tab === "/" ? (
-              <StopBoard
-                stop={stop}
-                feed={feed}
-                filter={filter}
-                setFilter={setFilter}
-                favorites={favorites}
-                open={(a) => showVehicle(a.vehicle, a)}
-                watch={showVehicle}
-                openRoute={(id, direction) => {
-                  setSheet("normal");
-                  go("/", { stop: selection.stop, line: id, reverse: direction === -1 });
-                }}
-                locate={() => locate()}
-                nearby={() => setNearby("any")}
-                distance={location ? metres(location.point, stop.point) : undefined}
-                plan={() => {
-                  setWalks({ from: nearbyOrigin?.stop === stop ? nearbyOrigin : undefined });
-                  setSheet("full");
-                  go("/plan", { from: stop.id });
-                }}
-              />
-            ) : tab === "/routes" ? (
-              <RoutesPanel
-                lines={lines}
-                feed={feed}
-                filter={filter}
-                setFilter={setFilter}
-                onCoverage={() => setCoverage({ target: "any", filter })}
-                onRoute={openRoute}
-              />
-            ) : tab === "/saved" ? (
-              <SavedPanel
-                favorites={favorites}
-                onStop={chooseStop}
-                onRoute={openRoute}
-                search={() => setSearch("any")}
-              />
-            ) : (
-              <Planner
-                key={network.version}
-                from={from}
-                to={to}
-                feed={feed}
-                choose={setSearch}
-                start={start}
-                finish={finish}
-                pin={setPin}
-                locate={() => locate("from")}
-                pick={(s, direct) => chooseStop(s, from ? "to" : "from", direct)}
-                pickMap={covered ? () => setSheet("compact") : undefined}
-                options={options}
-                direct={direct}
-                toChange={toChange}
-                active={active}
-                update={(a, b, option) => {
-                  if (!a && !b) setWalks({});
-                  else if (a === to && b === from && option === undefined)
-                    setWalks({
-                      from: finish?.path ? finish : walks.to,
-                      to: start?.path ? start : walks.from,
-                    });
-                  const direct =
-                    option === undefined
-                      ? selection.direct && !!a && !!b
-                      : options[option]?.legs.length === 1;
-                  go("/plan", {
-                    from: a?.id,
-                    to: b?.id,
-                    ...(direct ? { direct: true } : { option }),
-                  });
-                }}
-                onRide={(entry) => showVehicle(entry.vehicle, entry, to)}
-                onLeg={openLeg}
-                onContinue={continueFrom}
-              />
-            )}
+            <LiveBoard
+              panel={panel}
+              view={panelKey}
+              board={!ride && (tab === "/" || journey) ? feed.board : undefined}
+            >
+              <PanelLists.Provider value={lists}>
+                {ride ? (
+                  <LineDetails
+                    key={`${ride.line.route.id}:${selection.vehicle ?? ""}:${selection.reverse ?? ""}`}
+                    ride={ride}
+                    finish={finish}
+                    animate={animate}
+                    toggleMotion={allowMotion ? () => setAnimate(!animate) : undefined}
+                    feed={feed}
+                    favorites={favorites}
+                    selection={selection}
+                    alternatives={alternatives}
+                    onVehicle={selectVehicle}
+                    trackCurrent={showVehicle}
+                    onStop={(s) => chooseStop(s)}
+                    onContinue={
+                      tab === "/plan" && from && to && from !== to ? continueFrom : undefined
+                    }
+                    showLine={(reverse, keepRide) =>
+                      go(tab, {
+                        ...selection,
+                        vehicle: undefined,
+                        boarding: keepRide && tab === "/plan" ? selection.boarding : undefined,
+                        alight: keepRide && tab === "/plan" ? selection.alight : undefined,
+                        at: undefined,
+                        reverse,
+                      })
+                    }
+                    back={back}
+                  />
+                ) : tab === "/" ? (
+                  <StopBoard
+                    stop={stop}
+                    sourceLine={sourceLine}
+                    feed={feed}
+                    filter={filter}
+                    setFilter={setFilter}
+                    favorites={favorites}
+                    open={(a) => showVehicle(a.vehicle, a)}
+                    watch={showVehicle}
+                    openRoute={(id, direction) => {
+                      setSheet("normal");
+                      go("/", { stop: selection.stop, line: id, reverse: direction === -1 });
+                    }}
+                    locate={() => locate()}
+                    nearby={() => setNearby("any")}
+                    distance={location ? metres(location.point, stop.point) : undefined}
+                    plan={() => {
+                      setWalks({ from: nearbyOrigin?.stop === stop ? nearbyOrigin : undefined });
+                      setSheet("full");
+                      go("/plan", { from: stop.id });
+                    }}
+                  />
+                ) : tab === "/routes" ? (
+                  <RoutesPanel
+                    lines={lines}
+                    feed={feed}
+                    filter={filter}
+                    setFilter={setFilter}
+                    onCoverage={() => setCoverage({ target: "any", filter })}
+                    onRoute={openRoute}
+                  />
+                ) : tab === "/saved" ? (
+                  <SavedPanel
+                    favorites={favorites}
+                    onStop={chooseStop}
+                    onRoute={openRoute}
+                    search={() => setSearch("any")}
+                  />
+                ) : (
+                  <Planner
+                    key={network.version}
+                    from={from}
+                    to={to}
+                    feed={feed}
+                    choose={setSearch}
+                    start={start}
+                    finish={finish}
+                    pin={setPin}
+                    locate={() => locate("from")}
+                    pick={(s, direct) => chooseStop(s, from ? "to" : "from", direct)}
+                    pickMap={covered ? () => setSheet("compact") : undefined}
+                    options={options}
+                    direct={direct}
+                    toChange={toChange}
+                    active={active}
+                    update={(a, b, option) => {
+                      if (!a && !b) setWalks({});
+                      else if (a === to && b === from && option === undefined)
+                        setWalks({
+                          from: finish?.path ? finish : walks.to,
+                          to: start?.path ? start : walks.from,
+                        });
+                      const direct =
+                        option === undefined
+                          ? selection.direct && !!a && !!b
+                          : options[option]?.legs.length === 1;
+                      go("/plan", {
+                        from: a?.id,
+                        to: b?.id,
+                        ...(direct ? { direct: true } : { option }),
+                      });
+                    }}
+                    onRide={(entry) => showVehicle(entry.vehicle, entry, to)}
+                    onLeg={openLeg}
+                    onContinue={continueFrom}
+                  />
+                )}
+              </PanelLists.Provider>
+            </LiveBoard>
           </div>
         </aside>
       </main>

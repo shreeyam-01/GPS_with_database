@@ -1,14 +1,16 @@
-import { type Network, SNAPSHOT_CACHE_MS } from "@aayo/transit";
+import type { Network } from "@aayo/transit";
 import { Hono } from "hono";
 import { z } from "zod";
 import { protectAdmin } from "./auth";
 import { communityRoutes } from "./community";
 import type { Settings } from "./config";
 import { Problem } from "./errors";
+import { liveFeed } from "./feed";
 import type { FleetStore } from "./fleet";
 import type { PracticeWorker } from "./practice";
 import { jsonResource } from "./responses";
 import { suggestionRoutes } from "./suggestions";
+import { telemetryWriter } from "./telemetry";
 import {
   deviceFields,
   deviceInput,
@@ -27,13 +29,7 @@ function bearer(header: string | undefined) {
   return match[1];
 }
 
-export function createApi(
-  store: FleetStore,
-  config: Settings,
-  clock = Date.now,
-  maintenanceReady = () => true,
-  worker?: PracticeWorker,
-) {
+function router(worker?: PracticeWorker) {
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.header("X-Content-Type-Options", "nosniff");
@@ -52,7 +48,18 @@ export function createApi(
     return c.json({ message: "The service could not complete this request." }, 500);
   });
   app.notFound((c) => c.json({ message: "Not found." }, 404));
+  return app;
+}
 
+export function createApi(
+  store: FleetStore,
+  config: Settings,
+  clock = Date.now,
+  maintenanceReady = () => true,
+  worker?: PracticeWorker,
+) {
+  const app = router(worker);
+  const gps = config.gpsPort ? router() : undefined;
   const network: Network = {
     routes: store.network.routes,
     stops: [...store.network.stops.values()],
@@ -60,9 +67,9 @@ export function createApi(
     source: store.network.source,
     version: store.network.version,
     simulation: store.network.simulation,
+    pairingOnly: gps ? true : undefined,
   };
   const catalogue = jsonResource(network);
-  let cached: { at: number; revision: number; send: ReturnType<typeof jsonResource> } | undefined;
   app.get("/healthz", (c) => {
     c.header("Cache-Control", "no-store");
     try {
@@ -81,35 +88,27 @@ export function createApi(
     }
     return c.json({ status: "unavailable" }, 503);
   });
-  app.get("/api/network", (c) => catalogue(c));
   let roster: { revision: number; send: ReturnType<typeof jsonResource> } | undefined;
   app.get("/api/services", (c) => {
     if (!roster || roster.revision !== store.revision)
       roster = { revision: store.revision, send: jsonResource(store.roster(), "no-store") };
     return roster.send(c);
   });
-  app.get("/api/live", (c) => {
-    const now = clock();
-    if (
-      !cached ||
-      cached.revision !== store.revision ||
-      now < cached.at ||
-      now - cached.at >= SNAPSHOT_CACHE_MS
-    ) {
-      cached = {
-        at: now,
-        revision: store.revision,
-        send: jsonResource(store.snapshot(now), "no-store"),
-      };
-    }
-    return cached.send(c);
-  });
-  app.post("/api/telemetry", async (c) => {
-    const token = bearer(c.req.header("Authorization"));
-    const input = await jsonBody(c, telemetry);
-    const status = store.ingest(input, token, clock(), c.req.header("If-Match"));
-    return c.json({ status }, 202);
-  });
+  app.get("/api/live", liveFeed(store, clock));
+  const write = telemetryWriter(store);
+  // Caddy verifies the fleet certificate before forwarding to the dedicated
+  // listener. Only the listener selects the policy; no request header can.
+  function mount(target: Hono, credential: "either" | "paired" | "hardware") {
+    target.get("/api/network", (c) => catalogue(c));
+    target.post("/api/telemetry", async (c) => {
+      const token = bearer(c.req.header("Authorization"));
+      const input = await jsonBody(c, telemetry);
+      const status = await write(input, token, clock(), c.req.header("If-Match"), credential);
+      return c.json({ status }, 202);
+    });
+  }
+  mount(app, gps ? "paired" : "either");
+  if (gps) mount(gps, "hardware");
 
   const required = protectAdmin(app, config, clock, store);
   communityRoutes(app, store.db, config.origin, clock);
@@ -119,6 +118,7 @@ export function createApi(
     return c.json(store.redeem(code, clock()));
   });
   app.post("/api/sender/verify", async (c) => {
+    if (gps) throw new Problem(403, "Use a pairing code on this site.");
     const token = bearer(c.req.header("Authorization"));
     const { deviceId } = await jsonBody(c, senderId);
     return c.json(store.pairing.verify(deviceId, token));
@@ -187,5 +187,5 @@ export function createApi(
     store.removeDevice(c.req.param("id"), clock(), c.req.header("If-Match"));
     return c.json({ ok: true });
   });
-  return app;
+  return Object.assign(app, { gps });
 }

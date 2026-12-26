@@ -1,4 +1,4 @@
-import { stringifySearchWith, useLocation, useNavigate, useSearch } from "@tanstack/react-router";
+import { stringifySearchWith, useLocation, useNavigate } from "@tanstack/react-router";
 import { isRiderTab, type Tab } from "./tabs";
 
 export type Selection = {
@@ -53,6 +53,11 @@ export function riderLink(tab: Tab, selection: Selection) {
   return tab + stringifySearch(parameters(selection));
 }
 
+/** Reversing a line or switching vehicles keeps this board or itinerary. */
+export function parentSelection({ stop, from, to, option, direct }: Selection): Selection {
+  return { stop, from, to, option, direct };
+}
+
 /** Rebuild the target from a known local tab and the permitted rider fields. */
 export function accountSearch({ next }: Record<string, unknown>): { next?: string } {
   if (next === "/admin" || next === "/inbox") return { next };
@@ -63,8 +68,11 @@ export function accountSearch({ next }: Record<string, unknown>): { next?: strin
 }
 
 export function useNavigation() {
-  const tab = useLocation({ select: (location) => location.pathname });
-  const selection = useSearch({ from: "/trip/rider" });
+  // The matched route can lag the history entry during Back/Forward. Read
+  // the tab and selection from the same location as the restored panel.
+  const { tab, selection } = useLocation({
+    select: (location) => ({ tab: location.pathname, selection: parameters(location.search) }),
+  });
   const navigate = useNavigate();
   function go(to: Tab, search: Selection = {}, replace = false) {
     void navigate({ to, search, replace });

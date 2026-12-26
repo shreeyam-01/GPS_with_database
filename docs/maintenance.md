@@ -5,6 +5,16 @@ Aayo deletes fixes whose **recorded time** is strictly more than 24 hours
 old. If that deletion fails, startup exits with an error. At exactly 24 hours
 the row survives until a later sweep.
 
+The `traffic` table keeps directed section totals in five-minute buckets.
+The sweep removes buckets whose start is more than 14 days old. These
+totals hold accumulated metres, elapsed time and sample count. They
+contain no device IDs or individual fixes. See [SQLite writes](performance.md#sqlite-writes)
+for page sizes, checkpoint thresholds and measured costs.
+The [checkpoint comparison](capacity.md#checkpoint-experiment) explains
+why large test WALs can improve p99 while leaving long stalls in place.
+Public live frames for incremental reads stay in the server's short-lived
+[RAM cache](architecture.md#caching-and-drawing).
+
 The same sweep removes expired [suggestion invitations and notes](suggestions.md)
 and clears old deletion receipts. The inbox checks its 30-day cutoff on
 each read, even before a sweep runs.
@@ -25,7 +35,7 @@ separately, including copies taken before a restore.
 
 Probe `GET /healthz` with a timeout. Both responses use `Cache-Control: no-store`.
 
-- **200** `{"status":"ok","mode":"live"}` (or `"demo"`): startup completed,
+- **200** `{"status":"ok","mode":"live"}` (or `"demo"` or `"practice"`): startup completed,
   the latest sweep succeeded and the SQLite `settings` row matches the configured mode.
 - **503** `{"status":"unavailable"}`: the simulator is still starting,
   cleanup is retrying or stopped, or the

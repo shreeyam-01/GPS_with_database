@@ -53,11 +53,12 @@ export function Page({ back = "/", children }: { back?: Back; children: ReactNod
       <header className="flex items-center gap-3 border-b border-line bg-white px-4 py-3 sm:gap-5 sm:px-6 sm:py-4">
         <Link
           to="/"
+          aria-label="Aayo"
           className="flex items-center gap-2 text-[27px] font-extrabold tracking-[-.058em]"
           lang="en"
         >
           <img src={asset("/aayo.svg")} width="36" height="36" alt="" />
-          Aayo
+          <span className="account-brand">Aayo</span>
         </Link>
         <span className="hidden items-center gap-1.5 border-l border-line pl-5 text-[13px] font-medium text-muted sm:flex">
           <MapPin />

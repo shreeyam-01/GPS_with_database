@@ -1,16 +1,20 @@
 import type { Roster, Route } from "@aayo/transit";
 import { useQuery } from "@tanstack/react-query";
+import { showBelow } from "../focus";
 import { asset, preview } from "../site";
 import type { TrafficSections } from "../traffic";
 import { GuideLink } from "./GuideLink";
 import { useLanguage } from "./language";
 import { useNetwork } from "./network";
+import { useListOption } from "./PanelLists";
 
 type Props = { route: Route; sections: TrafficSections };
 
 export function ServiceDetails({ route, sections }: Props) {
   const { t, name, frequency, min } = useLanguage();
   const { network } = useNetwork();
+  const [service, setService] = useListOption("service", false);
+  const [traffic, setTraffic] = useListOption("traffic", false);
   const roster = useQuery({
     queryKey: ["services", network.version],
     queryFn: async ({ signal }): Promise<Roster> => {
@@ -35,7 +39,13 @@ export function ServiceDetails({ route, sections }: Props) {
   const delay = Math.round(sections.reduce((n, s) => n + s.delay, 0) / 60000);
   return (
     <div className="route-service">
-      <details>
+      <details
+        open={service}
+        onToggle={({ currentTarget }) => {
+          if (currentTarget.open && !service) showBelow(currentTarget);
+          setService(currentTarget.open);
+        }}
+      >
         <summary>
           {f ? frequency(f) : t("Service details", "सेवा विवरण")}
           {fleet && ` · ${t(`${fleet.length} registered`, `${fleet.length} दर्ता`)}`}
@@ -73,10 +83,18 @@ export function ServiceDetails({ route, sections }: Props) {
         ) : (
           <p>{t("Fleet list unavailable.", "सवारी सूची उपलब्ध छैन।")}</p>
         )}
-        <GuideLink to="/fares">{t("Fare rules & concessions", "भाडा र सहुलियत")}</GuideLink>
+        <GuideLink to="/fares" item="service-fares">
+          {t("Fare rules & concessions", "भाडा र सहुलियत")}
+        </GuideLink>
       </details>
       {!!sections.length && (
-        <details>
+        <details
+          open={traffic}
+          onToggle={({ currentTarget }) => {
+            if (currentTarget.open && !traffic) showBelow(currentTarget);
+            setTraffic(currentTarget.open);
+          }}
+        >
           <summary>
             {t("Recent traffic", "हालको ट्राफिक")} ·{" "}
             {delay === 0

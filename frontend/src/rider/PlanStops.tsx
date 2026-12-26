@@ -1,10 +1,12 @@
 import { directStops, type Stop } from "@aayo/transit";
 import { LocateFixed, MapPin, MapPinned } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { showBelow } from "../focus";
 import { useAccount } from "./account";
 import { StopRow } from "./common";
 import { useLanguage } from "./language";
 import { useNetwork } from "./network";
+import { useListOption } from "./PanelLists";
 import { Results } from "./Search";
 
 type Props = {
@@ -22,7 +24,7 @@ export function PlanStops({ from, to, pick, pickMap, pin, locate }: Props) {
   const { network, index } = useNetwork();
   const { t, ne, name } = useLanguage();
   const anchor = from ?? to;
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useListOption("allStops", false);
   const { direct, regular, familiar } = useMemo(() => {
     const direct = anchor ? directStops(index, anchor.id) : undefined;
     const usual = new Set([
@@ -76,10 +78,24 @@ export function PlanStops({ from, to, pick, pickMap, pin, locate }: Props) {
       </div>
       {direct && (
         <div className="segmented">
-          <button type="button" aria-pressed={!all} onClick={() => setAll(false)}>
+          <button
+            type="button"
+            aria-pressed={!all}
+            onClick={({ currentTarget }) => {
+              setAll(false);
+              showBelow(currentTarget);
+            }}
+          >
             {t("Direct", "सिधा")} ({direct.size})
           </button>
-          <button type="button" aria-pressed={all} onClick={() => setAll(true)}>
+          <button
+            type="button"
+            aria-pressed={all}
+            onClick={({ currentTarget }) => {
+              setAll(true);
+              showBelow(currentTarget);
+            }}
+          >
             {t("All stops", "सबै बिसौनीहरू")}
           </button>
         </div>
@@ -101,6 +117,7 @@ export function PlanStops({ from, to, pick, pickMap, pin, locate }: Props) {
                   : t(`Direct to ${name(anchor)}`, `${name(anchor)} सम्म सिधा`)}
             </h2>
             <Results
+              remember={all ? "all" : "stops"}
               items={regular}
               more={t("Show more stops", "थप बिसौनी हेर्नुहोस्")}
               continuous

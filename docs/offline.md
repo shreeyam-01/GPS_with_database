@@ -49,6 +49,9 @@ site settings alone. An already open page may still show its in-memory data.
 - Space needed is the uncompressed file size in decimal MB. The browser may
   use more for metadata. Available space is a browser estimate when provided.
   During an update the previous copy stays in place until the new one is ready.
+  In the [pilot download test](capacity.md#saving-the-map-offline), about
+  2.8 MB transferred over HTTPS for 8.2 MB of saved files. The size depends
+  on the routes and build.
 - A cancelled, interrupted or failed update leaves the previous complete copy
   selected. If the site changed during the download, reload online and retry.
   If space runs out, free storage first. Browsers can evict site data; private
@@ -67,15 +70,18 @@ The development server with hot module replacement does not offer downloads.
 The browser needs service workers, Cache Storage, Web Locks and Web Crypto.
 Serve the app from the origin root. Deploy `/offline-worker.js`, `/offline.json`,
 the HTML and all hashed assets together. Preserve revalidation on the worker
-and manifest. Avoid proxy transformations of JS, CSS or HTML that would change
-decoded bytes.
+and manifest. When [serving files from a CDN](capacity.md#serving-immutable-assets-elsewhere),
+route `/assets/` on the same hostname and port. A redirect to a different
+site fails the download. Avoid proxy transformations of JS, CSS or HTML
+that would change decoded bytes.
 
 The Vite plugin lists static dependencies for the rider map, fare guide and
 download screen, fonts, icon, map indexes, street tiles, walking tiles and
 the pedestrian routing worker. It records byte counts and SHA-256 hashes.
 The screen fetches these and `/api/network` without credentials, referrer or
-redirects. It compares the catalogue with the public data in use, checks every
-file and publishes the new cache with a single pointer write. A browser lock
+redirects. It compares the catalogue with the public data in use, including
+the optional [pairing-only flag](deployment.md#mutual-tls-for-gps-hardware),
+checks every file and publishes the new cache with a single pointer write. A browser lock
 serializes updates and removals across tabs. The next update or removal clears
 any abandoned staging caches.
 

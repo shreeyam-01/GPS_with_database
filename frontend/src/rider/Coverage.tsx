@@ -1,6 +1,7 @@
 import { bearing, directStops, type Line, metres, type Point, type Stop } from "@aayo/transit";
 import { Compass, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { showBelow } from "../focus";
 import { MapPreview } from "../map/RoutePreview";
 import type { Size, XY } from "../map/viewport";
 import { type Filter, StopRow } from "./common";
@@ -206,7 +207,10 @@ export function Coverage({ filter, otherStop, pick, close }: Props) {
                     type="button"
                     key={sector ?? "all"}
                     aria-pressed={area === sector}
-                    onClick={() => setArea(sector)}
+                    onClick={({ currentTarget }) => {
+                      setArea(sector);
+                      showBelow(currentTarget);
+                    }}
                   >
                     {sector === null ? t("All", "सबै") : compass[sector]}
                   </button>

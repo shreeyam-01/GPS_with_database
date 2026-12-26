@@ -22,7 +22,7 @@ export function resource(
   return (c: Context) => {
     c.header("Cache-Control", cache);
     c.header("ETag", etag);
-    c.header("Vary", "Accept-Encoding");
+    c.header("Vary", "Accept-Encoding", { append: true });
     if (c.req.header("If-None-Match") === etag) return c.body(null, 304);
     c.header("Content-Type", type);
     if (compressible) {

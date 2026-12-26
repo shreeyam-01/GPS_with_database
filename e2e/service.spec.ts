@@ -49,6 +49,28 @@ async function doubleText(page: Page, selector: string) {
   }, selector);
 }
 
+test("double-sized text leaves the stop name clear of both actions and the guide fits", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const lang of ["en", "ne"]) {
+    await page.goto(`/?stop=new-baneshwor&lang=${lang}`);
+    const title = page.locator(".stop-head h1");
+    await expect(title).toBeVisible();
+    await doubleText(page, "body,.stop-head h1,.directions,.muted-info,.boarding-help");
+    const rect = await title.boundingBox();
+    const actions = await page.locator(".board-actions").boundingBox();
+    expect(rect && actions && rect.y + rect.height <= actions.y + 1).toBe(true);
+    await page.goto(lang === "en" ? "/about" : "/ne");
+    await doubleText(page, "body,h1,nav a,header a,header p");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThan(2);
+    await page.locator(".jump").click();
+    await expect(page.locator("#routes")).toBeInViewport();
+  }
+});
+
 test("double-sized text keeps the phone header and vehicle filters in reach", async ({ page }) => {
   for (const ne of [false, true]) {
     await page.setViewportSize({ width: 412, height: 815 });

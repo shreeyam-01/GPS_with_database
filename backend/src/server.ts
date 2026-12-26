@@ -64,6 +64,7 @@ export async function start(config: Settings, apiOnly = false) {
     const origin = config.port === 0 ? local : config.origin;
     let stopSimulator: (() => void) | undefined;
     let worker: PracticeWorker | undefined;
+    let ingest: Bun.Server<unknown> | undefined;
     try {
       if (config.practice) worker = new PracticeWorker(store, origin, config.practice);
       const api = createApi(
@@ -83,6 +84,16 @@ export async function start(config: Settings, apiOnly = false) {
           });
         }
       }
+      if (api.gps && config.gpsPort) {
+        // Private upstream for the client-authenticated Caddy site only.
+        ingest = Bun.serve({
+          hostname: "127.0.0.1",
+          port: config.gpsPort,
+          maxRequestBodySize: 8192,
+          idleTimeout: 15,
+          fetch: api.gps.fetch,
+        });
+      }
       app = api;
       worker?.sync();
       if (config.demo) {
@@ -91,7 +102,7 @@ export async function start(config: Settings, apiOnly = false) {
       }
     } catch (error) {
       worker?.stop();
-      await server.stop(true);
+      await Promise.all([server.stop(true), ingest?.stop(true)]);
       throw error;
     }
     initialized = true;
@@ -103,7 +114,7 @@ export async function start(config: Settings, apiOnly = false) {
       worker?.stop();
       let code = 0;
       try {
-        await server.stop();
+        await Promise.all([server.stop(), ingest?.stop()]);
       } catch {
         console.error("Server shutdown failed.");
         code = 1;

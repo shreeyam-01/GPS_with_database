@@ -117,6 +117,22 @@ function register(store: FleetStore) {
 }
 
 describe("operator access", () => {
+  test("the mTLS upstream needs its own private port and a live HTTPS deployment", async () => {
+    const env = { ADMIN_PASSWORD: passphrase, APP_ORIGIN: live.origin, GPS_MTLS_PORT: "3001" };
+    expect((await settings(env, false)).gpsPort).toBe(3001);
+    expect(live.gpsPort).toBeUndefined();
+    for (const value of ["0", "65536", "", "3000", "3001x"]) {
+      await expect(settings({ ...env, GPS_MTLS_PORT: value }, false)).rejects.toThrow(
+        "GPS_MTLS_PORT",
+      );
+    }
+    await expect(settings({ ...env, HOST: "0.0.0.0" }, false)).rejects.toThrow("GPS_MTLS_PORT");
+    await expect(settings({ ...env, APP_ORIGIN: undefined }, false)).rejects.toThrow(
+      "GPS_MTLS_PORT",
+    );
+    await expect(settings({ GPS_MTLS_PORT: "3001" }, true)).rejects.toThrow("GPS_MTLS_PORT");
+  });
+
   test("requires a secure deployment configuration and separate demo state", async () => {
     expect(settings({}, false)).rejects.toThrow("ADMIN_PASSWORD");
     expect(settings({ HOST: "0.0.0.0" }, true)).rejects.toThrow("local only");
@@ -169,6 +185,54 @@ describe("foreground sender pairing", () => {
   const claim = "/api/sender/pair";
   const verify = "/api/sender/verify";
   const stop = "/api/sender/stop";
+
+  test("the fleet listener accepts hardware and the public listener accepts paired phones", async () => {
+    const { app, store, report, request, status, login, admin, tick } = fixture(":memory:", {
+      ...live,
+      gpsPort: 3001,
+    });
+    const key = register(store);
+    const hardware = app.gps;
+    if (!hardware) throw new Error("Missing fleet listener");
+    const fix = {
+      ...data,
+      latitude: 27.70615,
+      longitude: 85.31622,
+      speedKmph: 17,
+      headingDegrees: 175,
+      recordedAt: new Date(start).toISOString(),
+    };
+    const send = (token: string, fields: Partial<Telemetry> = {}) =>
+      hardware.request("/api/telemetry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...auth(token) },
+        body: JSON.stringify({ ...fix, ...fields }),
+      });
+    expect((await (await request("/api/network")).json()).pairingOnly).toBe(true);
+    expect((await hardware.request("/api/network")).status).toBe(200);
+    for (const path of ["/", "/api/live", "/api/admin/fleet", "/api/session"]) {
+      expect((await hardware.request(path)).status).toBe(404);
+    }
+    expect((await hardware.request(claim, { method: "POST" })).status).toBe(404);
+    expect((await request(verify, "POST", data, auth(key))).status).toBe(403);
+    expect((await report(key)).status).toBe(401);
+    expect((await send(issueToken())).status).toBe(401);
+    expect((await send(key, { accuracyM: 31 })).status).toBe(422);
+    expect((await status()).vehicles).toEqual([]);
+    expect(await (await send(key)).json()).toEqual({ status: "accepted" });
+    expect(await (await send(key)).json()).toEqual({ status: "duplicate" });
+    tick(1100);
+    expect((await status()).vehicles[0].id).toBe(bus.id);
+    await login();
+    const { code } = (await (await admin(`${device}/pair`, "POST")).json()) as PairingCode;
+    const phone = (await (await request(claim, "POST", { code })).json()) as PairedSender;
+    const next = { recordedAt: new Date(start + 1100).toISOString() };
+    expect((await send(key, next)).status).toBe(401);
+    expect((await send(phone.token, next)).status).toBe(401);
+    expect((await report(phone.token, {}, phone.revision)).status).toBe(202);
+    tick(SENDER_MS);
+    expect((await report(phone.token)).status).toBe(401);
+  });
 
   test("one claim replaces a hardware key and the previous fix before a phone starts sharing", async () => {
     const { store, admin, login, request, report, tick, status, fleet } = fixture();

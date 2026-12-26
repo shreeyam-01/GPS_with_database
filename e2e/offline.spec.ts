@@ -23,6 +23,21 @@ async function save(page: Page, origin = "") {
   await expect(page.getByRole("status")).toContainText("Ready offline", { timeout: 15000 });
 }
 
+test("a pairing-only fleet keeps its full public catalogue in the verified download", async ({
+  page,
+}) => {
+  await page.route("**/api/network", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...(await response.json()), pairingOnly: true } });
+  });
+  await save(page);
+  const saved = await page.evaluate(async () => {
+    const network = await caches.match("/api/network");
+    return network && (await network.json()).pairingOnly;
+  });
+  expect(saved).toBe(true);
+});
+
 test("a fresh offline tab can plan, reload, use location and zoom into downloaded streets", async ({
   page,
   context,
@@ -211,7 +226,10 @@ test("a damaged update leaves the last complete copy usable; replacement and rem
     await page.locator("main").evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
   await button(page, "डाउनलोड हटाउनुहोस्").click();
+  await expect(button(page, "रद्द गर्नुहोस्")).toBeFocused();
+  await expect(page.locator("#remove-warning")).toBeInViewport();
   await button(page, "रद्द गर्नुहोस्").click();
+  await expect(button(page, "डाउनलोड हटाउनुहोस्")).toBeFocused();
   await button(page, "डाउनलोड हटाउनुहोस्").click();
   await button(page, "हो, हटाउनुहोस्").click();
   await expect(page.getByRole("status")).toContainText("डाउनलोड हटाइयो");

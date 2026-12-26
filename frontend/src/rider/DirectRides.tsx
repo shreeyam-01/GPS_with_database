@@ -8,14 +8,17 @@ import {
 } from "@aayo/transit";
 import { BusFront, ChevronDown, ChevronRight, ChevronUp, X } from "lucide-react";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { showBelow } from "../focus";
 import { BoardingHelp } from "./BoardingHelp";
 import { Badge, Fare, icons } from "./common";
 import { useLanguage } from "./language";
 import { type Feed, useNetwork } from "./network";
+import { useListOption } from "./PanelLists";
 import { Modal, Results } from "./Search";
 
 type Props = {
   service: DirectRoute;
+  remember?: boolean;
   recommended?: Leg;
   loading: boolean;
   now: number;
@@ -23,11 +26,19 @@ type Props = {
   onLine: (leg: Leg) => void;
 };
 
-export function DirectRides({ service, recommended, now, loading, onRide, onLine }: Props) {
+export function DirectRides({
+  service,
+  remember,
+  recommended,
+  now,
+  loading,
+  onRide,
+  onLine,
+}: Props) {
   const { line, from, direction, stops, rideSeconds, rides } = service;
   const { route } = line;
   const { t, mode, name, min, when, time, frequency } = useLanguage();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useListOption(remember ? `rides:${route.id}` : undefined, false);
   const Icon = icons[route.mode];
   const first = rides.slice(0, 2);
   const later = rides.slice(2);
@@ -43,6 +54,7 @@ export function DirectRides({ service, recommended, now, loading, onRide, onLine
         type="button"
         key={vehicle.id}
         className="list-row direct-ride"
+        data-item={`unit:${vehicle.id}`}
         data-best={earliest}
         onClick={() => onRide(entry)}
       >
@@ -71,6 +83,7 @@ export function DirectRides({ service, recommended, now, loading, onRide, onLine
     <section className="direct-service" aria-label={`${route.code} · ${end}`}>
       <button
         className="leg-button"
+        data-item={`line:${route.id}`}
         type="button"
         onClick={() => onLine({ ...service, departure: null, vehicleId: null })}
       >
@@ -99,8 +112,12 @@ export function DirectRides({ service, recommended, now, loading, onRide, onLine
             <button
               type="button"
               className="more-rides quiet"
+              data-item={`more:${route.id}`}
               aria-expanded={expanded}
-              onClick={() => setExpanded(!expanded)}
+              onClick={({ currentTarget }) => {
+                if (!expanded) showBelow(currentTarget);
+                setExpanded(!expanded);
+              }}
             >
               {expanded ? (
                 <>
@@ -117,6 +134,7 @@ export function DirectRides({ service, recommended, now, loading, onRide, onLine
           )}
           {expanded && more > 0 && (
             <Results
+              remember={remember ? `rides:${route.id}` : undefined}
               items={later}
               render={render}
               continuous
@@ -177,6 +195,7 @@ export function FirstRides({
           type="button"
           ref={button}
           className="list-row first-ride"
+          data-item={`first:${to.id}`}
           aria-haspopup="dialog"
           onClick={() => setOpen(to)}
         >

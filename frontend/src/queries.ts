@@ -1,4 +1,12 @@
-import type { Network, Session, Snapshot } from "@aayo/transit";
+import {
+  type FeedSnapshot,
+  feedCursor,
+  feedHeaders,
+  type Network,
+  restoreFeed,
+  type Session,
+  type Snapshot,
+} from "@aayo/transit";
 import { onlineManager, QueryClient, queryOptions } from "@tanstack/react-query";
 import { POLL_MS, type TimedSnapshot, timeSnapshot } from "./clock";
 import { geographyQuery } from "./map/geography";
@@ -9,7 +17,7 @@ export const client = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 2000 } },
 });
 
-type Data = { network: Network; live: Snapshot; session: Session };
+type Data = { network: Network; live: FeedSnapshot; session: Session };
 let worker: Worker | undefined;
 let workerVersion: string | undefined;
 async function previewPositions(signal: AbortSignal) {
@@ -38,11 +46,16 @@ async function previewPositions(signal: AbortSignal) {
     workerVersion = network.version;
   });
 }
-async function read<K extends keyof Data>(key: K, signal: AbortSignal): Promise<Data[K]> {
+async function read<K extends keyof Data>(
+  key: K,
+  signal: AbortSignal,
+  previous?: FeedSnapshot,
+): Promise<Data[K]> {
   if (preview && key === "session")
     return { authenticated: false, user: null, demoLogin: false } as Data[K];
   if (preview && key === "live") return (await previewPositions(signal)) as Data[K];
   const res = await fetch(preview ? asset("/network.json") : `/api/${key}`, {
+    headers: key === "live" ? feedHeaders(previous?.cursor) : undefined,
     mode: "same-origin",
     credentials: key === "session" ? "same-origin" : "omit",
     referrerPolicy: "no-referrer",
@@ -50,6 +63,10 @@ async function read<K extends keyof Data>(key: K, signal: AbortSignal): Promise<
     signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
   });
   if (!res.ok) throw new Error("Check your connection and try again.");
+  if (key === "live") {
+    const snapshot = restoreFeed(await res.json(), previous);
+    return { ...snapshot, cursor: feedCursor(res.headers) } as Data[K];
+  }
   return res.json();
 }
 
@@ -74,8 +91,8 @@ export const liveQuery = queryOptions({
   queryKey: ["live"],
   queryFn: async ({ signal, client, queryKey }) => {
     const start = performance.now();
-    const snapshot = await read("live", signal);
     const previous = client.getQueryData<TimedSnapshot>(queryKey);
+    const snapshot = await read("live", signal, previous);
     return timeSnapshot(snapshot, previous, Date.now(), performance.now() - start);
   },
   retry: false,

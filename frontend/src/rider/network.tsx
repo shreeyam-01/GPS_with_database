@@ -3,7 +3,9 @@ import {
   EXPIRE_MS,
   FRESH_MS,
   indexNetwork,
+  type Line,
   type Network,
+  type Stop,
   type TransitIndex,
 } from "@aayo/transit";
 import { focusManager, onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -70,7 +72,7 @@ export function useNetwork() {
   return network;
 }
 
-export function useFeed(index: TransitIndex) {
+export function useFeed(index: TransitIndex, scope: "all" | "none" | Line | Stop) {
   const client = useQueryClient();
   const online = useOnline();
   const visible = useSyncExternalStore(focusManager.subscribe, () => focusManager.isFocused());
@@ -135,7 +137,17 @@ export function useFeed(index: TransitIndex) {
     () => vehicles.filter((v) => asOf - v.recordedAt <= FRESH_MS),
     [vehicles, asOf],
   );
-  const board = useMemo(() => departures(index, fresh, now), [index, fresh, now]);
+  const board = useMemo(() => {
+    if (scope === "none") return departures(index, [], now);
+    if (scope === "all") return departures(index, fresh, now);
+    if ("route" in scope)
+      return departures(
+        index,
+        fresh.filter((v) => v.routeId === scope.route.id),
+        now,
+      );
+    return departures(index, fresh, now, scope.id);
+  }, [index, fresh, now, scope]);
   useEffect(() => {
     if (!visible) return;
     // A new snapshot replaces this timer. A stalled request must never extend

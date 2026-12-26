@@ -1,4 +1,5 @@
 import { directStops, type Line, type Stop, type TrackedVehicle } from "@aayo/transit";
+import { useLocation } from "@tanstack/react-router";
 import { CornerUpRight, LocateFixed, Search as Magnifier, MapPin, SearchX, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -7,6 +8,7 @@ import { useAccount } from "./account";
 import { Empty, LoadingVehicles, RouteRow, StopRow, VehicleRow } from "./common";
 import { useLanguage } from "./language";
 import { useNetwork } from "./network";
+import { useListOption } from "./PanelLists";
 
 export type SearchFor = "any" | "from" | "to";
 
@@ -40,6 +42,8 @@ export function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const backdrop = useRef(false);
+  const visit = useLocation({ select: (location) => location.state.__TSR_key });
+  const openedOn = useRef(visit);
   useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
@@ -48,6 +52,13 @@ export function Modal({
     dialog.querySelector<HTMLInputElement>(".modal-head input[type=search]")?.focus();
     return () => dialog.close();
   }, []);
+  // Back and Forward can keep the rider component mounted. Release the
+  // modal before the new panel tries to focus its original row.
+  useLayoutEffect(() => {
+    if (visit === openedOn.current) return;
+    ref.current?.close();
+    close();
+  }, [visit, close]);
   const dialog = (
     <dialog
       ref={ref}
@@ -89,14 +100,16 @@ export function Results<T>({
   items,
   render,
   more,
+  remember,
   continuous = false,
 }: {
   items: T[];
   render: (item: T) => ReactNode;
   more: string;
+  remember?: string;
   continuous?: boolean;
 }) {
-  const [limit, setLimit] = useState(batch);
+  const [limit, setLimit] = useListOption(remember ? `limit:${remember}` : undefined, batch);
   const button = useRef<HTMLButtonElement>(null);
   const remaining = items.length - limit;
   const hasMore = remaining > 0;
@@ -111,7 +124,7 @@ export function Results<T>({
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [continuous, hasMore]);
+  }, [continuous, hasMore, setLimit]);
   return (
     <>
       {items.slice(0, limit).map(render)}
@@ -159,6 +172,7 @@ export function Search({
   const { t, name } = useLanguage();
   const { index, network } = useNetwork();
   const { preferences, update, offlineAccount } = useAccount();
+  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const q = normalizeQuery(query);
   const any = target === "any";
@@ -204,6 +218,14 @@ export function Search({
     if (!any || !q) return [];
     return ranked(vehicles, (v) => Math.min(rank(v.name, q), rank(v.id, q)));
   }, [q, any, vehicles]);
+  const stopHeading = useRef<HTMLHeadingElement>(null);
+  const routeHeading = useRef<HTMLHeadingElement>(null);
+  const vehicleHeading = useRef<HTMLHeadingElement>(null);
+  const sections = [
+    { label: t("Stops", "बिसौनीहरू"), count: stops.length, heading: stopHeading },
+    { label: t("Routes", "मार्गहरू"), count: lines.length, heading: routeHeading },
+    { label: t("Vehicles", "सवारीहरू"), count: units.length, heading: vehicleHeading },
+  ].filter(({ count }) => count > 0);
   function first() {
     if (recent[0]) onStop(recent[0]);
     else if (saved[0]) onStop(saved[0]);
@@ -241,6 +263,7 @@ export function Search({
       <div className="modal-head">
         <Magnifier />
         <input
+          ref={input}
           type="search"
           value={query}
           aria-label={title}
@@ -263,15 +286,39 @@ export function Search({
             }
           }}
         />
-        <button
-          type="button"
-          className="icon-button"
-          onClick={onClose}
-          aria-label={t("Close", "बन्द गर्नुहोस्")}
-        >
-          <X />
+        {query && (
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => {
+              setQuery("");
+              input.current?.focus();
+            }}
+            aria-label={t("Clear search", "खोज हटाउनुहोस्")}
+          >
+            <X />
+          </button>
+        )}
+        <button type="button" className="quiet search-close" onClick={onClose}>
+          {t("Close", "बन्द गर्नुहोस्")}
         </button>
       </div>
+      {sections.length > 1 && (
+        <fieldset className="search-sections" aria-label={t("Jump to results", "नतिजामा जानुहोस्")}>
+          {sections.map(({ label, count, heading }) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => {
+                heading.current?.focus({ preventScroll: true });
+                heading.current?.scrollIntoView({ block: "start" });
+              }}
+            >
+              {label} <span>{count}</span>
+            </button>
+          ))}
+        </fieldset>
+      )}
       <div key={q} className="modal-scroll">
         {!q && target !== "to" && (
           <button type="button" className="near-button" onClick={onLocate}>
@@ -310,7 +357,7 @@ export function Search({
         )}
         {stops.length > 0 && (
           <>
-            <h2 className="section-label">
+            <h2 className="section-label" ref={stopHeading} tabIndex={-1}>
               {q ? t("Stops", "बिसौनीहरू") : t("All stops", "सबै बिसौनीहरू")}
             </h2>
             <Results
@@ -323,7 +370,9 @@ export function Search({
         )}
         {lines.length > 0 && (
           <>
-            <h2 className="section-label">{t("Routes", "मार्गहरू")}</h2>
+            <h2 className="section-label" ref={routeHeading} tabIndex={-1}>
+              {t("Routes", "मार्गहरू")}
+            </h2>
             <Results
               items={lines}
               more={t("Show more routes", "थप मार्ग हेर्नुहोस्")}
@@ -334,7 +383,9 @@ export function Search({
         )}
         {units.length > 0 && (
           <>
-            <h2 className="section-label">{t("Vehicles", "सवारीहरू")}</h2>
+            <h2 className="section-label" ref={vehicleHeading} tabIndex={-1}>
+              {t("Vehicles", "सवारीहरू")}
+            </h2>
             <Results
               items={units}
               more={t("Show more vehicles", "थप सवारी हेर्नुहोस्")}

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { EyeOff, MailOpen, RefreshCw, Trash2, Inbox as Tray } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Page } from "../account/Page";
+import { reveal, showFeedback } from "../focus";
 import { useLanguage } from "../rider/language";
 import { enrol, readingKey } from "./keys";
 import { unseal } from "./notes";
@@ -141,12 +142,12 @@ export default function Inbox({ user }: { user: Account }) {
               </button>
             </div>
             {notice && (
-              <p role="status" className="font-medium text-emerald-800">
+              <p role="status" tabIndex={-1} ref={reveal} className="font-medium text-emerald-800">
                 {notice}
               </p>
             )}
             {query.isError ? (
-              <p role="alert">
+              <p ref={showFeedback} role="alert">
                 {t(
                   "Couldn’t load invitations. Check your connection and refresh.",
                   "निमन्त्रणा देखाउन सकिएन। इन्टरनेट जाँचेर ताजा गर्नुहोस्।",
@@ -193,6 +194,7 @@ function Invitation({
   const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
+  const disconnect = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState("");
   const waiting = link.expiresAt !== null;
   async function change(accept: boolean) {
@@ -260,12 +262,12 @@ function Invitation({
         </p>
       )}
       {error && (
-        <p role="alert" className="text-red-800">
+        <p role="alert" ref={showFeedback} className="text-red-800">
           {error}
         </p>
       )}
       {closing ? (
-        <div className="grid gap-2">
+        <div className="grid gap-2" ref={showFeedback}>
           <p>
             {t(
               "Stop new suggestions for this vehicle? Its printed link will stop working.",
@@ -275,7 +277,15 @@ function Invitation({
           <button type="button" className="account-danger" onClick={() => void change(false)}>
             {t("Confirm disconnect", "सम्बन्ध हटाउने पुष्टि गर्नुहोस्")}
           </button>
-          <button type="button" className="account-link" onClick={() => setClosing(false)}>
+          <button
+            type="button"
+            className="account-link"
+            ref={reveal}
+            onClick={() => {
+              setClosing(false);
+              requestAnimationFrame(() => reveal(disconnect.current));
+            }}
+          >
             {t("Cancel", "रद्द गर्नुहोस्")}
           </button>
         </div>
@@ -291,6 +301,7 @@ function Invitation({
           <button
             type="button"
             className="account-link"
+            ref={disconnect}
             onClick={() => (waiting ? void change(false) : setClosing(true))}
           >
             {waiting
@@ -328,6 +339,18 @@ function Reading({ username }: { username: string }) {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const first = useRef<HTMLDivElement>(null);
+  const [deleted, setDeleted] = useState<number>();
+  const nextNote = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (deleted !== undefined) reveal(nextNote.current ?? first.current);
+  }, [deleted]);
+  function turnPage(next: string[]) {
+    setDeleted(undefined);
+    setCursors(next);
+    first.current?.focus({ preventScroll: true });
+    first.current?.scrollIntoView({ block: "start" });
+  }
   useEffect(() => {
     const controller = new AbortController();
     const before = cursors.at(-1);
@@ -349,10 +372,11 @@ function Reading({ username }: { username: string }) {
       });
     return () => controller.abort();
   }, [cursors, username]);
-  async function remove(id: string) {
+  async function remove(id: string, index: number) {
     setSaving(true);
     try {
       await inbox(username, `notes/${id}`, "DELETE");
+      setDeleted(index);
       setNotes((list) => list?.filter((note) => note.id !== id));
       setConfirm("");
       setError(false);
@@ -364,8 +388,14 @@ function Reading({ username }: { username: string }) {
   }
   return (
     <>
+      <div ref={first} tabIndex={-1} className="text-sm font-semibold text-muted">
+        {t(`Suggestions · page ${cursors.length + 1}`, `सुझाव · पृष्ठ ${cursors.length + 1}`)}
+        {deleted !== undefined && (
+          <span role="status"> · {t("Note deleted.", "सुझाव मेटाइयो।")}</span>
+        )}
+      </div>
       {error ? (
-        <p role="alert">
+        <p ref={showFeedback} role="alert">
           {t(
             "Couldn’t confirm the latest notes. Check your connection and refresh.",
             "पछिल्ला सुझाव पुष्टि भएनन्। इन्टरनेट जाँचेर ताजा गर्नुहोस्।",
@@ -376,9 +406,17 @@ function Reading({ username }: { username: string }) {
       ) : (
         notes.length === 0 && <p role="status">{t("No suggestions here.", "यहाँ कुनै सुझाव छैन।")}</p>
       )}
-      {notes?.map((note) => (
+      {notes?.map((note, index) => (
         <article key={note.id} className="grid gap-3 rounded-2xl bg-soft p-4 print:hidden">
-          <h2 className="flex flex-wrap justify-between gap-2">
+          <h2
+            tabIndex={-1}
+            ref={
+              deleted !== undefined && index === Math.min(deleted, notes.length - 1)
+                ? nextNote
+                : undefined
+            }
+            className="flex flex-wrap justify-between gap-2"
+          >
             <span>
               {note.vehicleId} · {note.routeId}
             </span>
@@ -401,34 +439,34 @@ function Reading({ username }: { username: string }) {
             </p>
           )}
           <div className="flex flex-wrap justify-end gap-2">
-            {confirm === note.id ? (
-              <>
-                <button
-                  type="button"
-                  className="account-link"
-                  disabled={saving}
-                  onClick={() => setConfirm("")}
-                >
-                  {t("Cancel", "रद्द गर्नुहोस्")}
-                </button>
-                <button
-                  type="button"
-                  className="account-danger"
-                  disabled={saving}
-                  onClick={() => void remove(note.id)}
-                >
-                  {t("Delete permanently", "सधैँका लागि मेटाउनुहोस्")}
-                </button>
-              </>
-            ) : (
+            <button
+              type="button"
+              className="account-link"
+              disabled={saving}
+              onClick={({ currentTarget }) => {
+                setDeleted(undefined);
+                setConfirm(confirm === note.id ? "" : note.id);
+                currentTarget.focus({ preventScroll: true });
+                requestAnimationFrame(() => showFeedback(currentTarget.parentElement));
+              }}
+            >
+              {confirm === note.id ? (
+                t("Cancel", "रद्द गर्नुहोस्")
+              ) : (
+                <>
+                  <Trash2 />
+                  {t("Delete note", "सुझाव मेटाउनुहोस्")}
+                </>
+              )}
+            </button>
+            {confirm === note.id && (
               <button
                 type="button"
-                className="account-link"
+                className="account-danger"
                 disabled={saving}
-                onClick={() => setConfirm(note.id)}
+                onClick={() => void remove(note.id, index)}
               >
-                <Trash2 />
-                {t("Delete note", "सुझाव मेटाउनुहोस्")}
+                {t("Delete permanently", "सधैँका लागि मेटाउनुहोस्")}
               </button>
             )}
           </div>
@@ -439,7 +477,7 @@ function Reading({ username }: { username: string }) {
           type="button"
           className="account-link"
           disabled={saving}
-          onClick={() => setCursors([])}
+          onClick={() => turnPage([])}
         >
           <RefreshCw />
           {t("Refresh", "ताजा गर्नुहोस्")}
@@ -449,7 +487,7 @@ function Reading({ username }: { username: string }) {
             type="button"
             className={secondary}
             disabled={saving}
-            onClick={() => setCursors(cursors.slice(0, -1))}
+            onClick={() => turnPage(cursors.slice(0, -1))}
           >
             {t("Newer", "नयाँ")}
           </button>
@@ -459,7 +497,7 @@ function Reading({ username }: { username: string }) {
             type="button"
             className={secondary}
             disabled={saving}
-            onClick={() => setCursors([...cursors, next])}
+            onClick={() => turnPage([...cursors, next])}
           >
             {t("Older", "पुराना")}
           </button>

@@ -1,0 +1,40 @@
+/* A landscape phone should show the code field and the pairing action
+   on arrival. Keep a single scroll area when text or credentials wrap. */
+@container usable (height <= 480px) and (width >= 54ch) {
+  .sender-panel {
+    display: grid;
+    grid-template-columns: 35% minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 16px;
+    align-items: start;
+    max-width: 56rem;
+    padding-top: 12px;
+  }
+  .sender-title {
+    gap: 8px;
+  }
+  .sender-title h1 {
+    font-size: 20px;
+    line-height: 1.25;
+  }
+  .sender-title span {
+    padding: 9px;
+  }
+  .sender-card {
+    grid-column: 2;
+    grid-row: 1 / 4;
+    margin-top: 0;
+    padding: 12px;
+  }
+  .sender-panel > p {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .sender-card > :not(:last-child),
+  .sender-fields > :not(:last-child) {
+    margin-bottom: 8px;
+  }
+  .sender-fields input {
+    margin-top: 4px;
+  }
+}

@@ -159,6 +159,10 @@ test("operator publishes a GPS fix, moves the tracker and retires its credential
     await dialog.getByLabel("Assigned vehicle").selectOption(second.id);
     await submit("Save changes");
     await expect(dialog.getByText(/clears the last fix/)).toBeVisible();
+    await submit("Back");
+    await expect(dialog.getByLabel("Assigned vehicle")).toBeFocused();
+    await expect(dialog.getByLabel("Assigned vehicle")).toHaveValue(second.id);
+    await submit("Save changes");
     await submit("Save changes");
     await expect(device).toContainText(second.name);
     await expect(device).toContainText("No fix");

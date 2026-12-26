@@ -7,6 +7,7 @@ export type Settings = {
   gaps?: boolean;
   host: string;
   port: number;
+  gpsPort?: number;
   origin: string;
   database: string;
   webRoot: string;
@@ -44,6 +45,18 @@ export async function settings(
   if ((!loopback.has(host) || !loopback.has(origin.hostname)) && origin.protocol !== "https:") {
     throw new Error("Set APP_ORIGIN to the HTTPS origin of your reverse proxy.");
   }
+  const gpsPort =
+    env.GPS_MTLS_PORT === undefined
+      ? undefined
+      : integer(env.GPS_MTLS_PORT, "GPS_MTLS_PORT", 1, 65535);
+  if (
+    gpsPort !== undefined &&
+    (demo || host !== "127.0.0.1" || gpsPort === port || origin.protocol !== "https:")
+  ) {
+    throw new Error(
+      "GPS_MTLS_PORT requires live mode, HOST=127.0.0.1, a separate port and an HTTPS APP_ORIGIN.",
+    );
+  }
   if (
     !demo &&
     (!env.ADMIN_PASSWORD ||
@@ -67,6 +80,7 @@ export async function settings(
         : undefined,
     host,
     port,
+    gpsPort,
     origin: origin.origin,
     passwordHash,
     size: demo ? integer(env.SIM_FLEET ?? String(DEFAULT_DEMO_FLEET), "SIM_FLEET", 0, 2000) : 0,

@@ -8,8 +8,9 @@ import {
   Navigate,
   Outlet,
   RouterProvider,
+  useLocation,
 } from "@tanstack/react-router";
-import { type ComponentType, lazy, StrictMode, Suspense, useState } from "react";
+import { type ComponentType, lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { focusHeading } from "./focus";
 import { useOnline } from "./online";
@@ -96,9 +97,39 @@ function Account({ next }: { next?: string }) {
   );
 }
 
+// Distinguish tabs and history entries without putting names, stops, private
+// notes or the selected vehicle in browser history titles.
+const titles: Record<string, [string, string]> = {
+  "/": ["Transit map", "यातायात नक्सा"],
+  "/routes": ["Routes", "मार्गहरू"],
+  "/plan": ["Plan a trip", "यात्रा योजना"],
+  "/saved": ["Saved", "सुरक्षित"],
+  "/login": ["Sign in", "साइन इन"],
+  "/account": ["My account", "मेरो खाता"],
+  "/fares": ["Fares and discounts", "भाडादर र छुट"],
+  "/offline": ["Offline routes and map", "अफलाइन मार्ग र नक्सा"],
+  "/contribute": ["Suggest a route update", "मार्गबारे सुझाव दिनुहोस्"],
+  "/contributions": ["Review reports", "सुझाव समीक्षा"],
+  "/suggest": ["Leave a suggestion", "सुझाव दिनुहोस्"],
+  "/inbox": ["Suggestion inbox", "सुझाव पेटिका"],
+  "/admin": ["Operator dashboard", "सञ्चालक ड्यासबोर्ड"],
+  "/tracker": ["Vehicle GPS sender", "गाडीको GPS प्रेषक"],
+};
+
+function PageTitle() {
+  const path = useLocation({ select: (location) => location.pathname });
+  const { ne } = useLanguage();
+  useEffect(() => {
+    const title = titles[path]?.[ne ? 1 : 0];
+    document.title = title ? `${title} · Aayo` : "Aayo";
+  }, [path, ne]);
+  return null;
+}
+
 const root = createRootRoute({
   component: () => (
     <NetworkProvider>
+      <PageTitle />
       <Outlet />
     </NetworkProvider>
   ),

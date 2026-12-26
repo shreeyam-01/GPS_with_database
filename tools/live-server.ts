@@ -112,10 +112,11 @@ function client(origin: string) {
     status = 200,
     body?: unknown,
     headers: Record<string, string> = {},
+    method = body === undefined ? "GET" : path === "/api/preferences" ? "PUT" : "POST",
   ) {
     check(!interrupted, "Interrupted.");
     const response = await fetch(origin + path, {
-      method: body === undefined ? "GET" : path === "/api/preferences" ? "PUT" : "POST",
+      method,
       body: body === undefined ? undefined : JSON.stringify(body),
       headers: { Origin: origin, "Content-Type": "application/json", ...headers },
       redirect: "error",
@@ -133,7 +134,7 @@ export type RequestApi = ReturnType<typeof client>;
 
 export async function live<T>(
   dir: string,
-  run: (request: RequestApi, network: Network, origin: string) => Promise<T>,
+  run: (request: RequestApi, network: Network, origin: string, pid: number) => Promise<T>,
 ) {
   const server = await launch(dir, "live");
   check(server, "Live process missing");
@@ -145,7 +146,7 @@ export async function live<T>(
     check((await request("/")).headers.get("Content-Type")?.includes("text/html"), "Missing UI");
     const network = (await (await request("/api/network")).json()) as Network;
     check(network.demo === false, "Network marked as demo");
-    return await run(request, network, origin);
+    return await run(request, network, origin, child.pid);
   } finally {
     child.kill("SIGTERM");
     const timeout = setTimeout(() => child.kill("SIGKILL"), 5000);

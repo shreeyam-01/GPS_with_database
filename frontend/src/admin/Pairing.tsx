@@ -131,7 +131,11 @@ export function Pairing({
             : "Code no longer active. Check the assignment in Devices."}
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" tabIndex={-1}>
+          {error}
+        </p>
+      )}
       <div className="aa-footer">
         {waiting ? (
           <button type="button" className="aa-danger" disabled={pending} onClick={cancel}>

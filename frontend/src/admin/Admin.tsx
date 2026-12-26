@@ -55,10 +55,7 @@ export default function Admin({ network }: { network: Network }) {
         </div>
       </header>
       <main className="aa-width">
-        <a
-          className="inline-flex min-h-11 items-center font-semibold text-accent"
-          href="/contributions"
-        >
+        <a className="aa-reports" href="/contributions">
           Review route and stop reports →
         </a>
         {error && <p role="alert">{error}</p>}
