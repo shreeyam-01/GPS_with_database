@@ -135,6 +135,11 @@ type DeviceRow = {
 /** Callers validate the wire format; this layer owns fleet invariants and writes. */
 export class FleetStore {
   revision = 0;
+  // Bounded, operator-only diagnostics; never retain a rejected coordinate.
+  private readonly discarded = new Map<
+    string,
+    { revision: string; at: number; reason: "accuracy" | "jump" }
+  >();
   readonly pairing: Pairing;
   private readonly shapes = new Map<string, { line: Line; version: string }>();
   private departures = new Map<string, NonNullable<VirtualUnit["departAt"]>>();
@@ -266,6 +271,17 @@ export class FleetStore {
     return value;
   }
 
+  setPracticeEnabled(enabled: boolean) {
+    this.change(
+      enabled ? "GPS worker started" : "GPS worker paused",
+      "Local fleet",
+      Date.now(),
+      () => {
+        this.db.run("UPDATE practice_worker SET enabled=? WHERE singleton=1", [Number(enabled)]);
+      },
+    );
+  }
+
   saveVehicle(vehicle: Vehicle, creating: boolean, now: number, expected?: string) {
     const { id, name, routeId } = vehicle;
     const { mode } = this.requireLine(routeId).line.route;
@@ -311,15 +327,24 @@ export class FleetStore {
     });
   }
 
-  private insertDevice(id: string, vehicleId: string | null, now: number) {
+  private insertDevice(id: string, vehicleId: string | null, now: number, token = issueToken()) {
     this.assertEditable("devices", id, true);
     this.checkAssignment(vehicleId);
-    const token = issueToken();
     this.db.run(
       "INSERT INTO devices(id,token_hash,vehicle_id,assigned_at,revision) VALUES(?,?,?,?,lower(hex(randomblob(16))))",
       [id, digest(token), vehicleId, now],
     );
     return { token };
+  }
+
+  addPracticeDevice(id: string, vehicleId: string, token: string, now: number, expected?: string) {
+    if (!this.network.simulation) throw new Problem(403, "Practice fleet required.");
+    this.change("Simulated GPS added", id, now, () => {
+      this.checkRevision("vehicles", vehicleId, expected);
+      const total = this.db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM devices").get();
+      if (!total || total.n >= 2000) throw new Problem(409, "Practice device limit reached.");
+      this.insertDevice(id, vehicleId, now, token);
+    });
   }
 
   addDevice(id: string, vehicleId: string | null, now: number) {
@@ -460,6 +485,23 @@ export class FleetStore {
         }
         if (row.receivedAt !== null && now - row.receivedAt < 250)
           throw new Problem(429, "Send at most four fixes per second.");
+        const reject = (reason: "accuracy" | "jump") => {
+          this.discarded.set(deviceId, { revision: row.revision, at: now, reason });
+          throw new Problem(
+            422,
+            reason === "jump"
+              ? "Position changed too far. Wait for the next GPS reading."
+              : "Wait for GPS accuracy of 30 m or better.",
+            reason,
+          );
+        };
+        if (fix.accuracyM !== undefined && fix.accuracyM > 30) reject("accuracy");
+        if (row.lastFix !== null) {
+          const elapsed = recorded - row.lastFix;
+          // Two 30 m uncertainty circles plus the fastest permitted travel.
+          // A retry or spike must never refresh the previous good fix.
+          if (metres([row.lon, row.lat], [lon, lat]) > 60 + (elapsed * 140) / 3600) reject("jump");
+        }
         const { line, version } = this.requireLine(row.routeId);
         const prior = continuity(row, line, recorded, speed);
         const match = project(line, [lon, lat], heading, prior);
@@ -556,6 +598,7 @@ export class FleetStore {
       })),
       devices: devices.map((d) => ({
         ...d,
+        rejected: this.lastIssue(d, now),
         enabled: Boolean(d.enabled),
         simulated: Boolean(d.simulated),
         offRoute: Boolean(d.offRoute),
@@ -566,7 +609,15 @@ export class FleetStore {
     };
   }
 
+  private lastIssue(device: DeviceRow, now: number) {
+    const issue = this.discarded.get(device.id);
+    if (!issue || issue.revision !== device.revision || now - issue.at > EXPIRE_MS) return;
+    return { at: issue.at, reason: issue.reason };
+  }
+
   prune(now: number) {
+    for (const [id, issue] of this.discarded)
+      if (now - issue.at > EXPIRE_MS) this.discarded.delete(id);
     this.pairing.prune(now);
     pruneSuggestions(this.db, now);
     this.db.run("DELETE FROM traffic WHERE bucket < ?", [now - trafficRetention]);

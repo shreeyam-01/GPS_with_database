@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { brotliDecompressSync } from "node:zlib";
 import {
   along,
   EXPIRE_MS,
@@ -400,10 +401,10 @@ describe("fleet and telemetry", () => {
     tick(FRESH_MS + 1);
     await report(token, stopped);
     expect((await status()).vehicles[0].direction).toBe(-1);
-    tick(1000);
-    await report(token, { ...moving, latitude: 27.78 });
+    tick(10_000);
+    expect((await report(token, { ...moving, longitude: longitude - 0.0025 })).status).toBe(202);
     expect((await status()).vehicles[0].offRoute).toBe(true);
-    tick(1000);
+    tick(10_000);
     await report(token, stopped);
     expect((await status()).vehicles[0]).toMatchObject({ direction: -1, offRoute: true });
     tick(10_000);
@@ -537,10 +538,10 @@ describe("fleet and telemetry", () => {
       // Even a plausible continuation must be close to the measured point.
       await report(token, reading(bend, 40));
       expect(Math.abs((await status()).vehicles[0].distance - bend)).toBeGreaterThan(600);
-      tick(1000);
-      await report(token, { ...displaced, latitude: 27.78 });
+      tick(10_000);
+      expect((await report(token, reading(bend, 300))).status).toBe(202);
       expect((await status()).vehicles[0].offRoute).toBe(true);
-      tick(1000);
+      tick(10_000);
       await report(token, displaced);
       expect((await status()).vehicles[0]).toMatchObject({
         distance: cold.distance,
@@ -637,9 +638,35 @@ describe("fleet and telemetry", () => {
     tick(1);
     expect((await report(token)).status).toBe(429);
     tick(1000);
-    expect((await report(token, { latitude: 27.77 })).status).toBe(202);
+    expect((await report(token, { latitude: 27.77 })).status).toBe(422);
+    tick(10_000);
+    expect((await report(token, { latitude: 27.708 })).status).toBe(202);
     expect((await status()).vehicles[0].offRoute).toBe(true);
     expect((await report(token, { recordedAt: new Date(start).toISOString() })).status).toBe(409);
+  });
+  test("discards weak readings and jumps without refreshing a fix, then recovers", async () => {
+    const { store, report, tick, status } = fixture();
+    const key = register(store);
+    expect((await report(key, { accuracyM: 30 })).status).toBe(202);
+    tick(10_000);
+    for (const [input, code] of [
+      [{ accuracyM: 30.01 }, "accuracy"],
+      [{ latitude: 27.82 }, "jump"],
+    ] as const) {
+      const result = await report(key, input);
+      expect(result.status).toBe(422);
+      expect(await result.json()).toMatchObject({ code });
+      expect(store.fleet(start + 10_000).devices[0].rejected).toEqual({
+        reason: code,
+        at: start + 10_000,
+      });
+      const publicFix = (await status()).vehicles[0];
+      expect(publicFix.recordedAt).toBe(start);
+      expect(publicFix).not.toHaveProperty("rejected");
+    }
+    expect((await report(key, { accuracyM: 5 })).status).toBe(202);
+    expect(store.fleet(start + 10_000).devices[0].lastFix).toBe(start + 10_000);
+    expect(store.fleet(start + EXPIRE_MS + 10_001).devices[0].rejected).toBeUndefined();
   });
   test("omits old fixes from the public feed and prunes stored coordinates", async () => {
     const { store, report, tick, status } = fixture();
@@ -669,7 +696,7 @@ describe("fleet and telemetry", () => {
 test("serves a single cacheable network and varies compression correctly", async () => {
   const { request } = fixture();
   const response = await request("/api/network", "GET", undefined, {
-    "Accept-Encoding": "br, gzip",
+    "Accept-Encoding": "br;q=0.2, gzip",
   });
   expect(response.headers.get("Content-Encoding")).toBe("gzip");
   expect(response.headers.get("Vary")).toBe("Accept-Encoding");
@@ -678,12 +705,21 @@ test("serves a single cacheable network and varies compression correctly", async
   );
   expect(json.stops).toHaveLength(stops.length);
   const etag = response.headers.get("ETag") ?? "";
+  for (const accept of ["gzip, br", "BR", "br, gzip;q=0"]) {
+    const compressed = await request("/api/network", "GET", undefined, {
+      "Accept-Encoding": accept,
+    });
+    expect(compressed.headers.get("Content-Encoding")).toBe("br");
+    expect(compressed.headers.get("ETag")).toBe(etag);
+    const decoded = brotliDecompressSync(new Uint8Array(await compressed.arrayBuffer()));
+    expect(JSON.parse(decoded.toString())).toEqual(json);
+  }
   expect((await request("/api/network", "GET", undefined, { "If-None-Match": etag })).status).toBe(
     304,
   );
   expect(
     (
-      await request("/api/network", "GET", undefined, { "Accept-Encoding": "gzip;q=0" })
+      await request("/api/network", "GET", undefined, { "Accept-Encoding": "gzip;q=0, br;q=0" })
     ).headers.has("Content-Encoding"),
   ).toBe(false);
   expect((await request("/api/unknown")).status).toBe(404);

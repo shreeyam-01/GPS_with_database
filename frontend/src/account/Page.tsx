@@ -1,5 +1,7 @@
-import { Languages, Map as MapIcon, MapPin } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft, Languages, Map as MapIcon, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
+import { useRiderBack } from "../rider/GuideLink";
 import { useLanguage } from "../rider/language";
 import { asset, pageLink } from "../site";
 import "./account.css";
@@ -15,8 +17,26 @@ export function BackAction({
   children: ReactNode;
   className: string;
 }) {
+  const restore = useRiderBack();
+  if (back === "/" && !restore)
+    return (
+      <Link to="/" className={className}>
+        {children}
+      </Link>
+    );
   return typeof back === "string" ? (
-    <a href={pageLink(back)} className={className}>
+    <a
+      href={pageLink(back)}
+      className={className}
+      onClick={(event) => {
+        // Restore the open trip on an ordinary click. A new tab gets the
+        // public stop pair from the link, never the rider's private pins.
+        const modified = event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
+        if (!restore || event.button !== 0 || modified) return;
+        event.preventDefault();
+        restore();
+      }}
+    >
       {children}
     </a>
   ) : (
@@ -31,14 +51,14 @@ export function Page({ back = "/", children }: { back?: Back; children: ReactNod
   return (
     <div className="account-page" lang={ne ? "ne" : "en"}>
       <header className="flex items-center gap-3 border-b border-line bg-white px-4 py-3 sm:gap-5 sm:px-6 sm:py-4">
-        <a
-          href={pageLink("/")}
+        <Link
+          to="/"
           className="flex items-center gap-2 text-[27px] font-extrabold tracking-[-.058em]"
           lang="en"
         >
           <img src={asset("/aayo.svg")} width="36" height="36" alt="" />
           Aayo
-        </a>
+        </Link>
         <span className="hidden items-center gap-1.5 border-l border-line pl-5 text-[13px] font-medium text-muted sm:flex">
           <MapPin />
           {t("Kathmandu Valley", "काठमाडौं उपत्यका")}
@@ -54,7 +74,7 @@ export function Page({ back = "/", children }: { back?: Back; children: ReactNod
           {t("नेपाली", "English")}
         </button>
         <BackAction back={back} className="account-link border border-line">
-          <MapIcon />
+          {back === "/" ? <MapIcon /> : <ArrowLeft />}
           {typeof back === "string" && back.startsWith("/plan")
             ? t("Back to trip", "योजनामा फर्कनुहोस्")
             : back === "/"

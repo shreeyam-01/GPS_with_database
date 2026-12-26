@@ -118,6 +118,8 @@ test("a driver or a company can opt in without exposing private suggestions to a
   try {
     await admin.goto("/admin");
     await button(admin, "Try demo operator").click();
+    // A separate device test may have registered a real row on the shared server.
+    await button(admin, "Simulated").click();
     await reader.goto("/inbox");
     await button(reader, "Sign up").click();
     await reader.getByLabel("Username", { exact: true }).fill(first.username);
@@ -333,6 +335,7 @@ test("an unavailable key store keeps the vehicle private and allows declining or
     });
     await page.goto("/admin");
     await button(page, "Try demo operator").click();
+    await button(page, "Simulated").click();
     await button(page, `Suggestions for ${id}`).click();
     await page.getByLabel("Recipient username").fill("admin");
     await button(page, "Review invitation").click();

@@ -128,7 +128,15 @@ export function createSender(
         confirmed = true;
         accepted(Date.now());
         status("accepted");
-      } else if (response.status === 409 || response.status === 422) stop("conflict");
+      } else if (response.status === 422) {
+        const { code } = await response.json();
+        if (!visible()) return;
+        if (code === "accuracy" || code === "jump") {
+          course = undefined;
+          anchor = undefined;
+          status(code === "accuracy" ? "weak" : "motion");
+        } else stop("conflict");
+      } else if (response.status === 409) stop("conflict");
       else if (response.status === 429 || response.status >= 500) status("retry");
       else stop("rejected");
     } catch {
@@ -188,6 +196,7 @@ export function createSender(
       longitude,
       speedKmph,
       headingDegrees,
+      accuracyM: accuracy,
     };
     clearTimeout(timer);
     clearTimeout(stale);

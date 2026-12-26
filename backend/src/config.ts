@@ -1,4 +1,5 @@
 export type Settings = {
+  practice?: { seed: string; binary: string };
   demo: boolean;
   size: number;
   gpsPercent?: number;

@@ -3,10 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, LockKeyhole, MailX, Send } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { type Back, BackAction, Page } from "../account/Page";
+import { focusHeading } from "../focus";
 import { useLanguage } from "../rider/language";
 import { riderLink } from "../rider/navigation";
 import { Loader, useNetwork } from "../rider/network";
-import { focusHeading, type suggestionSearch, type useVehicleCard } from "./links";
+import type { suggestionSearch, useVehicleCard } from "./links";
 import { seal, validNote } from "./notes";
 import { Vehicle } from "./Vehicle";
 

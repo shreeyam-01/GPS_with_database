@@ -5,9 +5,11 @@ import { useLanguage } from "./language";
 import { useNetwork } from "./network";
 
 const key = "aayo:journeys";
+const limit = 20;
 function read(): string[] {
   try {
-    return (localStorage.getItem(key) ?? "").split(",").filter(Boolean).slice(0, 20);
+    const ids = (localStorage.getItem(key) ?? "").split(",").filter(Boolean);
+    return [...new Set(ids)].slice(0, limit);
   } catch {
     return [];
   }
@@ -32,7 +34,7 @@ export function SaveJourney({ from, to }: { from: Stop; to: Stop }) {
   const { trips, store, failed } = useTrips();
   const id = `${from.id}:${to.id}`;
   const active = trips.includes(id);
-  const full = !active && trips.length >= 20;
+  const full = !active && trips.length >= limit;
   return (
     <>
       <button
@@ -81,6 +83,14 @@ export function SavedJourneys() {
             <button
               type="button"
               className="quiet"
+              aria-label={
+                a && b
+                  ? t(
+                      `Remove ${name(a)} to ${name(b)}`,
+                      `${name(a)} देखि ${name(b)} सम्मको यात्रा हटाउनुहोस्`,
+                    )
+                  : undefined
+              }
               onClick={() => store(trips.filter((v) => v !== id))}
             >
               {t("Remove", "हटाउनुहोस्")}

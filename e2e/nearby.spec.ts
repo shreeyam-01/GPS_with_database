@@ -55,7 +55,9 @@ test("a rider close to a stop can compare alternatives without sharing location 
   await expect(page).toHaveURL("/?stop=patan");
   await expect(page.getByText("174 m", { exact: true })).toBeVisible();
   await button(page.getByRole("complementary"), "Where to?").click();
-  await expect(page.locator(".walk-summary")).toContainText("Walk to Patan · 174 m · ~3 min");
+  await expect(page.locator(".walk-summary")).toContainText("Walk to Patan · 182 m · ~3 min");
+  await page.locator(".walking-leg summary").click();
+  await expect(page.getByRole("img", { name: "Walk to Patan" })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL("/?stop=patan");
   await page.reload();

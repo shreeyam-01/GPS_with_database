@@ -9,12 +9,14 @@ export function MapPreview({
   shape,
   bay,
   padding,
+  maxScale,
   label,
   children,
 }: {
   shape: Point[];
   bay?: Point;
   padding?: number;
+  maxScale?: number;
   label: string;
   children: (project: (point: Point) => XY, size: Size) => ReactNode;
 }) {
@@ -29,7 +31,10 @@ export function MapPreview({
     resize.observe(ref.current);
     return () => resize.disconnect();
   }, []);
-  const view = useMemo(() => preview(shape, size, bay, padding), [shape, size, bay, padding]);
+  const view = useMemo(
+    () => preview(shape, size, bay, padding, maxScale),
+    [shape, size, bay, padding, maxScale],
+  );
   const streets = useStreets(view, size);
   return (
     <div className="route-preview" ref={ref}>
@@ -50,19 +55,21 @@ export function RoutePreview({
   color,
   bay,
   label,
+  walking,
 }: {
   shape: Point[];
   color: string;
   bay?: Point;
   label: string;
+  walking?: boolean;
 }) {
   const ends = bay ? [bay] : [shape[0], shape[shape.length - 1]];
   return (
-    <MapPreview shape={shape} bay={bay} label={label}>
+    <MapPreview shape={shape} bay={bay} label={label} maxScale={walking ? 1.5 : undefined}>
       {(project) => (
         <>
           <polyline
-            points={shape
+            points={(walking ? shape.slice(1, -1) : shape)
               .map(project)
               .map(({ x, y }) => `${x},${y}`)
               .join(" ")}
@@ -71,6 +78,21 @@ export function RoutePreview({
             strokeLinejoin="round"
             fill="none"
           />
+          {walking &&
+            [shape.slice(0, 2), shape.slice(-2)].map((pair, i) => (
+              <polyline
+                key={i ? "exit" : "entry"}
+                points={pair
+                  .map(project)
+                  .map(({ x, y }) => `${x},${y}`)
+                  .join(" ")}
+                fill="none"
+                stroke={color}
+                strokeWidth="3"
+                strokeDasharray="2 4"
+                strokeLinecap="round"
+              />
+            ))}
           {ends.map(project).map((p, i) => (
             <circle
               key={i ? "end" : "start"}

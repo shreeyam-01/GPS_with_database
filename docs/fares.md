@@ -38,6 +38,15 @@ before updating the guide. [Bagmati fare rules, 2078](https://molet.bagamati.gov
 rules 6(3)–(4), 11 and 14, address publication, overcharging and preserving
 concessions and reserved seats in electronic systems.
 
+## Night service
+
+[Sajha Yatayat’s April 2026 notice](https://sajhayatayat.com.np/sajha-yatayat-night-buses-safer-smarter-late-night-travel/)
+describes work with local municipalities on Lagankhel–Budhanilkantha and
+Thankot–Tribhuvan Airport night services, a change at New Road and an
+interval of about 20 minutes from 8 to 11 pm. Confirm tonight’s service
+in Sajha Plus or with the operator. The notice does not establish current
+departures or fares for the practice routes.
+
 ## Who qualifies?
 
 - **Students:** Carry a current student ID and ask the operator. The sources

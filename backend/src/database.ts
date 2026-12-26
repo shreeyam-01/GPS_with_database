@@ -43,19 +43,28 @@ const schema = `
 `;
 
 /** A database belongs permanently to one mode. Never seed demo rows into live data. */
-export function openDatabase(filename: string, demo: boolean) {
+export function openDatabase(filename: string, demo: boolean, practice = false) {
   if (filename !== ":memory:") mkdirSync(dirname(filename), { recursive: true, mode: 0o700 });
   const db = new Database(filename, { create: true, strict: true });
   try {
     db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA temp_store=MEMORY;");
     db.transaction(() => {
       const current = db.query<{ user_version: number }, []>("PRAGMA user_version").get();
+      const marked = !!db
+        .query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='practice_worker'")
+        .get();
+      if ((practice && demo) || (current?.user_version && practice !== marked))
+        throw new Error("Local practice fleets require their own database.");
       if (!current?.user_version) {
         if (db.query("SELECT 1 FROM sqlite_schema WHERE type='table' LIMIT 1").get()) {
           throw new Error("Use an empty database or an existing Aayo database.");
         }
         db.exec(schema);
         db.run("INSERT INTO settings VALUES (1, ?)", [Number(demo)]);
+        if (practice)
+          db.exec(
+            "CREATE TABLE practice_worker(singleton INTEGER PRIMARY KEY CHECK(singleton=1),enabled INTEGER NOT NULL,seed_hash TEXT NOT NULL) STRICT;",
+          );
       } else if (current.user_version < 1 || current.user_version > SCHEMA_VERSION) {
         throw new Error(`Unsupported database version: ${current.user_version}`);
       }

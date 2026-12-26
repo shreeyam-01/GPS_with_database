@@ -1,5 +1,5 @@
-import type { Mode, Stop } from "@aayo/transit";
-import { createContext, type ReactNode, useContext, useEffect } from "react";
+import type { Mode, Route, Stop } from "@aayo/transit";
+import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useAccount } from "./account";
 
 const modes = {
@@ -28,6 +28,11 @@ export function nepalClock(precision: "minute" | "second") {
 }
 
 const clock = nepalClock("minute");
+const compass = {
+  en: "north northeast east southeast south southwest west northwest".split(" "),
+  short: "N NE E SE S SW W NW".split(" "),
+  ne: "उत्तर उत्तरपूर्व पूर्व दक्षिणपूर्व दक्षिण दक्षिणपश्चिम पश्चिम उत्तरपश्चिम".split(" "),
+};
 
 function language(ne: boolean, toggle: () => void) {
   const t = (en: string, np: string) => (ne ? np : en);
@@ -36,6 +41,8 @@ function language(ne: boolean, toggle: () => void) {
     t,
     toggle,
     name: (stop: Stop) => t(stop.name, stop.nameNe),
+    compass: (degrees: number, short = false) =>
+      compass[ne ? "ne" : short ? "short" : "en"][Math.round(degrees / 45) % 8],
     // A map button needs the stop name as a separate word for voice control.
     changeAt: (stop: Stop, code?: string) =>
       t(
@@ -43,6 +50,8 @@ function language(ne: boolean, toggle: () => void) {
         code ? `${stop.nameNe} · ${code} मा बदल्नुहोस्` : `${stop.nameNe}मा बदल्नुहोस्`,
       ),
     mode: (mode: Mode) => modes[mode][ne ? 1 : 0],
+    frequency: ({ min, max }: NonNullable<Route["frequency"]>) =>
+      t(`Usually every ${min}–${max} min`, `सामान्यतया ${min}–${max} मिनेटमा`),
     time: ne ? clock.ne : clock.en,
     min: (n: number) => t(`${n} min`, `${n} मिनेट`),
     distance: (m: number) =>
@@ -58,12 +67,18 @@ function language(ne: boolean, toggle: () => void) {
 const Language = createContext<ReturnType<typeof language> | null>(null);
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const { preferences, update } = useAccount();
-  const ne = preferences.language === "ne";
+  const { preferences, update, session, offlineAccount } = useAccount();
+  // A fresh offline tab doesn't yet know its account. Keep an explicit
+  // choice through the first session response without queuing any write.
+  // Signing in, signing out and reloading all start a new document.
+  const [temporary, setTemporary] = useState<boolean>();
+  const ne = temporary ?? preferences.language === "ne";
   useEffect(() => {
     document.documentElement.lang = ne ? "ne" : "en";
   }, [ne]);
   const value = language(ne, () => {
+    if (offlineAccount || !session) return setTemporary(!ne);
+    setTemporary(undefined);
     void update({ language: ne ? "en" : "ne" }).catch(() => {});
   });
   return <Language.Provider value={value}>{children}</Language.Provider>;

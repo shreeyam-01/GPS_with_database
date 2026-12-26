@@ -99,6 +99,119 @@ test("signing up in Nepali keeps the language and leaves guest bookmarks on the 
   }
 });
 
+const riderSession: Session = {
+  authenticated: true,
+  demoLogin: false,
+  user: {
+    username: "rider",
+    role: "user",
+    preferenceRevision: "1",
+    preferences: {
+      saved: ["stop:ratna-park"],
+      recent: ["patan"],
+      language: "en",
+      mode: "all",
+      homeStop: null,
+    },
+  },
+};
+
+test("offline riders can switch language and search without writing to their account", async ({
+  page,
+  context,
+}) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: riderSession }));
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/preferences")) writes.push(request.method());
+  });
+  await page.goto("/");
+  const bookmark = page.locator(".save");
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  await context.setOffline(true);
+  await expect(bookmark).toBeDisabled();
+  await page.getByRole("button", { name: "नेपालीमा हेर्नुहोस्" }).click();
+  await expect(page.getByRole("heading", { name: "रत्नपार्क", exact: true })).toBeVisible();
+  await page.locator(".search-trigger").click();
+  const search = page.getByRole("dialog");
+  await expect(search.getByRole("heading", { name: "हालै हेरेका बिसौनी" })).toBeVisible();
+  await expect(search.getByRole("button", { name: "हटाउनुहोस्" })).toHaveCount(0);
+  await search.getByRole("searchbox").fill("Bhaktapur");
+  await search.getByRole("searchbox").press("Enter");
+  await expect(page).toHaveURL("/?stop=bhaktapur");
+  await expect(bookmark).toBeDisabled();
+  await expect(bookmark).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".feed-status")).toHaveText("अफलाइन");
+  await context.setOffline(false);
+  await expect(bookmark).toBeEnabled();
+  await expect(page.getByRole("heading", { name: "भक्तपुर", exact: true })).toBeVisible();
+  expect(writes).toEqual([]);
+  expect(await page.evaluate(() => localStorage.getItem("aayo:language"))).toBeNull();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Bhaktapur", exact: true })).toBeVisible();
+});
+
+test("a restored account leaves the offline reading language and guest bookmarks alone", async ({
+  page,
+  context,
+}) => {
+  let connected = false;
+  await page.route("**/api/session", (route) =>
+    connected ? route.fulfill({ json: riderSession }) : route.abort(),
+  );
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") writes.push(request.url());
+  });
+  await Promise.all([
+    page.waitForEvent("requestfailed", (request) => request.url().endsWith("/api/session")),
+    page.goto("/?stop=koteshwor"),
+  ]);
+  await context.setOffline(true);
+  await expect(page.locator(".feed-status")).toHaveText("Offline");
+  const bookmark = page.locator(".save");
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "नेपालीमा हेर्नुहोस्" }).click();
+  const heading = page.getByRole("heading", { name: "कोटेश्वर", exact: true });
+  await expect(heading).toBeVisible();
+  connected = true;
+  await context.setOffline(false);
+  await expect(page.locator(".profile-link")).toContainText("rider");
+  await expect(heading).toBeVisible();
+  await expect(bookmark).toHaveAttribute("aria-pressed", "false");
+  expect(await page.evaluate(() => localStorage.getItem("aayo:saved"))).toBe("stop:koteshwor");
+  expect(await page.evaluate(() => localStorage.getItem("aayo:language"))).toBeNull();
+  expect(writes).toEqual([]);
+  await page.reload();
+  await expect(page.getByRole("link", { name: "rider · My account" })).toBeVisible();
+});
+
+test("account edits pause offline and an open confirmation can still be cancelled", async ({
+  page,
+  context,
+}) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: riderSession }));
+  await page.goto("/account");
+  const clear = page.getByRole("button", { name: /Clear recent stops/ });
+  await clear.click();
+  const dialog = page.getByRole("dialog");
+  const confirm = dialog.getByRole("button", { name: "Clear", exact: true });
+  await expect(confirm).toBeEnabled();
+  await context.setOffline(true);
+  await expect(confirm).toBeDisabled();
+  await expect(dialog.getByRole("status")).toContainText("Reconnect");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(clear).toBeDisabled();
+  await expect(page.getByLabel("Home stop")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeDisabled();
+  await expect(page.getByRole("link", { name: "Suggestion inbox" })).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(page.getByLabel("Home stop")).toBeEnabled();
+  await expect(clear).toBeEnabled();
+  await expect(page.getByRole("link", { name: "Suggestion inbox" })).toBeVisible();
+});
+
 test("unknown post-login destinations keep the local map link", async ({ page }) => {
   await page.goto("/login?next=%2F%2Fexample.org");
   await expect(page.getByRole("link", { name: "Map", exact: true })).toHaveAttribute("href", "/");

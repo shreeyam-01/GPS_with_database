@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Plugin } from "vite";
 
-/** Only follow static imports of the rider entries and download screen.
+/** Only follow static imports of the rider entries, fares and download screen.
  * Following all dynamic imports would also include the private dashboards. */
 export function offlineFiles(): Plugin {
   return {
@@ -26,12 +26,14 @@ export function offlineFiles(): Plugin {
             if (
               file.name === "app" ||
               file.name === "queries" ||
+              file.facadeModuleId?.endsWith("/fares/Fares.tsx") ||
               file.facadeModuleId?.endsWith("/offline/Offline.tsx")
             )
               include(file.fileName);
           } else if (
             file.fileName.endsWith(".woff2") ||
-            /^assets\/(valley|streets|detail|local)-[a-f0-9]{16}\.json$/.test(file.fileName)
+            /^assets\/(valley|streets|detail|local|walk)-[a-f0-9]{16}\.json$/.test(file.fileName) ||
+            /^assets\/footpaths-[\w-]+\.js$/.test(file.fileName)
           ) {
             names.add(file.fileName);
           }

@@ -1,4 +1,5 @@
 import type { Account, Preferences, Session } from "@aayo/transit";
+import { Link } from "@tanstack/react-router";
 import {
   Bookmark,
   BusFront,
@@ -12,6 +13,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { focusHeading } from "../focus";
 import { accountRequest, useAccount } from "../rider/account";
 import { useLanguage } from "../rider/language";
 import { useNetwork } from "../rider/network";
@@ -23,7 +25,8 @@ export function Settings({ user }: { user: Account }) {
   const { network } = useNetwork();
   const { preferences, update, logout } = useAccount();
   const { ne, t, mode, name } = useLanguage();
-  const { run, feedback, busy, reset } = useAction();
+  const { run, feedback, busy, online, reset } = useAction();
+  const readOnly = busy || !online;
   const dialog = useRef<HTMLDialogElement>(null);
   const [action, setAction] = useState<Action | null>(null);
   const operator = user.role === "admin";
@@ -72,12 +75,14 @@ export function Settings({ user }: { user: Account }) {
           <p className="text-sm font-medium text-muted">
             {operator ? t("Operator", "सञ्चालक") : t("Rider", "यात्रु")}
           </p>
-          <h1>{user.username}</h1>
+          <h1 ref={focusHeading} tabIndex={-1}>
+            {user.username}
+          </h1>
         </div>
         <button
           type="button"
           className="account-link"
-          disabled={busy}
+          disabled={readOnly}
           onClick={() =>
             void run(async () => {
               await logout();
@@ -90,18 +95,19 @@ export function Settings({ user }: { user: Account }) {
         </button>
       </div>
       <nav className="mt-5 flex flex-wrap gap-3">
-        <a className="primary" href="/saved">
+        <Link className="primary" to="/saved">
           <Bookmark />
           {t("Saved", "सुरक्षित")}
-        </a>
-        {operator && (
+        </Link>
+        {operator && online && (
           <a className="account-link border border-line" href="/admin">
             <LayoutDashboard />
             {t("Operator dashboard", "सञ्चालक ड्यासबोर्ड")}
           </a>
         )}
       </nav>
-      <fieldset disabled={busy} className="my-6 grid gap-4 border-y border-line py-6">
+      {!action && !online && feedback}
+      <fieldset disabled={readOnly} className="my-6 grid gap-4 border-y border-line py-6">
         <h2>{t("Travel preferences", "यात्राका रोजाइ")}</h2>
         <div>
           <label htmlFor="home-stop">{t("Home stop", "घर नजिकको बिसौनी")}</label>
@@ -144,7 +150,7 @@ export function Settings({ user }: { user: Account }) {
           </div>
         </div>
       </fieldset>
-      {!action && feedback}
+      {!action && online && feedback}
       <h2 className="my-3">{t("Manage account", "खाता व्यवस्थापन")}</h2>
       <div className="grid gap-1">
         {(["saved", "recent"] as const).map((key) => (
@@ -152,7 +158,7 @@ export function Settings({ user }: { user: Account }) {
             type="button"
             key={key}
             className="account-row"
-            disabled={busy || !preferences[key].length}
+            disabled={readOnly || !preferences[key].length}
             onClick={() => open(key)}
           >
             {key === "saved" ? <Bookmark /> : <History />}
@@ -161,13 +167,15 @@ export function Settings({ user }: { user: Account }) {
         ))}
         {!operator && (
           <>
-            <a href="/inbox" className="account-row">
-              <Inbox />
-              {t("Suggestion inbox", "सुझाव पेटिका")}
-            </a>
+            {online && (
+              <a href="/inbox" className="account-row">
+                <Inbox />
+                {t("Suggestion inbox", "सुझाव पेटिका")}
+              </a>
+            )}
             <button
               type="button"
-              disabled={busy}
+              disabled={readOnly}
               className="account-row"
               onClick={() => open("password")}
             >
@@ -176,7 +184,7 @@ export function Settings({ user }: { user: Account }) {
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={readOnly}
               className="account-row text-red-700"
               onClick={() => open("delete")}
             >
@@ -257,6 +265,7 @@ export function Settings({ user }: { user: Account }) {
                 </button>
                 <button
                   type="submit"
+                  disabled={!online}
                   className={action === "password" ? "primary" : "account-danger"}
                 >
                   {busy

@@ -1,19 +1,23 @@
 import { statSync } from "node:fs";
-import { type Catalogue, indexNetwork, metres, type Point } from "@aayo/transit";
+import { type Catalogue, indexNetwork, type Mode, metres, type Point } from "@aayo/transit";
 import { routes, stops } from "@aayo/transit/network";
 import { z } from "zod";
 import { displayText, identifier } from "./validation";
+
+export function pilotFrequency(mode: Mode) {
+  return {
+    min: mode === "tempo" ? 5 : 8,
+    max: mode === "tempo" ? 12 : 20,
+    note: "Daytime service in both directions. Allow longer outside busy hours.",
+    noteNe: "दुवै दिशामा दिनको सेवा। कम चापको समयमा बढी समय लाग्न सक्छ।",
+  };
+}
 
 export const pilot: Catalogue = {
   source: "pilot",
   routes: routes.map((route) => ({
     ...route,
-    frequency: {
-      min: route.mode === "tempo" ? 5 : 8,
-      max: route.mode === "tempo" ? 12 : 20,
-      note: "Daytime service in both directions. Allow longer outside busy hours.",
-      noteNe: "दुवै दिशामा दिनको सेवा। कम चापको समयमा बढी समय लाग्न सक्छ।",
-    },
+    frequency: pilotFrequency(route.mode),
   })),
   stops,
 };

@@ -132,7 +132,7 @@ test("a nearby origin keeps stop names tappable on the phone map with the stop l
   const trip = panel(page);
   await button(trip, "Find my nearest stop").click();
   await expect(button(trip, "New Baneshwor")).toBeVisible();
-  await button(trip, "Pick on map").click();
+  await button(trip, "Pick a stop on map").click();
   await expect(map.locator(".map-bus")).toHaveCount(0);
   const label = button(map, "Stop: Shantinagar").getByText("Shantinagar");
   await expect(label).toBeInViewport();
@@ -254,6 +254,95 @@ async function serve(page: Page, network: Network, snapshot: Snapshot) {
   await page.route("**/api/live", (r) => r.fulfill({ json: snapshot }));
 }
 
+test("Track follows the selected run through boarding, last stop, diversion and arrival", async ({
+  page,
+}) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const line = indexNetwork(network).lines.get("B1");
+  if (!line) throw new Error("Missing pilot bus");
+  const at = (stop: string) => line.offsets[line.route.stops.indexOf(stop)];
+  const time = Date.now();
+  const snapshot: Snapshot = {
+    time,
+    networkVersion: network.version,
+    vehicles: [vehicle(line, "east", time, at("new-baneshwor") - 100)],
+  };
+  await serve(page, network, snapshot);
+  await page.goto("/plan?from=new-baneshwor&to=koteshwor");
+  const trip = panel(page);
+  await trip.getByRole("button", { name: /^Track B1 .*Departs/ }).click();
+  const card = trip.locator(".vehicle-card");
+  const left = card.locator(".stops-left");
+  const report = async (distance: number, speed = 20, offRoute = false) => {
+    snapshot.time += 5000;
+    snapshot.vehicles = [{ ...vehicle(line, "east", snapshot.time, distance), speed, offRoute }];
+    await page.clock.fastForward(5100);
+  };
+  await expect(card).toContainText("Board at New Baneshwor");
+  await expect(left).toHaveCount(0);
+  // A moving fix just beyond the stop can be GPS drift within the boarding area.
+  await report(at("new-baneshwor") + 12);
+  await expect(card).not.toContainText("Board at New Baneshwor");
+  await expect(left).toHaveCount(0);
+  await report(at("new-baneshwor") + 60);
+  await expect(left).toHaveText("3 stops left");
+  await report(at("tinkune") + 70);
+  await expect(left).toContainText("prepare to get off");
+  await report(at("koteshwor") - 20, 0, true);
+  await expect(card).toContainText("Off route");
+  await expect(left).toHaveCount(0);
+  await report(at("koteshwor") - 10, 0);
+  await expect(left).toContainText("wait for a full stop");
+  await expect(card).toContainText("Near Koteshwor");
+  await report(at("koteshwor") + 12);
+  await expect(card.locator(".alight-selection .whitespace-nowrap")).toHaveCount(0);
+  await expect(left).toContainText("wait for a full stop");
+  await expect(card).not.toContainText("Vehicle has passed");
+  await button(page, "नेपालीमा हेर्नुहोस्").click();
+  await expect(left).toContainText("सवारी रोकिएपछि मात्र ओर्लनुहोस्");
+  await report(at("koteshwor") + 60);
+  await expect(card).toContainText("सवारीले कोटेश्वर पार गरिसक्यो");
+  await expect(left).toHaveCount(0);
+});
+
+test("a stalled GPS request cannot extend either expiry deadline", async ({ page }) => {
+  const network: Network = await (await page.request.get("/api/network")).json();
+  network.demo = false;
+  const line = indexNetwork(network).lines.get("B1");
+  if (!line) throw new Error("Missing pilot bus");
+  const time = Date.now();
+  const age = FRESH_MS - 7000;
+  const snapshot = {
+    time,
+    networkVersion: network.version,
+    vehicles: [vehicle(line, "delayed", time - age)],
+  };
+  await serve(page, network, snapshot);
+  await page.clock.pauseAt(time + 30_000);
+  await page.goto("/routes?line=B1&vehicle=delayed", { waitUntil: "networkidle" });
+  await page.clock.runFor(100);
+  const trip = panel(page);
+  const pending = Promise.withResolvers<void>();
+  await page.route("**/api/live", async (r) => {
+    await pending.promise;
+    await r.abort();
+  });
+  try {
+    await Promise.all([page.waitForRequest("**/api/live"), page.clock.runFor(6000)]);
+    await expect(trip.locator(".ride-progress")).toBeVisible();
+    await page.clock.runFor(1100);
+    await expect(trip).toContainText("Signal delayed. Last position only.");
+    await expect(trip.locator(".ride-progress")).toHaveCount(0);
+    await page.clock.fastForward(EXPIRE_MS - FRESH_MS);
+    await page.clock.runFor(100);
+    await expect(trip).toContainText("Vehicle signal unavailable");
+    await expect(trip.locator(".vehicle-card")).toHaveCount(0);
+  } finally {
+    pending.resolve();
+  }
+});
+
 test.describe("Kathmandu time on a phone set to another region", () => {
   test.use({ locale: "ja-JP", timezoneId: "America/Los_Angeles" });
 
@@ -311,7 +400,7 @@ test("compare first rides to Jagati without promising a connection to Nagarkot",
   await page.goto(path);
   const trip = panel(page);
   // The nominal journey uses B9. Only B12 has departures to the same change.
-  await expect(trip.getByRole("status")).toContainText("No full live connection");
+  await expect(trip.getByRole("status")).toContainText("No live estimate for the full trip");
   await expect(trip.locator(".leg-time")).toHaveCount(0);
   await expect(trip.locator(".leg .route-badge")).toHaveText(["B9", "S6"]);
   await expect(page.locator(".map-count")).toContainText("2 approaching");
@@ -719,7 +808,7 @@ test("continue from the interchange after the first bus has left the starting st
   await expect(page).toHaveURL(path);
   // The original itinerary no longer has a first bus. Only the rider can
   // say they are already at the change and ready to board there.
-  await expect(trip.getByRole("status")).toContainText("No full live connection");
+  await expect(trip.getByRole("status")).toContainText("No live estimate for the full trip");
   await expect(trip.locator(".leg-time")).toHaveCount(0);
   await trip.getByRole("button", { name: /^T1 Maitighar to Thapathali/ }).click();
   await expect(onward).toBeVisible();
@@ -1244,7 +1333,7 @@ test("a timed transfer leaves a direct route selectable without a signal and acr
   const trip = panel(page);
   await expect(trip.getByText(/Change at Tinkune/)).toBeVisible();
   await expect(trip.getByRole("status")).toContainText("Reach by");
-  await button(trip, "Direct (1)").click();
+  await trip.getByRole("button", { name: /^Direct \(1\) \d+ min · excl\. wait/ }).click();
   await expect(trip).toContainText("No departure estimate");
   await expect(trip.getByRole("status")).not.toContainText("Reach by");
   await expect(page).toHaveURL(/direct=true/);
@@ -1459,17 +1548,17 @@ test("GPS progress and the boarding stop agree when the fix is just past the pin
     await page.clock.fastForward(5100);
     await expect(progress).toContainText(`${speed} km/h`);
   };
-  const atStop = async () => {
+  const atStop = async (stopped: boolean) => {
     await expect(card).toContainText("Board at New Baneshwor");
     await expect(next).toContainText("New Baneshwor");
-    await expect(progress).toContainText("Next New Baneshwor");
-    await expect(progress.locator("strong")).toHaveText("0 m");
+    await expect(progress).toContainText(stopped ? "Near New Baneshwor" : "Next New Baneshwor");
+    await expect(progress.locator("strong")).toHaveText(stopped ? "Stopped" : "0 m");
   };
   // Both the moving fix at 3 m and the stopped fix at 20 m are within
   // the forecast's tolerance. Neither should start the next leg.
-  await atStop();
+  await atStop(false);
   await report(20, 0);
-  await atStop();
+  await atStop(true);
   await report(45, 18);
   await expect(card).not.toContainText("Board at");
   await expect(card).toContainText("Get off at Babar Mahal");

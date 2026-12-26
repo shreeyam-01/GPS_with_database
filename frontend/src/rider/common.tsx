@@ -18,12 +18,26 @@ import {
   MapPin,
   Van,
 } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useMemo } from "react";
 import { useAccount } from "./account";
 import { useLanguage } from "./language";
 import { useNetwork } from "./network";
 
 export type Filter = Mode | "all";
+
+export function Fare({ amount }: { amount: number }) {
+  const { network } = useNetwork();
+  const { t, money } = useLanguage();
+  return (
+    <>
+      {money(amount)}
+      {network.source === "pilot" && (
+        <small className="sample-price">{t(" example", " नमुना")}</small>
+      )}
+    </>
+  );
+}
+
 export const icons: Record<Mode, LucideIcon> = {
   bus: BusFront,
   micro: Van,
@@ -134,17 +148,18 @@ export function Empty({
 }
 
 export function useSaved() {
-  const { preferences, update } = useAccount();
+  const { preferences, update, offlineAccount } = useAccount();
   const { index } = useNetwork();
-  const saved = new Set(
-    preferences.saved.filter(
-      (key) =>
-        (key.startsWith("stop:") && index.stops.has(key.slice(5))) ||
-        (key.startsWith("line:") && index.lines.has(key.slice(5))),
-    ),
-  );
+  const { saved, known } = useMemo(() => {
+    const known = (key: string) =>
+      (key.startsWith("stop:") && index.stops.has(key.slice(5))) ||
+      (key.startsWith("line:") && index.lines.has(key.slice(5)));
+    return { known, saved: new Set(preferences.saved.filter(known)) };
+  }, [preferences.saved, index]);
   return {
     saved,
+    known,
+    readOnly: offlineAccount,
     toggle: (key: string) => {
       const next = new Set(saved);
       if (next.has(key)) next.delete(key);
@@ -158,11 +173,16 @@ export type Favorites = ReturnType<typeof useSaved>;
 export function Save({ id, favorites }: { id: string; favorites: Favorites }) {
   const { t } = useLanguage();
   const active = favorites.saved.has(id);
-  const label = active ? t("Remove from saved", "हटाउनुहोस्") : t("Save", "सुरक्षित गर्नुहोस्");
+  const label = favorites.readOnly
+    ? t("Connect to edit bookmarks", "सुरक्षित जानकारी बदल्न इन्टरनेट जोड्नुहोस्")
+    : active
+      ? t("Remove from saved", "हटाउनुहोस्")
+      : t("Save", "सुरक्षित गर्नुहोस्");
   return (
     <button
       type="button"
       aria-pressed={active}
+      disabled={favorites.readOnly}
       aria-label={label}
       title={label}
       className="icon-button save"
@@ -182,7 +202,7 @@ export function RouteRow({
   count?: number;
   onSelect: () => void;
 }) {
-  const { t, name, mode } = useLanguage();
+  const { t, name, mode, frequency } = useLanguage();
   const { route, stops } = line;
   return (
     <button type="button" className="list-row" onClick={onSelect}>
@@ -193,8 +213,16 @@ export function RouteRow({
         </strong>
         <small>
           {mode(route.mode)} · {t(`${stops.length} stops`, `${stops.length} बिसौनी`)}
-          {count !== undefined && ` · ${t(`${count} reporting`, `${count} बाट विवरण`)}`}
+          {count !== undefined && (
+            <span className={count ? "gps-count" : ""}>
+              {" · "}
+              {count
+                ? t(`${count} on GPS`, `${count} को जीपीएस`)
+                : t("No GPS updates", "जीपीएस विवरण छैन")}
+            </span>
+          )}
         </small>
+        {count === 0 && route.frequency && <small>{frequency(route.frequency)}</small>}
       </span>
       <ChevronRight className="chevron" />
     </button>
@@ -231,7 +259,7 @@ export function StopRow({
         <strong>{name(stop)}</strong>
         <small>
           {distance !== undefined && <b className="mr-2 font-semibold">{format(distance)}</b>}
-          {t(stop.nameNe, stop.name)}
+          <span lang={t("ne", "en")}>{t(stop.nameNe, stop.name)}</span>
         </small>
         {access && <small>{access}</small>}
       </span>

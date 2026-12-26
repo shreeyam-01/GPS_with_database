@@ -1,16 +1,5 @@
-import {
-  type Arrival,
-  directRoutes,
-  type Journey,
-  type Leg,
-  MAX_SAVED,
-  metres,
-  type Point,
-  plan,
-  type Stop,
-  type TrackedVehicle,
-} from "@aayo/transit";
-import { Link } from "@tanstack/react-router";
+import { type Arrival, type Leg, metres, type Stop, type TrackedVehicle } from "@aayo/transit";
+import { Link, useRouter } from "@tanstack/react-router";
 import {
   Bookmark,
   BusFront,
@@ -38,26 +27,31 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { reveal } from "../focus";
 import { usePreventClickAfterDrag } from "../map/gestures";
 import { TransitMap } from "../map/TransitMap";
 import { inMap } from "../map/viewport";
-import { asset, pageLink, preview } from "../site";
+import { asset, preview } from "../site";
 import { useAccount } from "./account";
-import { approaches, lineRides } from "./approaches";
 import { Coverage } from "./Coverage";
-import { Empty, type Filter, ModeFilter, RouteRow, StopRow, useSaved } from "./common";
-import { SavedJourneys } from "./Journeys";
+import { type Filter, useSaved } from "./common";
 import { LineDetails } from "./LineDetails";
 import { useLanguage } from "./language";
-import { Nearby, nearbyStops, type RiderLocation } from "./Nearby";
-import { riderLink, useNavigation } from "./navigation";
-import { useDepartureTimer, useFeed, useNetwork } from "./network";
+import { Nearby } from "./Nearby";
+import { useNavigation } from "./navigation";
+import { useFeed, useNetwork } from "./network";
 import { PinPicker } from "./PinPicker";
 import { Planner } from "./Planner";
-import { Modal, Search, type SearchFor } from "./Search";
+import { useRiderView } from "./RiderLayout";
+import { RoutesPanel } from "./RoutesPanel";
+import { SavedPanel } from "./SavedPanel";
+import { Search, type SearchFor } from "./Search";
+import { ServiceInfo } from "./ServiceInfo";
 import { StopBoard } from "./StopBoard";
 import type { Tab } from "./tabs";
-import { accessibleBoard, accessMs, type Walk, walk } from "./walk";
+import { useRiderLocation } from "./useRiderLocation";
+import { useTrip } from "./useTrip";
+import { type Walk, walk } from "./walk";
 import "./rider.css";
 
 const tabs = [
@@ -66,8 +60,6 @@ const tabs = [
   { to: "/plan", label: "Plan trip", ne: "योजना", icon: Route },
   { to: "/saved", label: "Saved", ne: "सुरक्षित", icon: Bookmark },
 ] as const;
-
-type Sheet = "compact" | "normal" | "full";
 
 // Match the bottom sheet layout. Short landscape screens keep a side panel.
 const overlay = window.matchMedia("(width < 480px), (max-width: 760px) and (height > 520px)");
@@ -82,44 +74,59 @@ function subscribeMotion(update: () => void) {
 }
 
 export function Rider() {
+  const navigation = useNavigation();
+  return navigation && <RiderScreen {...navigation} />;
+}
+
+function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNavigation>>) {
   const { network, index } = useNetwork();
+  const simulation = network.demo || network.simulation;
   const live = useFeed(index);
-  const { tab, selection, go } = useNavigation();
   const [pin, setPin] = useState<"from" | "to">();
   const [nearbyOrigin, setNearbyOrigin] = useState<Walk>();
-  const [walks, setWalks] = useState<{ from?: Walk; to?: Walk }>({});
-  const start = tab === "/plan" && walks.from?.stop.id === selection.from ? walks.from : undefined;
-  const finish = tab === "/plan" && walks.to?.stop.id === selection.to ? walks.to : undefined;
-  const board = useMemo(
-    () => (start ? accessibleBoard(live.board, start, live.now) : live.board),
-    [start, live.board, live.now],
-  );
-  const feed = start ? { ...live, board } : live;
-  const first = start && board.get(start.stop.id)?.[0];
-  useDepartureTimer(live, start && first ? first.at - accessMs(start) : undefined);
+  const {
+    link: next,
+    sheet,
+    setSheet,
+    typeOverride,
+    setFilter,
+    animate,
+    setAnimate,
+    walks,
+    setWalks,
+    start,
+    finish,
+  } = useRiderView(tab, selection);
+  const {
+    feed,
+    ride,
+    from,
+    to,
+    options,
+    direct,
+    active,
+    journey,
+    rideSelection,
+    approaching,
+    toChange,
+    alternatives,
+  } = useTrip(tab, selection, live, start);
+  const line = ride?.line;
+  const vehicle = ride?.vehicle;
   const walking = useMemo(() => [start, finish].filter((w): w is Walk => !!w), [start, finish]);
-  useEffect(() => {
-    if (tab !== "/plan") setWalks({});
-  }, [tab]);
-  const next = riderLink(tab, selection);
   const { t, ne, toggle, time, name } = useLanguage();
   const favorites = useSaved();
-  const { session, preferences, guestSaved, update, saveError, dismissError } = useAccount();
-  const [typeOverride, setFilter] = useState<Filter>();
+  const { session, preferences, update, saveError, dismissError } = useAccount();
   const preferred = typeOverride ?? preferences.mode;
   const filter = network.routes.some((route) => route.mode === preferred) ? preferred : "all";
   const { user } = session ?? {};
   const [search, setSearch] = useState<SearchFor | null>(null);
   const [info, setInfo] = useState(false);
   const [coverage, setCoverage] = useState<{ target: SearchFor; filter: Filter }>();
-  const [outside, setOutside] = useState<SearchFor>();
-  const [nearby, setNearby] = useState<SearchFor>();
-  const [animate, setAnimate] = useState(true);
   const allowMotion = useSyncExternalStore(
     subscribeMotion,
     () => motion.matches && !document.hidden,
   );
-  const [sheet, setSheet] = useState<Sheet>("normal");
   const sheetLabel =
     sheet === "full" ? t("Show map", "नक्सा हेर्नुहोस्") : t("Expand details", "विवरण खोल्नुहोस्");
   const [stacked, setStacked] = useState(overlay.matches);
@@ -133,12 +140,7 @@ export function Rider() {
   useLayoutEffect(() => {
     if (covered) handle.current?.focus({ preventScroll: true });
   }, [covered]);
-  const [location, setLocation] = useState<RiderLocation>();
-  const [warning, setNotice] = useState("");
-  const notice = outside ? t("No stop within 5 km.", "५ किमिभित्र बिसौनी छैन।") : warning;
-  const [locating, setLocating] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const showOutage = feed.unavailable && !dismissed && !saveError && !notice && !locating;
   const outage = feed.mismatch
     ? t("Routes changed.", "मार्गहरू फेरिए।")
     : feed.vehicles.length
@@ -153,50 +155,27 @@ export function Rider() {
     if (!feed.unavailable) setDismissed(false);
   }, [feed.unavailable]);
   const panel = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  useLayoutEffect(() => {
+    // LineDetails handles a selected vehicle, including a delayed GPS refresh.
+    if (line) return;
+    return router.subscribe("onRendered", ({ fromLocation }) => {
+      const body = panel.current;
+      if (fromLocation?.state.fromRider && body)
+        reveal(body.querySelector<HTMLElement>(".trip-meta") ?? body.querySelector("h1"));
+    });
+  }, [router, line]);
   const sheetDrag = useRef<{ pointer: number; y: number } | null>(null);
   const { moved: dragged, ...handleEvents } = usePreventClickAfterDrag();
-  const line = index.lines.get(selection.line ?? "");
-  const vehicle = feed.vehicles.find(
-    (v) => v.id === selection.vehicle && v.routeId === line?.route.id,
-  );
   const stop =
     index.stops.get(selection.stop ?? "") ??
     index.stops.get(preferences.homeStop ?? "") ??
     index.stops.get("ratna-park") ??
     network.stops[0];
-  const from = index.stops.get(selection.from ?? "");
-  const to = index.stops.get(selection.to ?? "");
+  const searchOrigin =
+    tab === "/plan" ? from : tab === "/" && selection.stop === stop.id ? stop : undefined;
   const picking = tab === "/plan" && !line && (!from || !to);
   const searchTarget = picking ? (from ? "to" : "from") : "any";
-  const { options, direct } = useMemo(() => {
-    if (tab !== "/plan" || line || !from || !to) return { options: [], direct: [] };
-    const options = plan(index, feed.board, from.id, to.id, feed.now);
-    const direct = directRoutes(index, feed.board, from.id, to.id);
-    // A timed transfer can be the only result from the live search. Keep the
-    // direct catalogue available on its own tab while waiting for GPS.
-    if (direct.length && !options.some((trip) => trip.legs.length === 1)) {
-      const { line, direction, stops, rideSeconds } = direct[0];
-      const untimed: Journey = {
-        legs: [{ line, from, to, direction, stops, rideSeconds, departure: null, vehicleId: null }],
-        fare: line.route.fare,
-        rideSeconds,
-        arrival: null,
-      };
-      options.push(untimed);
-    }
-    return { options, direct };
-  }, [tab, line, from, to, index, feed.board, feed.now]);
-  const preferredOption = selection.direct
-    ? options.findIndex((trip) => trip.legs.length === 1)
-    : (selection.option ?? 0);
-  const active = options[preferredOption] ? preferredOption : 0;
-  const journey = line ? undefined : options[active];
-  // The option in a saved link can disappear between updates. Carry the
-  // choice actually shown on screen when the rider opens a leg or marker.
-  const rideSelection =
-    journey && active !== preferredOption
-      ? { ...selection, option: undefined, direct: undefined }
-      : selection;
   const lines = useMemo(
     () =>
       [...index.lines.values()].filter(
@@ -208,26 +187,6 @@ export function Rider() {
           l.route.mode === filter,
       ),
     [filter, tab, line, index],
-  );
-  const counts = new Map<string, number>();
-  for (const v of feed.fresh) counts.set(v.routeId, (counts.get(v.routeId) ?? 0) + 1);
-  const { approaching, toChange } = useMemo(() => {
-    if (!journey) return {};
-    // Without a complete forecast, the map and the first ride list can still
-    // offer every service from the rider's stop to the same interchange.
-    const first = journey.legs[0];
-    const toChange =
-      journey.arrival === null && journey.legs.length > 1
-        ? directRoutes(index, feed.board, first.from.id, first.to.id)
-        : undefined;
-    return { approaching: approaches(journey, toChange ?? direct, feed.board), toChange };
-  }, [index, journey, direct, feed.board]);
-  // Keep all the line's markers inspectable, but only offer boarding on
-  // current runs that still serve the selected part of the trip.
-  const alternatives = useMemo(
-    () =>
-      tab === "/plan" && line ? lineRides(index, feed.board, feed.now, line, selection) : undefined,
-    [tab, line, index, feed.board, feed.now, selection],
   );
   const visible = useMemo(() => {
     if (picking) return [];
@@ -247,19 +206,6 @@ export function Rider() {
       `${visible.length} सवारी`,
     );
   }
-  const savedStops = network.stops.filter((s) => favorites.saved.has(`stop:${s.id}`));
-  const savedLines = lines.filter((l) => favorites.saved.has(`line:${l.route.id}`));
-  const importable =
-    user && tab === "/saved"
-      ? guestSaved.filter(
-          (key) =>
-            !favorites.saved.has(key) &&
-            ((key.startsWith("stop:") && index.stops.has(key.slice(5))) ||
-              (key.startsWith("line:") && index.lines.has(key.slice(5)))),
-        )
-      : [];
-  const available = Math.max(0, MAX_SAVED - favorites.saved.size);
-  const toImport = importable.slice(0, available);
   const focusKey = [
     network.version,
     tab,
@@ -274,15 +220,23 @@ export function Rider() {
   const [reopened, setReopened] = useState(0);
   const panelKey = `${focusKey}:${reopened}`;
   const previousKey = useRef(panelKey);
-  const locationRequest = useRef(0);
+  const geo = useRiderLocation(
+    panelKey,
+    !!(search || info || coverage || pin),
+    to,
+    (s, target, access) => chooseStop(s, target, false, access),
+  );
+  const { location, locating, nearby, setNearby, problem } = geo;
+  const notice =
+    problem?.reason === "outside"
+      ? t("No stop within 5 km.", "५ किमिभित्र बिसौनी छैन।")
+      : problem?.reason === "unavailable"
+        ? t("Location requires a secure browser connection.", "सुरक्षित ब्राउजर जडान आवश्यक छ।")
+        : problem && t("Couldn’t get your location.", "स्थान पाउन सकिएन।");
+  const showOutage = feed.unavailable && !dismissed && !saveError && !notice && !locating;
   useLayoutEffect(() => {
     if (previousKey.current !== panelKey) {
       previousKey.current = panelKey;
-      locationRequest.current++;
-      setLocating(false);
-      setNotice("");
-      setOutside(undefined);
-      setNearby(undefined);
       const body = panel.current;
       body?.scrollTo(0, 0);
       const card = body?.querySelector<HTMLElement>(".vehicle-card");
@@ -310,29 +264,15 @@ export function Rider() {
     };
     window.addEventListener("keydown", target);
     return () => window.removeEventListener("keydown", target);
-  }, [search, info, coverage, searchTarget]);
-  useEffect(() => {
-    if (!warning) return;
-    const timer = window.setTimeout(() => setNotice(""), 6000);
-    return () => window.clearTimeout(timer);
-  }, [warning]);
-  // A slow permission prompt must not replace a new selection or opener.
-  useEffect(() => {
-    if (search || info || coverage || pin) {
-      locationRequest.current++;
-      setLocating(false);
-    }
-  }, [search, info, coverage, pin]);
-  useEffect(
-    () => () => {
-      locationRequest.current++;
-    },
-    [],
-  );
+  }, [search, info, coverage, searchTarget, setSheet]);
   function chooseTab(to: Tab) {
     setSheet(to === "/" ? "normal" : "full");
     setFilter(undefined);
-    go(to, to === "/" ? { stop: stop.id } : {});
+    go(to, to === "/" && selection.stop === stop.id ? { stop: stop.id } : {});
+  }
+  function openRoute(id: string) {
+    go(tab, { line: id });
+    setSheet("normal");
   }
   function chooseStop(s: Stop, target: SearchFor = "any", preferDirect = false, access?: Walk) {
     setSearch(null);
@@ -375,12 +315,20 @@ export function Rider() {
     if (connection) return openLeg(connection);
     chooseStop(s, from ? "to" : "from");
   }
-  function selectResult(s: Stop, target: SearchFor) {
-    if (user && preferences.recent[0] !== s.id) {
+  function selectResult(s: Stop, target: SearchFor | "directions") {
+    if (user && feed.online && preferences.recent[0] !== s.id) {
       const recent = [s.id, ...preferences.recent.filter((id) => id !== s.id)].slice(0, 8);
       void update({ recent }).catch(() => {});
     }
-    chooseStop(s, target);
+    geo.dismiss();
+    if (target !== "directions") return chooseStop(s, target);
+    setSearch(null);
+    setFilter(undefined);
+    setSheet("full");
+    // The default board is a browsing location, not the rider's origin.
+    const access = tab === "/plan" ? walks.from : nearbyOrigin;
+    setWalks({ from: access?.stop === searchOrigin ? access : undefined });
+    go("/plan", { from: searchOrigin?.id, to: s.id });
   }
   function revealCard(v: TrackedVehicle) {
     setSheet("normal");
@@ -412,46 +360,8 @@ export function Rider() {
   }
   function locate(target: SearchFor = "any") {
     setSearch(null);
-    setOutside(undefined);
-    if (locating) return;
-    setLocation(undefined);
     setNearbyOrigin(undefined);
-    if (!navigator.geolocation) {
-      setNotice(t("Location requires a secure browser connection.", "सुरक्षित ब्राउजर जडान आवश्यक छ।"));
-      return;
-    }
-    setNotice("");
-    const request = ++locationRequest.current;
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        if (request !== locationRequest.current) return;
-        setLocating(false);
-        const point: Point = [coords.longitude, coords.latitude];
-        const [nearest] = nearbyStops(network.stops, point);
-        if (!nearest) {
-          setOutside(target);
-          return;
-        }
-        setLocation({ point, accuracy: coords.accuracy });
-        // A geographically close stop may be across a river or on a
-        // different corridor. Let the rider compare access and service.
-        if (nearest.distance > 500 || coords.accuracy > 250 || (target === "from" && to)) {
-          setNearby(target);
-        } else chooseStop(nearest.stop, target, false, walk(point, nearest.stop));
-      },
-      () => {
-        if (request !== locationRequest.current) return;
-        setLocating(false);
-        setNotice(
-          t(
-            "Couldn’t get your location. Search by stop name or check browser permissions.",
-            "स्थान पाउन सकिएन। नामबाट खोज्नुहोस् वा अनुमति जाँच्नुहोस्।",
-          ),
-        );
-      },
-      { timeout: 9000, maximumAge: 0 },
-    );
+    geo.locate(target);
   }
   function dragSheet(event: PointerEvent<HTMLButtonElement>) {
     const start = sheetDrag.current;
@@ -511,7 +421,7 @@ export function Rider() {
           <button
             type="button"
             className="feed-status"
-            data-warning={feed.unavailable || (!network.demo && network.source === "pilot")}
+            data-warning={feed.unavailable || (!simulation && network.source === "pilot")}
             onClick={() => setInfo(true)}
             title={t("About this service", "सेवा विवरण")}
           >
@@ -520,7 +430,7 @@ export function Rider() {
               ? feed.mismatch
                 ? t("Updating", "अद्यावधिक")
                 : t("Offline", "अफलाइन")
-              : network.demo
+              : simulation
                 ? t("Simulation", "सिमुलेसन")
                 : network.source === "pilot"
                   ? t("Pilot routes", "नमुना मार्ग")
@@ -537,7 +447,7 @@ export function Rider() {
             <Languages />
             {t("नेपाली", "English")}
           </button>
-          {user?.role === "admin" && (
+          {feed.online && user?.role === "admin" && (
             <Link
               to="/admin"
               className="operator-link"
@@ -547,10 +457,11 @@ export function Rider() {
               <LayoutDashboard />
             </Link>
           )}
-          {!preview && (
+          {feed.online && !preview && (
             <Link
               to={user ? "/account" : "/login"}
               search={next === "/" ? {} : { next }}
+              state={{ fromRider: true }}
               className="profile-link"
               aria-label={
                 user ? `${user.username} · ${t("My account", "मेरो खाता")}` : t("Sign in", "साइन इन")
@@ -565,9 +476,16 @@ export function Rider() {
       </header>
       <main className="stage">
         <div className="search-frame" data-map-overlay>
-          <button type="button" className="search-trigger" onClick={() => setSearch(searchTarget)}>
+          <button
+            type="button"
+            className="search-trigger"
+            aria-labelledby="rider-search-label"
+            aria-haspopup="dialog"
+            aria-keyshortcuts="/"
+            onClick={() => setSearch(searchTarget)}
+          >
             <Magnifier />
-            <span className="truncate">
+            <span className="truncate" id="rider-search-label">
               {picking
                 ? from
                   ? t(`Search destinations from ${name(from)}`, `${name(from)} बाट गन्तव्य खोज्नुहोस्`)
@@ -583,9 +501,12 @@ export function Rider() {
         <div className="map-frame" inert={covered} aria-hidden={covered}>
           <TransitMap
             clock={feed.motionClock}
-            animate={animate && allowMotion && !covered && !info && !search && !coverage && !nearby}
+            animate={
+              animate && allowMotion && !covered && !info && !search && !coverage && !nearby && !pin
+            }
             lines={lines}
             vehicles={visible}
+            traffic={ride?.traffic}
             stop={tab === "/" && !line ? stop : undefined}
             line={line}
             reverse={selection.reverse}
@@ -666,18 +587,17 @@ export function Rider() {
                 e.target.scrollIntoView({ block: "nearest" });
             }}
           >
-            {line ? (
+            {ride ? (
               <LineDetails
-                key={`${line.route.id}:${selection.vehicle ?? ""}`}
-                line={line}
+                key={`${ride.line.route.id}:${selection.vehicle ?? ""}`}
+                ride={ride}
+                finish={finish}
                 animate={animate}
                 toggleMotion={allowMotion ? () => setAnimate(!animate) : undefined}
                 feed={feed}
                 favorites={favorites}
                 selection={selection}
                 alternatives={alternatives}
-                vehicle={vehicle}
-                missing={Boolean(selection.vehicle && !vehicle)}
                 onVehicle={selectVehicle}
                 trackCurrent={showVehicle}
                 onStop={(s) => chooseStop(s)}
@@ -716,7 +636,7 @@ export function Rider() {
                 watch={showVehicle}
                 openRoute={(id, direction) => {
                   setSheet("normal");
-                  go("/", { stop: stop.id, line: id, reverse: direction === -1 });
+                  go("/", { stop: selection.stop, line: id, reverse: direction === -1 });
                 }}
                 locate={() => locate()}
                 nearby={() => setNearby("any")}
@@ -728,112 +648,21 @@ export function Rider() {
                 }}
               />
             ) : tab === "/routes" ? (
-              <>
-                <div className="page-title">
-                  <h1>{t("Routes", "मार्गहरू")}</h1>
-                  <span className="mr-auto">{lines.length}</span>
-                  <button
-                    type="button"
-                    className="quiet"
-                    aria-haspopup="dialog"
-                    onClick={() => setCoverage({ target: "any", filter })}
-                  >
-                    <Compass /> {t("Coverage", "पहुँच")}
-                  </button>
-                </div>
-                <ModeFilter value={filter} onChange={setFilter} />
-                <div className="guide-links">
-                  <a href={pageLink("/fares")}>{t("Fares & discounts", "भाडा र छुट")}</a>
-                  <a href={pageLink("/contribute")}>
-                    {t("Add or correct a route", "मार्ग थप्नुहोस् वा सच्याउनुहोस्")}
-                  </a>
-                </div>
-                {lines.map((l) => (
-                  <RouteRow
-                    key={l.route.id}
-                    line={l}
-                    count={feed.loading ? undefined : (counts.get(l.route.id) ?? 0)}
-                    onSelect={() => {
-                      go(tab, { line: l.route.id });
-                      setSheet("normal");
-                    }}
-                  />
-                ))}
-              </>
+              <RoutesPanel
+                lines={lines}
+                feed={feed}
+                filter={filter}
+                setFilter={setFilter}
+                onCoverage={() => setCoverage({ target: "any", filter })}
+                onRoute={openRoute}
+              />
             ) : tab === "/saved" ? (
-              <>
-                <div className="page-title">
-                  <h1>{t("Saved", "सुरक्षित")}</h1>
-                  <a className="quiet" href={pageLink("/offline")}>
-                    {t("Offline map", "अफलाइन नक्सा")}
-                  </a>
-                </div>
-                {session && !user && (
-                  <div className="sync-note">
-                    {t("Bookmarks stay on this device.", "सुरक्षित जानकारी यही उपकरणमा रहन्छ।")}{" "}
-                    {!preview && (
-                      <Link to="/login" search={{ next: "/saved" }}>
-                        {t("Sign in to sync", "साइन इन गर्नुहोस्")}
-                      </Link>
-                    )}
-                  </div>
-                )}
-                {importable.length > 0 && (
-                  <div className="sync-note">
-                    {t(
-                      importable.length === 1
-                        ? "1 guest bookmark on this device."
-                        : `${importable.length} guest bookmarks on this device.`,
-                      `यस उपकरणमा ${importable.length} सुरक्षित छन्।`,
-                    )}{" "}
-                    {available === 0 ? (
-                      t("Remove a bookmark to make room.", "थप्न पहिले एउटा हटाउनुहोस्।")
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void update({ saved: [...favorites.saved, ...toImport] }).catch(() => {})
-                        }
-                      >
-                        {toImport.length === importable.length
-                          ? t("Copy to my account", "मेरो खातामा राख्नुहोस्")
-                          : t(
-                              `Copy first ${available} to my account`,
-                              `पहिलो ${available} मेरो खातामा राख्नुहोस्`,
-                            )}
-                      </button>
-                    )}
-                  </div>
-                )}
-                <SavedJourneys />
-                {savedStops.length + savedLines.length === 0 && (
-                  <Empty icon={Bookmark} title={t("Save your usual stops", "मनपर्ने बिसौनी राख्नुहोस्")}>
-                    {t(
-                      "Tap the bookmark on a stop or route to keep it here.",
-                      "बिसौनी वा मार्गमा रहेको चिन्ह थिच्नुहोस्।",
-                    )}
-                  </Empty>
-                )}
-                {savedStops.length > 0 && (
-                  <h2 className="section-label">{t("Stops", "बिसौनीहरू")}</h2>
-                )}
-                {savedStops.map((s) => (
-                  <StopRow key={s.id} stop={s} onSelect={() => chooseStop(s)} />
-                ))}
-                {savedLines.length > 0 && (
-                  <h2 className="section-label">{t("Routes", "मार्गहरू")}</h2>
-                )}
-                {savedLines.map((l) => (
-                  <RouteRow
-                    key={l.route.id}
-                    line={l}
-                    onSelect={() => {
-                      go(tab, { line: l.route.id });
-                      setSheet("normal");
-                    }}
-                  />
-                ))}
-              </>
+              <SavedPanel
+                favorites={favorites}
+                onStop={chooseStop}
+                onRoute={openRoute}
+                search={() => setSearch("any")}
+              />
             ) : (
               <Planner
                 key={network.version}
@@ -854,7 +683,10 @@ export function Rider() {
                 update={(a, b, option) => {
                   if (!a && !b) setWalks({});
                   else if (a === to && b === from && option === undefined)
-                    setWalks({ from: finish, to: start });
+                    setWalks({
+                      from: finish?.path ? finish : walks.to,
+                      to: start?.path ? start : walks.from,
+                    });
                   const direct =
                     option === undefined
                       ? selection.direct && !!a && !!b
@@ -891,29 +723,34 @@ export function Rider() {
               ))}
             {showOutage && <span className="outage-detail"> {outageDetail}</span>}
           </span>
-          {notice && outside && !saveError && (
+          {problem && !saveError && (
             <button
               type="button"
               aria-haspopup="dialog"
-              onClick={() => setCoverage({ target: outside, filter: "all" })}
+              onClick={() => {
+                if (problem.reason === "outside")
+                  setCoverage({ target: problem.target, filter: "all" });
+                else {
+                  geo.dismiss();
+                  setSearch(problem.target);
+                }
+              }}
             >
-              {t("Route coverage", "मार्गको पहुँच")}
+              {problem.reason === "outside"
+                ? t("Route coverage", "मार्गको पहुँच")
+                : t("Choose a stop", "बिसौनी छान्नुहोस्")}
             </button>
           )}
-          {showOutage && (
+          {showOutage && feed.online && (
             <button type="button" onClick={() => feed.retry()}>
               {t("Retry", "पुनः")}
             </button>
           )}
-          {(saveError || showOutage || (notice && outside)) && (
+          {(saveError || showOutage || problem) && (
             <button
               type="button"
               onClick={
-                saveError
-                  ? dismissError
-                  : showOutage
-                    ? () => setDismissed(true)
-                    : () => setOutside(undefined)
+                saveError ? dismissError : showOutage ? () => setDismissed(true) : geo.dismiss
               }
               aria-label={t("Dismiss", "बन्द")}
             >
@@ -931,6 +768,8 @@ export function Rider() {
           now={feed.now}
           onClose={() => setSearch(null)}
           onStop={(s) => selectResult(s, search)}
+          origin={searchOrigin}
+          onDirections={(s) => selectResult(s, "directions")}
           onLine={(l) => {
             setSearch(null);
             setSheet("normal");
@@ -968,150 +807,20 @@ export function Rider() {
         />
       )}
       {info && (
-        <Modal label={t("Service information", "सेवा विवरण")} close={() => setInfo(false)}>
-          <div className="modal-head">
-            <Info />
-            <h2 className="flex-1 font-semibold">{t("Service information", "सेवा विवरण")}</h2>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={t("Close", "बन्द")}
-              onClick={() => setInfo(false)}
-            >
-              <X />
-            </button>
-          </div>
-          <div className="info-body modal-scroll">
-            <div className="guide-links">
-              <a href={pageLink(ne ? "/ne" : "/about")}>{t("About Aayo", "आयोबारे")}</a>
-              <a href={pageLink("/fares")}>{t("Fares & discounts", "भाडा र छुट")}</a>
-              <a href={pageLink("/offline")}>{t("Offline map", "अफलाइन नक्सा")}</a>
-              <a href={pageLink("/contribute")}>
-                {t("Report a route or stop", "मार्ग वा बिसौनीबारे जानकारी दिनुहोस्")}
-              </a>
-            </div>
-            {feed.unavailable && (
-              <>
-                <p>
-                  {outage} {outageDetail}
-                </p>
-                <button
-                  type="button"
-                  className="quiet"
-                  onClick={() => {
-                    setDismissed(false);
-                    setInfo(false);
-                    void feed.retry();
-                  }}
-                >
-                  <WifiOff /> {t("Retry vehicle updates", "सवारीको विवरण फेरि खोज्नुहोस्")}
-                </button>
-              </>
-            )}
-            <h2>
-              {network.demo ? t("Simulated service", "सिमुलेसन सेवा") : t("GPS service", "जीपीएस सेवा")}
-            </h2>
-            {network.demo && (
-              <p>
-                {t(
-                  "The demo uses simulated vehicles on Kathmandu Valley roads. No transit operator is providing this feed.",
-                  "यो डेमोमा काठमाडौं उपत्यकाका सवारीको सिमुलेसन छ।",
-                )}
-              </p>
-            )}
-            <p>
-              {network.source === "pilot"
-                ? t(
-                    "Routes, stops and fares are illustrative. Confirm service with the operator before travelling.",
-                    "मार्ग, बिसौनी र भाडा उदाहरण हुन्। यात्रा अघि सञ्चालकसँग समय पक्का गर्नुहोस्।",
-                  )
-                : t(
-                    "The operator supplied the routes, stops and fares. Check boarding points with your operator.",
-                    "मार्ग, बिसौनी र भाडा सञ्चालकले उपलब्ध गराएका हुन्। चढ्ने ठाउँ पक्का गर्नुहोस्।",
-                  )}
-            </p>
-            <button
-              type="button"
-              className="quiet"
-              aria-haspopup="dialog"
-              onClick={() => setCoverage({ target: searchTarget, filter: "all" })}
-            >
-              <Compass /> {t("Route coverage", "मार्गको पहुँच")}
-            </button>
-            <p>
-              {t(
-                "Times are in Nepal time (NPT). Estimates use speed, distance, typical stops and recent traffic where available. A registered vehicle may be off duty.",
-                "समय नेपालको स्थानीय समय हो। अनुमान गति, दूरी, बिसौनीको समय र उपलब्ध भएमा हालको ट्राफिकमा आधारित छ। दर्ता भएका सबै सवारी सेवामा नहुन सक्छन्।",
-              )}
-            </p>
-            <p>
-              {t(
-                "“Due” means less than 35 seconds by the latest estimate. The vehicle may already have left. Check the route sign and wait for the vehicle to stop before boarding.",
-                "“आउँदै” भनेको पछिल्लो अनुमानअनुसार ३५ सेकेन्डभन्दा कम समय बाँकी छ। सवारी छुटिसकेको पनि हुन सक्छ। रुटको बोर्ड हेर्नुहोस् र सवारी रोकिएपछि मात्र चढ्नुहोस्।",
-              )}
-            </p>
-            <p>
-              {t(
-                "We check for positions every five seconds. After 45 seconds without a report, predictions stop. Zoom in to select more stops and vehicles.",
-                "हरेक पाँच सेकेन्डमा स्थान अद्यावधिक गरिन्छ। ४५ सेकेन्डसम्म विवरण नआए समय देखाइँदैन। थप बिसौनी र सवारी छान्न नक्सा ठूलो बनाउनुहोस्।",
-              )}
-            </p>
-            <p>
-              {network.demo && feed.fresh.some((v) => v.simulated && !v.unscheduled)
-                ? t(
-                    "Moving simulator markers follow the route between reports for up to 15 seconds. The age shown is the last report.",
-                    "सिमुलेसनका सवारी पछिल्लो विवरणपछि १५ सेकेन्डसम्म मार्गमा अघि बढ्छन्। समयले पछिल्लो विवरणको उमेर देखाउँछ।",
-                  )
-                : t(
-                    "GPS markers move between reported positions. The age shown is the last report.",
-                    "जीपीएस चिन्ह प्राप्त स्थानहरूबीच सर्छन्। समयले पछिल्लो विवरणको उमेर देखाउँछ।",
-                  )}
-            </p>
-            <label className="motion-option">
-              <input
-                type="checkbox"
-                checked={animate && allowMotion}
-                disabled={!allowMotion}
-                onChange={(e) => setAnimate(e.target.checked)}
-              />
-              {allowMotion
-                ? t("Animate vehicle movement", "सवारीको चाल देखाउनुहोस्")
-                : t("Motion reduced by device settings", "उपकरणको सेटिङले चाल घटाएको छ")}
-            </label>
-            <p>
-              {t(
-                "Your coordinates stay on this device when you use Nearest stop. Aayo loads streets for the area in view.",
-                "नजिकको बिसौनी खोज्दा तपाईंको स्थान यही उपकरणमा रहन्छ। आयोले नक्सामा देखिएको क्षेत्रका सडकहरू लोड गर्छ।",
-              )}
-            </p>
-            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
-              © OpenStreetMap contributors · ODbL
-            </a>
-            <p>
-              {t("Download map data:", "नक्साको डेटा डाउनलोड गर्नुहोस्:")}{" "}
-              <a href={asset("/valley.json")} download>
-                {t("Valley", "उपत्यका")}
-              </a>
-              {" · "}
-              <a href={asset("/streets.json")} download>
-                {t("Streets", "सडक")}
-              </a>
-              {network.source === "pilot" && (
-                <>
-                  {" · "}
-                  <a href={preview ? asset("/network.json") : "/api/network"} download="pilot.json">
-                    {t("Pilot routes", "नमुना मार्ग")}
-                  </a>
-                </>
-              )}
-            </p>
-            {import.meta.env.PROD && (
-              <a href={asset("/licenses.txt")} target="_blank" rel="noreferrer">
-                {t("Software and font licenses", "सफ्टवेयर र फन्टका अनुमतिपत्र")}
-              </a>
-            )}
-          </div>
-        </Modal>
+        <ServiceInfo
+          feed={feed}
+          outage={`${outage} ${outageDetail}`}
+          animate={animate}
+          allowMotion={allowMotion}
+          setAnimate={setAnimate}
+          close={() => setInfo(false)}
+          coverage={() => setCoverage({ target: searchTarget, filter: "all" })}
+          retry={() => {
+            setDismissed(false);
+            setInfo(false);
+            void feed.retry();
+          }}
+        />
       )}
       {location && nearby && (
         <Nearby
@@ -1134,8 +843,7 @@ export function Rider() {
           pick={(s) => {
             setCoverage(undefined);
             setInfo(false);
-            setNotice("");
-            setOutside(undefined);
+            geo.dismiss();
             chooseStop(s, coverage.target);
             setFilter(coverage.filter);
           }}

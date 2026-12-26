@@ -16,7 +16,11 @@ export function pace(lon: number, lat: number, time: number, direction: number) 
 
 /** Start evenly spaced, then advance by elapsed time, including missed transmissions.
  * A one-second integration step bounds acceleration and braking at a stop. */
-export function driver(unit: Simulated, seed: number) {
+export function driver(
+  unit: Simulated,
+  seed: number,
+  resume?: { distance: number; direction: 1 | -1; recorded: number },
+) {
   const { line, segments } = unit.schedule;
   let last: number | undefined;
   let index = 0;
@@ -27,7 +31,25 @@ export function driver(unit: Simulated, seed: number) {
   const dwell = (i: number, t: number) =>
     (segments[i].end - segments[i].start) *
     (0.7 + ((seed * 13 + i * 17 + Math.floor(t / 60_000)) % 80) / 100);
+  if (resume) {
+    const { direction, distance: metres } = resume;
+    const leg = segments.findIndex(
+      (s) =>
+        s.direction === direction &&
+        (metres - s.from) * direction >= 0 &&
+        (s.to - metres) * direction >= 0 &&
+        s.from !== s.to,
+    );
+    if (leg >= 0) {
+      distance = metres;
+      index = leg;
+      last = resume.recorded;
+    }
+  }
   return (time: number): Telemetry => {
+    // A long pause parks the vehicle. Never jump to an unrelated point in
+    // the repeating schedule when a suspended sender comes back online.
+    if (last !== undefined && time - last > 300_000) last = time;
     if (last === undefined || time < last) {
       const { segment, second } = position(unit, time);
       index = segments.indexOf(segment);
@@ -73,6 +95,34 @@ export function driver(unit: Simulated, seed: number) {
       speedKmph: Math.round(speed * 36) / 10,
       headingDegrees: Math.round(heading + (segments[index].direction === 1 ? 0 : 180)) % 360,
     };
+  };
+}
+
+/** Local receiver imperfections. A hole in the radio link does not stop the vehicle.
+ * Keep failures infrequent and stagger them independently of the route. */
+export function receiver(unit: Simulated, seed: number, resume?: Parameters<typeof driver>[2]) {
+  const drive = driver(unit, seed, resume);
+  const tick = (time: number) => Math.floor(time / 10000) + seed * 53;
+  let previous: Telemetry | undefined;
+  unit.skip = (time) => !!previous && (tick(time) % 360 < 5 || tick(time) % 127 === 10);
+  unit.reading = (time) => {
+    const i = tick(time);
+    // Model a lost acknowledgement and a delayed transmission without
+    // redating a retry or allowing an older reading to move the driver back.
+    const elapsed = previous && time - Date.parse(previous.recordedAt);
+    if (previous && elapsed && elapsed <= 20000 && i % 257 === 47) return previous;
+    const delay = elapsed && elapsed > 5000 && i % 83 === 19 ? 4000 : 0;
+    const fix = drive(time - delay);
+    const accuracyM = previous && i % 241 === 80 ? 65 : 4 + ((i * 23) % 8);
+    const drift =
+      elapsed && elapsed < 20000 && i % 1081 === 95 ? 850 : fix.speedKmph ? accuracyM * 0.45 : 0;
+    previous = {
+      ...fix,
+      accuracyM,
+      longitude: fix.longitude + (drift * Math.cos(i)) / 98500,
+      latitude: fix.latitude + (drift * Math.sin(i)) / 111200,
+    };
+    return previous;
   };
 }
 

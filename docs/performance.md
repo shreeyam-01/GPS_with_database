@@ -8,6 +8,103 @@ under a fixed load. The [browser measurements](#browser-measurements) cover
 cold page loads, search and map gestures. For the default fleet size and
 the service assumptions, see [simulation](simulation.md).
 
+## Shared local service · 26 December 2026
+
+### Cold rider map
+
+The clearest change was when a rider could see the streets. In throttled
+phone emulation the Valley overview appeared about 630 ms earlier and
+local roads about 710 ms earlier. Initial resource bodies were 7.6%
+smaller. The stop board appeared 24 ms later and the first vehicle marker
+6 ms later. For both, the ranges of the two samples overlapped.
+
+Both builds used the [48-route practice service](simulation.md#shared-local-service)
+with 530 vehicles, 306 managed GPS senders and the walking graph. The first
+build used gzip and started geography after mounting the interface. The
+second negotiated Brotli and [started the overview](architecture.md#caching-and-drawing)
+as soon as the catalogue was available. It also included changes to search,
+trip planning, ride guidance and the public guides.
+
+| Observation | Phone before | Phone after | Desktop before | Desktop after |
+| --- | ---: | ---: | ---: | ---: |
+| Stop board heading (ms) | 1,308 | 1,332 | 56 | 55 |
+| First vehicle marker (ms) | 1,437 | 1,443 | 85 | 87 |
+| Valley overview (ms) | 2,137.5 | 1,511.7 | 119.6 | 78.1 |
+| Local roads (ms) | 2,615.6 | 1,901.8 | 153.9 | 137.1 |
+| Encoded resource bodies (bytes) | 544,163 | 503,017 | 610,905 | 567,205 |
+| Used JS heap after load (KiB) | 11,620 | 11,762 | 12,107 | 9,143 |
+| Open search (ms) | 63 | 67 | 18 | 20 |
+| Choose Dhulikhel from Koteshwor (ms) | 37 | 36 | 10 | 9 |
+
+These are medians of five fresh Chromium 161 contexts per size and build on
+Linux x64. Alternate the two sizes and open `/` on loopback each time.
+For the phone, use 390 × 844, touch, scale factor 2, 4× CPU throttling,
+100 ms latency, 250,000 bytes/s down and 125,000 bytes/s up in Chrome
+DevTools Protocol. Desktop used 1280 × 800 at scale factor 1 without
+throttling. The fleet kept moving. The builds ran separately on a shared
+host. There were no page exceptions in these 20 loads. In the five phone
+loads per build, local roads appeared in 2.59–2.73 s before and 1.90–1.92 s
+after. These are browser measurements on a desktop CPU. Heap snapshots
+depend on when the browser collects garbage.
+
+- Observe the first `.stop-head h1` and `.map-bus` insertions and the first
+  and last `clearRect` on the street canvas during startup. These times
+  start at navigation and approximate rendering. Once markers, the base
+  canvas and a local tile are present, wait for fonts and another 200 ms.
+  Sum Resource Timing `encodedBodySize`, excluding the navigation document
+  and headers. The second build's main script was 132,004 bytes, the early
+  query script 13,566, the stylesheet 14,416 and the overview 97,371.
+  The Ratna Park phone view needed one additional 41,977-byte road tile.
+  Walking tiles and the routing worker were absent from the initial load.
+- Measure search from the button click through two animation frames. Select
+  Koteshwor, open **Where to?** and search for Dhulikhel. Time selection
+  through insertion of `.trip-meta`. These small differences can fall
+  within normal frame and scheduling variation.
+- In one desktop sample per build, observe the idle map for 10.9 s after
+  loading. Both received two further live responses. Neither sample redrew
+  the streets or had a frame interval over 25 ms. The overlay redrew five
+  times before and twice after. Intermediate builds ranged from two
+  to seven. The fleet and GPS expiry times differed across runs. These short
+  samples do not establish a reduction in drawing work or power use.
+
+### Route search
+
+With Bun 1.5.0, compare five batches of 1,200 calls to
+[`plan()`](../packages/transit/src/planner.ts) on the 210-stop practice
+catalogue. Use 530 scheduled units at 2026-01-01 00:00 UTC. Build the board
+once, then repeat with an empty board for the untimed fallback. For call
+`i` starting at zero, use catalogue indices `i % 210` and
+`(73 * i + 13 + floor(i / 210)) % 210`. Exclude setup and result checks
+from each timing.
+
+Skipping continuations that cannot beat a complete trip reduced the
+median of the five p50s from **0.393 to 0.206 ms** with times and
+**0.220 to 0.107 ms** without. The aggregate of arrival, rounded ride
+duration, fare and leg count agreed in every batch. The separate
+[reference journeys](verification.md#local-checks--26-december-2026)
+check each pair against the scheduled model.
+
+### Service under load
+
+The [compiled benchmark](#repeat-the-backend-benchmark) uses a separate
+42-route demo with 600 reporting vehicles, gaps disabled and gzip reads.
+All four samples completed 900/900 measured reads at 60/s with all 600
+timestamps advancing. The final sample had no missed slots or failures.
+
+| Build | Startup (ms) | p50 (ms) | p95 (ms) | Oldest fix (ms) | End RSS (KiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before | 179.41 | 1.26 | 2.71 | 11,082 | 68,308 |
+| After search and map changes | 204.36 | 1.08 | 2.91 | 11,133 | 68,252 |
+| After rider component changes | 175.06 | 0.82 | 1.28 | 11,070 | 69,132 |
+| After guide and arrival changes | 180.70 | 2.45 | 3.34 | 11,086 | 69,632 |
+
+The spread across short runs makes a backend speedup uncertain. In a
+separate [standalone worker test](service.md#standalone-gps-worker),
+all 307 senders updated during nine bursts of 500 reads. The isolated
+repeat took 25 ms at p95 and 30 ms maximum, with a 10,036 ms oldest
+sample. A concurrent run reached 33 ms at p95 and 36 ms maximum.
+Neither exercise measures public capacity or cellular latency.
+
 ## Repeat the backend benchmark
 
 From the repository root with Bun 1.5.0 and dependencies installed:
@@ -185,7 +282,10 @@ drives](verification.md#interrupted-drives).
 
 ## Bytes over HTTP
 
-On a 390 × 844 phone the Ratna Park board needs **147,407 bytes** of
+The following gzip measurements are from the earlier 40-route, 192-stop
+network. See the [cold rider map](#cold-rider-map) for the later practice build.
+
+On a 390 × 844 phone the Ratna Park board needed **147,407 bytes** of
 [map data](geography.md#downloads-and-browser-delivery), down 74.7% from
 583,063 bytes. The Sankhu → Aakashdhara trip starts farther out and needs
 only the 104,412-byte overview. Zooming to street level at Ratna Park

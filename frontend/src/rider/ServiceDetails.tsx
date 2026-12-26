@@ -1,21 +1,16 @@
-import {
-  type Direction,
-  type Line,
-  type Roster,
-  type TrackedVehicle,
-  travelMs,
-} from "@aayo/transit";
+import type { Roster, Route } from "@aayo/transit";
 import { useQuery } from "@tanstack/react-query";
-import { asset, pageLink, preview } from "../site";
+import { asset, preview } from "../site";
+import type { TrafficSections } from "../traffic";
+import { GuideLink } from "./GuideLink";
 import { useLanguage } from "./language";
 import { useNetwork } from "./network";
 
-type Props = { line: Line; direction: Direction; units: TrackedVehicle[] };
+type Props = { route: Route; sections: TrafficSections };
 
-export function ServiceDetails({ line, direction, units }: Props) {
-  const { t, name } = useLanguage();
+export function ServiceDetails({ route, sections }: Props) {
+  const { t, name, frequency, min } = useLanguage();
   const { network } = useNetwork();
-  const { route, stops, offsets } = line;
   const roster = useQuery({
     queryKey: ["services", network.version],
     queryFn: async ({ signal }): Promise<Roster> => {
@@ -37,28 +32,27 @@ export function ServiceDetails({ line, direction, units }: Props) {
       : undefined;
   const without = fleet?.filter((v) => !v.gps) ?? [];
   const f = route.frequency;
-  const current = units.find((v) => !v.offRoute && v.direction === direction && v.traffic);
-  const sections = Object.entries(current?.traffic ?? {})
-    .map(([key, speed]) => {
-      const i = Number(key);
-      const from = direction === 1 ? i : i + 1;
-      const to = from + direction;
-      const span = offsets[i + 1] - offsets[i];
-      const ms = travelMs(line, span, current, i);
-      return { from, to, ratio: speed / route.speed, ms, delay: ms - travelMs(line, span) };
-    })
-    .sort((a, b) => (a.from - b.from) * direction);
   const delay = Math.round(sections.reduce((n, s) => n + s.delay, 0) / 60000);
   return (
     <div className="route-service">
       <details>
         <summary>
-          {f
-            ? t(`Usually every ${f.min}–${f.max} min`, `सामान्यतया ${f.min}–${f.max} मिनेटमा`)
-            : t("Service details", "सेवा विवरण")}
+          {f ? frequency(f) : t("Service details", "सेवा विवरण")}
           {fleet && ` · ${t(`${fleet.length} registered`, `${fleet.length} दर्ता`)}`}
         </summary>
         {f && <p>{t(f.note, f.noteNe)}</p>}
+        {network.simulation && ["J1", "J2", "J4"].includes(route.id) && (
+          <p>
+            {t("Based on the corridor published by ", "यो मार्ग ")}
+            <a href="https://sajhayatayat.com.np/short-routes/">
+              {t("Sajha Yatayat", "साझा यातायात")}
+            </a>
+            {t(
+              ". The stop list and route code here are approximate. Confirm the destination before boarding.",
+              "को विवरणमा आधारित छ। बिसौनी सूची र रुट कोड नमुना हुन्। चढ्नुअघि गन्तव्य पक्का गर्नुहोस्।",
+            )}
+          </p>
+        )}
         {fleet ? (
           <>
             <p>
@@ -74,10 +68,12 @@ export function ServiceDetails({ line, direction, units }: Props) {
               </p>
             )}
           </>
+        ) : roster.isLoading ? (
+          <p>{t("Loading vehicle list…", "सवारी सूची लोड हुँदैछ…")}</p>
         ) : (
           <p>{t("Fleet list unavailable.", "सवारी सूची उपलब्ध छैन।")}</p>
         )}
-        <a href={pageLink("/fares")}>{t("Fare rules & concessions", "भाडा र सहुलियत")}</a>
+        <GuideLink to="/fares">{t("Fare rules & concessions", "भाडा र सहुलियत")}</GuideLink>
       </details>
       {!!sections.length && (
         <details>
@@ -93,18 +89,10 @@ export function ServiceDetails({ line, direction, units }: Props) {
               "रातो: जाम। पहेँलो: सुस्त। हरियो: सहज। तलका खण्डमा पछिल्लो ५–१० मिनेटको यस दिशाको जीपीएस गतिका आधारमा समयको फरक देखाइएको छ।",
             )}
           </p>
-          {sections.map(({ from, to, ratio, ms }) => (
-            <p key={from}>
-              <strong
-                style={{ color: ratio < 0.5 ? "#ad2828" : ratio < 0.8 ? "#965100" : "#146547" }}
-              >
-                {ratio < 0.5
-                  ? t("Heavy", "जाम")
-                  : ratio < 0.8
-                    ? t("Slow", "सुस्त")
-                    : t("Flowing", "सहज")}
-              </strong>
-              {` · ${name(stops[from])} → ${name(stops[to])} · ${t(`${Math.ceil(ms / 60000)} min`, `${Math.ceil(ms / 60000)} मिनेट`)}`}
+          {sections.map(({ from, to, level, ms }) => (
+            <p key={from.id}>
+              <strong style={{ color: level.text }}>{t(level.label, level.ne)}</strong>
+              {` · ${name(from)} → ${name(to)} · ${min(Math.ceil(ms / 60000))}`}
             </p>
           ))}
         </details>

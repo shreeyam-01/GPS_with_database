@@ -101,8 +101,10 @@ export async function plan(network: Network, signal: AbortSignal) {
     throw new Error("Build changed");
   // Pin the download to exactly the public catalogue already shown to this
   // rider. A restart with different routes during a download must fail closed.
-  const { routes, stops, demo, source, version } = network;
-  const body = new TextEncoder().encode(JSON.stringify({ routes, stops, demo, source, version }));
+  const { routes, stops, demo, source, version, simulation } = network;
+  const body = new TextEncoder().encode(
+    JSON.stringify({ routes, stops, demo, source, version, simulation }),
+  );
   files.push({ path: catalogue, bytes: body.length, hash: await sha256(body) });
   return { files, bytes: files.reduce((total, file) => total + file.bytes, 0), version };
 }

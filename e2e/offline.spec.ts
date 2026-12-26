@@ -56,28 +56,53 @@ test("a fresh offline tab can plan, reload, use location and zoom into downloade
     await context.setOffline(true);
     disconnected = true;
     const tab = await context.newPage();
-    await tab.goto(`${origin}/plan?from=ratna-park&to=maitighar`);
+    await tab.goto(`${origin}/plan/?from=ratna-park&to=maitighar`);
     await page.close();
     const panel = tab.getByRole("complementary");
     await expect(panel.getByRole("heading", { name: "Plan a trip" })).toBeVisible();
+    await expect(tab).toHaveURL(`${origin}/plan?from=ratna-park&to=maitighar`);
     await tab.reload();
     await expect(panel).toContainText("Maitighar");
     await expect(tab.locator(".map-surface canvas").first()).toHaveAttribute("style", /width:/);
+    await panel.getByRole("link", { name: "Fare rules & discounts" }).click();
+    await expect(tab.getByRole("table")).toContainText("Rs 33");
+    await expect(tab.getByRole("status")).toContainText("Connect to open the official notices");
+    await button(tab, "Back").click();
+    await expect(panel).toContainText("Maitighar");
+    await tab.goto(`${origin}/fares`);
+    await expect(tab.getByRole("table")).toContainText("Rs 25");
     await tab.goto(`${origin}/routes?line=B1`);
     await expect(panel.getByRole("heading", { name: "Bhaktapur" })).toBeVisible();
     await tab.goto(`${origin}/?stop=patan`);
     await expect(panel.getByRole("heading", { name: "Patan", exact: true })).toBeVisible();
+    await button(tab, "Save").click();
+    await expect(button(tab, "Remove from saved")).toBeVisible();
+    await tab.reload();
+    await expect(button(tab, "Remove from saved")).toBeVisible();
     await button(tab, "Nearest stop").click();
     await expect(tab).toHaveURL(`${origin}/?stop=lagankhel`);
     if (isMobile) await button(tab, "Map layers").click();
     const tile = tab.waitForResponse(/\/assets\/detail-[a-f0-9]{16}\.json$/);
     for (let i = 0; i < 5; i++) await button(tab, "Zoom in").click();
     expect((await tile).ok()).toBe(true);
+    await tab.goto(`${origin}/plan`);
+    await button(tab, "Pin your starting point").click();
+    const dialog = tab.getByRole("dialog");
+    await dialog.getByRole("searchbox").fill("Koteshwor");
+    await dialog.getByRole("button", { name: "Koteshwor", exact: true }).click();
+    await dialog.locator(".pin-target").press("ArrowLeft");
+    await dialog.locator(".pin-target").press("ArrowUp");
+    await dialog.locator(".pin-choice").first().click();
+    await expect(panel.locator(".walk-summary")).toContainText("Walking map");
+    await expect(panel.locator(".walk-summary")).toContainText("182 m");
+    await panel.locator(".walking-leg summary").click();
+    await expect(panel.locator(".walking-leg canvas")).toHaveAttribute("style", /width:/);
     await tab.goto(`${origin}/offline`);
     await expect(tab.getByRole("status")).toContainText("Ready offline");
     await expect(button(tab, "Update download")).toBeDisabled();
     await button(tab, "नेपालीमा हेर्नुहोस्").click();
     await expect(tab.getByRole("status")).toContainText("अफलाइन चलाउन तयार");
+    await expect(tab.getByRole("status")).toContainText(/[०-९] एमबी/);
     await button(tab, "Switch to English").click();
     const cached = await tab.evaluate(async () => {
       const urls = [];
@@ -96,7 +121,9 @@ test("a fresh offline tab can plan, reload, use location and zoom into downloade
       "/offline.json",
     ]);
     expect(
-      cached.some((path) => /[?#]|\/(AccountPage|Tracker|Inbox|Admin|Suggest)-/.test(path)),
+      cached.some((path) =>
+        /[?#]|\/(AccountPage|Tracker|Inbox|Admin|Suggest|Community)-/.test(path),
+      ),
     ).toBe(false);
     expect(cached.filter((path) => /\/detail-/.test(path)).length).toBeGreaterThan(1);
     const fallback = await tab.evaluate(async () =>
@@ -121,8 +148,27 @@ test("a fresh offline tab can plan, reload, use location and zoom into downloade
       ),
     );
     expect(privateReads.filter(Boolean)).toEqual([]);
+    await tab.goto(`${origin}/routes`);
+    const report = tab.getByRole("link", { name: "Add or correct a route" });
+    const signIn = tab.getByRole("link", { name: "Sign in", exact: true });
+    await expect(tab.getByText("Connect to suggest changes.")).toBeVisible();
+    await expect(report).toHaveCount(0);
+    await expect(signIn).toHaveCount(0);
+    await expect(button(tab, "Retry")).toHaveCount(0);
+    await button(tab, "Offline").click();
+    await expect(tab.getByRole("dialog")).toContainText(
+      "Vehicle updates resume when you reconnect.",
+    );
+    await button(tab, "Close").click();
     disconnected = false;
-    await context.setOffline(false);
+    const [session] = await Promise.all([
+      tab.waitForResponse(`${origin}/api/session`, { timeout: 10_000 }),
+      context.setOffline(false),
+    ]);
+    expect(session.ok()).toBe(true);
+    await expect(report).toBeVisible();
+    await expect(signIn).toBeVisible();
+    await expect(tab.locator(".map-bus").first()).toBeVisible();
     const fresh = await tab.evaluate(async () =>
       (await fetch("/api/network", { credentials: "omit" })).headers.get("X-Aayo-Offline"),
     );

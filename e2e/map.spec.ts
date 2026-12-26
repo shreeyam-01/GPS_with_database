@@ -69,7 +69,9 @@ test("the map defers street detail and reuses both layers without external reque
     expect(sent.cookie).toBeUndefined();
     expect(sent.referer).toBeUndefined();
     const headers = layer.headers();
-    expect(headers["content-encoding"]).toBe("gzip");
+    expect(headers["content-encoding"]).toBe(
+      sent["accept-encoding"]?.includes("br") ? "br" : "gzip",
+    );
     expect(headers["content-type"]).toContain("application/json");
     expect(headers["cache-control"]).toBe("public, max-age=31536000, immutable");
     const hash = createHash("sha256")
@@ -95,7 +97,8 @@ test("the map defers street detail and reuses both layers without external reque
     .filter((path) => localTile.test(path) || detailTile.test(path));
   expect(new Set(roads).size).toBe(roads.length);
   if (isMobile) expect(roads).toHaveLength(2);
-  expect(requests(/^\/(valley|streets)\.json$/)).toBe(0);
+  expect(requests(/^\/(valley|streets|walking)\.json$/)).toBe(0);
+  expect(requests(/^\/assets\/(walk|footpaths)-/)).toBe(0);
   expect(urls.filter((url) => url.origin !== baseURL)).toEqual([]);
 });
 

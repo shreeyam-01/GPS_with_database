@@ -1,6 +1,82 @@
 # Verify Aayo
 
-**42-route pilot, 22 December 2026.** The new catalogue has 209 stops.
+## Local checks · 26 December 2026
+
+On Linux x64 with Bun 1.5.0, TypeScript, Biome, both catalogue checks and
+the offline geography checks passed. The unit and integration suite passed
+207 tests with 92,622 assertions across 27 files.
+
+All **660 browser cases** passed across the full runs and a focused
+repeat: 165 each in Chromium, emulated phone Chromium, Firefox and WebKit.
+The first runs passed 656. One [session test](../e2e/service.spec.ts) per
+project expected the previous generic connection warning on HTTP 503.
+With the same application build, all four passed after the test checked
+the account-specific warning in both languages and keyboard focus after
+retry. Both [static preview checks](../e2e/pages.preview.ts) also passed.
+
+| Scheduled reference | Stops | Ordered pairs | Direct options | Departures |
+| --- | ---: | ---: | ---: | ---: |
+| 42-route pilot | 209 | 43,472 | 9,332 | 115,896 |
+| 48-route practice | 210 | 43,890 | 11,032 | 121,888 |
+
+This comparison gives every vehicle a known timetable for the test.
+The running [practice service](simulation.md#shared-local-service) starts
+with 306 senders and 224 untracked vehicles. A live estimate depends on
+recent readings in the right direction.
+
+- **Rider checks:** 124 Chromium views in English and Nepali at 320 × 640,
+  390 × 844 and 1280 × 800 logged no page exceptions or horizontal overflow
+  in the sampled controls. Test [destination-first search](../e2e/discovery.spec.ts)
+  from both the default and an explicitly selected board, denied location
+  access, a pin on a stop and a journey with changes. Follow a selected
+  ride past its boarding point and destination. A moving report 12 m past
+  the destination should still say to wait for a full stop, without an
+  expired arrival time. See [startup and routing measurements](performance.md#cold-rider-map).
+- **Returning to a trip:** the [walking tests](../e2e/walking.spec.ts)
+  kept a 182 m walk at Koteshwor through failed downloads of the fare
+  guide and suggestion form. Reopening the guide and retrying the form
+  required no new walking worker. After disconnecting on the sign-in page,
+  **Back to trip** kept both pins and returned focus to the trip summary.
+  Switching rider tabs or reloading removed the pins.
+  The [Nepali guide check](../e2e/guide.spec.ts) interrupted the fare
+  stylesheet, reconnected and retried. The tempo filter survived.
+- **Offline use:** the [account checks](../e2e/accounts.spec.ts) switched
+  language and searched for Bhaktapur offline without a preference write.
+  With the first session request blocked, reconnecting restored the test
+  account without uploading a Koteshwor bookmark or switching away from
+  Nepali. An open confirmation allowed cancellation but blocked changes.
+  In separate tests with disposable server accounts, Chromium, Firefox
+  and WebKit saved two explicit online language changes each and sent no
+  offline change on reconnect.
+  The [offline test](../e2e/offline.spec.ts) disconnected both the browser
+  and the origin, opened a `/plan/` link in a fresh tab, read the fare
+  table, reopened a bookmarked stop, planned a walk and recovered session
+  access and vehicle markers on reconnect. In Firefox
+  emulation the browser's `onLine` flag changed without an `online` event.
+  The [local recheck](architecture.md#caching-and-drawing) covered that case.
+  All 167 manifest files matched their sizes and SHA-256 hashes in each
+  build. The practice download used 8,053,359 bytes plus a 151,027-byte
+  catalogue, about 8.2 MB before browser overhead.
+- **Worker and phone controls:** the [practice test](../e2e/practice.spec.ts)
+  checks disable, re-enable, assignment change, key rotation, restart,
+  rejection of a phone claim without `Origin`, successful pairing with it
+  and the resulting fix in a separate rider session.
+- **Recovery:** an isolated practice server stayed available after its
+  worker was killed. A replacement reported for all 306 devices within
+  18 seconds. Pausing put every fix past the prediction window at 48 seconds.
+  After 304 seconds `/api/live` was empty and all 530 registrations and
+  48 routes remained. Resuming restored reports.
+- **Separate live-mode fixtures:** the compiled rehearsal accepted 4,770
+  reports from 530 devices through backup, restart and restore. The oldest
+  reading at a cycle boundary was 9,806 ms. The load test used the 42-route
+  catalogue with 307 of 307 devices updating. Nine bursts of 500 reads took
+  25 ms at p95 and 30 ms maximum on the isolated repeat. See the
+  [variation across runs](performance.md#service-under-load).
+- **Packaging:** the Linux standalone demo verified 195 embedded files
+  and the Chromium walkthrough. Windows and physical handset checks remain
+  open. There was no field trial or operator feed.
+
+**42-route pilot, 22 December 2026.** The catalogue had 209 stops.
 The local unit run passed 197 tests, and the scheduled reference checked
 43,472 timed journeys, 9,332 direct options and 115,896 departures.
 The compiled live rehearsal accepted 4,770 reports from 530 devices,
@@ -69,19 +145,22 @@ python3 tools/geography/check.py
 bun run network:check
 bun run test:unit
 bun run test:journeys
+bun run test:journeys --practice
 bun run build
 bun run build:server
+bun run build:worker
 bun run smoke:live
 bun run rehearse
+bun run test:load
 bunx playwright install --with-deps chromium firefox webkit
 bun run test:e2e
 ```
 
 The Playwright install downloads browsers and can request administrator
 access for OS packages. If the libraries are already present, omit
-`--with-deps`. Run the tests as a normal user. Rebuild **both** outputs
-after editing the server, shared package or website. The smoke test,
-rehearsal and browser journeys use `dist/aayo` and `frontend/dist` from disk.
+`--with-deps`. Run the tests as a normal user. Rebuild `dist/aayo`,
+`dist/aayo-gps` and `frontend/dist` together after editing the server,
+worker, shared package or website.
 
 The [Windows x64 job](windows.md#verify-or-rebuild) extracts the source zip
 that ships with the demo on Windows Server 2025, installs the same lockfile
@@ -104,10 +183,14 @@ still require a desktop test.
 | [Live smoke test](../tools/live-smoke.ts) | Starts the compiled live server on loopback with a temporary file database, generated credentials and synthetic readings. Checks mode separation, role enforcement, authenticated HTTP ingestion, public positions, notices and persistence across a restart. Old sessions must expire. |
 | [Live rehearsal](simulation.md#rehearse-the-compiled-live-server) | Registers 530 independent test devices on all 42 routes, sends reports over HTTP for six cycles and tests an online backup, restart and restore. The server's simulator is off. |
 | [Browser journeys](../e2e) | Starts the compiled demo at `127.0.0.1:32921` with in-memory SQLite and 600 simulated units. Exercises the map, boarding and transfers, nearby stops, account sync, the operator, sender pairing, encrypted suggestions and recovery from incomplete feeds. |
+| [Shared local fleet](../e2e/practice.spec.ts) | Starts another compiled server and its supervised GPS worker on a free loopback port. Uses a disposable private data directory, an operator and independent rider profiles. |
 | [Portable smoke test](../tools/portable-smoke.ts) | Runs the executable in a new directory with a broken HTTP proxy and no external assets. Compares every web response with the build. The [browser check](../tools/portable-browser.ts) covers movement, Nagarkot, a destination-first trip to New Baneshwor, the return direction, a change at Chabahil, Nepali times and sender cancellation with GPS off. |
 
 The [Playwright configuration](../playwright.config.ts) uses one worker and
-refuses to reuse an existing listener. Keep port 32921 free. For a targeted
+refuses to reuse an existing listener. Keep port 32921 free or set
+`AAYO_TEST_PORT` to a free port. The [static preview](../tools/pages.config.ts)
+uses port 32922 or `AAYO_PAGES_TEST_PORT` after `bun run build:pages`.
+Run `bun run test:pages` to exercise it locally. For a targeted
 run use `bun run test:e2e --project=phone e2e/service.spec.ts`. Traces,
 screenshots and video are off to keep test passwords and one-time device
 tokens out of recordings. Avoid enabling request logging on these flows.

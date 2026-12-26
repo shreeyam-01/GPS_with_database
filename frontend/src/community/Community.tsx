@@ -1,11 +1,13 @@
+import { Link } from "@tanstack/react-router";
 import { CheckCircle2, Clock3, MapPin, Pencil, Route, Send } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Page } from "../account/Page";
+import { focusHeading } from "../focus";
 import { useAccount } from "../rider/account";
+import { useRiderBack } from "../rider/GuideLink";
 import { useLanguage } from "../rider/language";
 import { useNetwork } from "../rider/network";
 import { preview } from "../site";
-import { focusHeading } from "../suggestions/links";
 import { type Field, type Kind, useLabels } from "./labels";
 import { Review } from "./Review";
 import "./community.css";
@@ -27,9 +29,10 @@ const inputs: Record<Kind, Field[]> = {
 export default function Community({ review = false }: { review?: boolean }) {
   const { t } = useLanguage();
   const { session, loading } = useAccount();
+  const back = useRiderBack();
   const operator = session?.user?.role === "admin";
   return (
-    <Page back={review && operator ? "/admin" : "/"}>
+    <Page back={review && operator ? "/admin" : back}>
       <section className="account-card community">
         {!review ? (
           <Contribute />
@@ -143,9 +146,9 @@ function Contribute() {
             "धन्यवाद। नक्सा अद्यावधिक गर्नुअघि सञ्चालकले सुझाव जाँच्नुहुन्छ। एउटै जानकारी एक पटक पठाए पुग्छ।",
           )}
         </p>
-        <a className="primary" href="/">
+        <Link className="primary" to="/">
           {t("Back to map", "नक्सामा फर्कनुहोस्")}
-        </a>
+        </Link>
         <button type="button" className="account-link" onClick={() => setStatus("idle")}>
           {t("Send another suggestion", "अर्को सुझाव पठाउनुहोस्")}
         </button>

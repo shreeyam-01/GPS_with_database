@@ -50,7 +50,34 @@ In either language, guest bookmarks stay on this browser. To add them to
 the signed-in account, choose **Saved → Copy to my account**. The browser
 keeps its own copy when you sign out.
 
+If you opened sign-in or account settings from a trip, **Back to trip**
+returns to your walking directions, even if you lost connectivity while
+the form was open. Signing in or creating an account starts a new page:
+the selected stops and vehicle can return, but you must place the pins
+again. A shared trip link never contains their coordinates.
+
+The public guides at `/ne` and `/about` suggest a language for visitors
+opening the app. A guest with no saved language keeps that choice in the
+current tab across page loads when session storage is available. If storage
+is blocked, internal links to fares, downloads and the route update form
+preserve the current language in memory. An explicit browser choice takes
+priority, and a signed-in rider uses the account language. Following a guide
+link does not write to the account.
+
 ### Saving preferences
+
+If a signed-in rider loses connectivity, the map keeps the loaded bookmarks
+and recent stops available to read. Searching offline does not add to
+account history. An open sign-in form or account screen waits for a
+connection before allowing changes or sign-out. You can still cancel a
+confirmation. Nothing is submitted automatically on reconnection.
+
+After a fresh offline start, the map can use guest bookmarks and
+[trips on this device](offline.md). New bookmarks stay on the device.
+If the account has not loaded or a signed-in rider goes offline, changing
+the language affects the current tab until another switch or a reload.
+Even if the first session response arrives later, the reader keeps that
+choice. The change is never queued for upload.
 
 Send `user.preferenceRevision` in **`X-Aayo-Preference-Revision`** on every
 `PUT /api/preferences`. Missing revisions return **400**. The optional
@@ -107,10 +134,11 @@ or better. Tap the distance on the board to compare alternatives using the
 same reading. Asking again clears the previous position, even if the new
 request fails. With a destination, a more distant stop or an uncertain position,
 the rider chooses from stops within 5 km. Check the walking route, especially
-near rivers and steep hills.
+near rivers and steep hills. Selecting a stop in the planner checks
+[mapped walking paths](geography.md#walking-paths) on the device.
 Reloading clears the location. Coordinates and accuracy are excluded from
 account preferences and recent searches. The host can still infer the
-area in view from requests for [street tiles](geography.md#downloads-and-browser-delivery).
+area in view from requests for [street and walking tiles](geography.md#downloads-and-browser-delivery).
 The browser omits cookies and referrers on those requests. Opening a shared
 link can also send stop or route IDs in the page URL. The [example proxy](../deploy/Caddyfile)
 omits request details from access logs.

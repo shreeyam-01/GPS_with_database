@@ -4,7 +4,6 @@ import {
   destination,
   type Journey,
   type Leg,
-  metres,
   type Stop,
 } from "@aayo/transit";
 import {
@@ -13,21 +12,20 @@ import {
   ArrowRight,
   BusFront,
   ChevronRight,
-  Footprints,
-  MapPin,
   Route,
   X,
 } from "lucide-react";
 import { useRef } from "react";
-import { pageLink } from "../site";
 import { BoardingHelp } from "./BoardingHelp";
-import { Badge, Empty, RidesFromHere } from "./common";
+import { Badge, Empty, Fare, RidesFromHere } from "./common";
 import { DirectRides, FirstRides } from "./DirectRides";
+import { GuideLink } from "./GuideLink";
 import { SaveJourney } from "./Journeys";
 import { useLanguage } from "./language";
 import { type Feed, useDepartureTimer } from "./network";
 import { PlanStops } from "./PlanStops";
-import type { Walk } from "./walk";
+import { WalkingLeg } from "./WalkingLeg";
+import { type Walk, walkMinutes } from "./walk";
 
 type Props = {
   start?: Walk;
@@ -70,29 +68,23 @@ export function Planner({
   onRide,
   onContinue,
 }: Props) {
-  const { t, name, changeAt, mode, time, min, money, when, distance } = useLanguage();
+  const { t, name, changeAt, mode, time, min, when, distance } = useLanguage();
   const { loading, now, board } = feed;
   const arrivalWalk = (finish?.minutes ?? 0) * 60000;
   const onFoot =
     from && to && from === to && (start || finish)
-      ? metres(start?.point ?? from.point, finish?.point ?? to.point)
+      ? (start?.metres ?? 0) + (finish?.metres ?? 0)
       : undefined;
-  function walking(value: Walk, end: boolean) {
-    return (
-      <button type="button" onClick={() => pin(end ? "to" : "from")}>
-        <Footprints />
-        <span>
-          {end
-            ? t(`Walk from ${name(value.stop)}`, `${name(value.stop)} बाट पैदल`)
-            : t(`Walk to ${name(value.stop)}`, `${name(value.stop)} सम्म पैदल`)}{" "}
-          · {distance(value.metres)} · ~{min(value.minutes)}
-        </span>
-      </button>
-    );
-  }
   const summary = useRef<HTMLDivElement>(null);
   useDepartureTimer(feed, from && to ? board.get(from.id)?.[0]?.at : undefined);
   const current = options[active];
+  function duration(trip: Journey) {
+    const ride =
+      trip.arrival === null
+        ? trip.rideSeconds * 1000 + (start?.minutes ?? 0) * 60000
+        : trip.arrival - now;
+    return min(Math.ceil((ride + arrivalWalk) / 60000));
+  }
   const single = current?.legs.length === 1 ? current.legs[0] : undefined;
   const bestRide =
     single &&
@@ -124,8 +116,8 @@ export function Planner({
   }
   return (
     <>
-      <div className="plan-heading">
-        <h1>{t("Plan a trip", "यात्रा योजना")}</h1>
+      <div className={`plan-heading${current ? " has-trip" : ""}`}>
+        <h1 tabIndex={-1}>{t("Plan a trip", "यात्रा योजना")}</h1>
         {(from || to) && (
           <button type="button" className="quiet" onClick={() => update()}>
             <X />
@@ -134,18 +126,35 @@ export function Planner({
         )}
       </div>
       <div className="plan-fields">
-        <button type="button" onClick={() => choose("from")}>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-description={from && t("Starting stop", "सुरु बिसौनी")}
+          onClick={() => choose("from")}
+        >
           <span className="origin-dot" />
-          <span>{from ? name(from) : t("Starting stop", "सुरु बिसौनी")}</span>
+          <span>
+            {from && <small aria-hidden="true">{t("From", "बाट")}</small>}
+            {from ? name(from) : t("Starting stop", "सुरु बिसौनी")}
+          </span>
         </button>
-        <button type="button" onClick={() => choose("to")}>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-description={to && t("Destination", "गन्तव्य")}
+          onClick={() => choose("to")}
+        >
           <span className="end-dot" />
-          <span>{to ? name(to) : t("Where to?", "कहाँसम्म?")}</span>
+          <span>
+            {to && <small aria-hidden="true">{t("To", "सम्म")}</small>}
+            {to ? name(to) : t("Where to?", "कहाँसम्म?")}
+          </span>
         </button>
         <button
           type="button"
           className="icon-button"
           aria-label={t("Swap stops", "बिसौनी साट्नुहोस्")}
+          disabled={!from && !to}
           onClick={() => update(to, from)}
         >
           <ArrowDownUp />
@@ -153,32 +162,24 @@ export function Planner({
       </div>
       {(start || finish) && (
         <div className="walk-summary">
-          {start && walking(start, false)}
+          {start && <WalkingLeg value={start} pin={pin} />}
           {from && to && current && (
             <strong>
               {current.legs.map((l) => l.line.route.code).join(" → ")} ·{" "}
               {min(Math.ceil(current.rideSeconds / 60))} {t("on route", "मार्गमा")}
             </strong>
           )}
-          {finish && walking(finish, true)}
+          {finish && <WalkingLeg value={finish} end pin={pin} />}
           <p>
             {start &&
               onFoot === undefined &&
               t("Allow two extra minutes to board. ", "चढ्न दुई मिनेट थप राख्नुहोस्। ")}
             {t(
-              "Straight-line estimates. Check crossings. Only stops are saved.",
-              "सिधा दूरीको अनुमान। बाटो काट्ने ठाउँ जाँच्नुहोस्। बिसौनी मात्र सुरक्षित हुन्छन्।",
+              "Tap a pin to adjust. Only stops are saved.",
+              "स्थान बदल्न चिन्ह थिच्नुहोस्। बिसौनी मात्र सुरक्षित हुन्छन्।",
             )}
           </p>
         </div>
-      )}
-      {(!from || !to) && (
-        <button type="button" className="quiet mx-4" onClick={() => pin(from ? "to" : "from")}>
-          <MapPin />
-          {from
-            ? t("Pin your destination", "गन्तव्य छान्नुहोस्")
-            : t("Pin your starting point", "सुरु गर्ने ठाउँ छान्नुहोस्")}
-        </button>
       )}
       {!from || !to ? (
         <PlanStops
@@ -188,6 +189,7 @@ export function Planner({
           locate={locate}
           pick={pick}
           pickMap={pickMap}
+          pin={() => pin(from ? "to" : "from")}
         />
       ) : from.id === to.id ? (
         <Empty
@@ -201,47 +203,50 @@ export function Planner({
           {onFoot === undefined
             ? t("Choose a different destination.", "अर्को गन्तव्य छान्नुहोस्।")
             : t(
-                `Between your points: ${distance(onFoot)} · ~${Math.ceil(onFoot / 70)} min on foot. Check the walking route.`,
-                `दुई ठाउँबीच ${distance(onFoot)} · पैदल करिब ${Math.ceil(onFoot / 70)} मिनेट। हिँड्ने बाटो जाँच्नुहोस्।`,
+                `Via ${name(from)}: ${distance(onFoot)} · ~${walkMinutes(onFoot)} min on foot. Check the walking route.`,
+                `${name(from)} हुँदै ${distance(onFoot)} · पैदल करिब ${walkMinutes(onFoot)} मिनेट। हिँड्ने बाटो जाँच्नुहोस्।`,
               )}
         </Empty>
       ) : current ? (
         <>
           {options.length > 1 && (
             <div className="plan-options">
-              {options.map((option, i) => (
-                <button
-                  type="button"
-                  key={option.legs.length}
-                  aria-pressed={i === active}
-                  onClick={() => update(from, to, i)}
-                >
-                  {option.legs.length === 1
+              {options.map((option, i) => {
+                const label =
+                  option.legs.length === 1
                     ? t(`Direct (${direct.length})`, `सिधा (${direct.length})`)
-                    : changes(option.legs.length - 1)}
-                  {i === 0 && option.arrival !== null && ` · ${t("Fastest", "छिटो")}`}
-                </button>
-              ))}
+                    : changes(option.legs.length - 1);
+                const detail =
+                  option.arrival !== null
+                    ? duration(option)
+                    : `${duration(option)} · ${t("excl. wait", "पर्खाइ बाहेक")}`;
+                return (
+                  <button
+                    type="button"
+                    key={option.legs.length}
+                    aria-pressed={i === active}
+                    onClick={() => update(from, to, i)}
+                  >
+                    <span>
+                      {label}
+                      {i === 0 && option.arrival !== null && ` · ${t("Fastest", "छिटो")}`}
+                    </span>
+                    <small>{detail}</small>
+                  </button>
+                );
+              })}
             </div>
           )}
           <div className="trip-meta" ref={summary} tabIndex={-1}>
             <h2>
               {current.arrival !== null && `${t("Total", "जम्मा")} `}
-              {min(
-                Math.ceil(
-                  (current.arrival === null
-                    ? current.rideSeconds + (start?.minutes ?? 0) * 60
-                    : (current.arrival - now) / 1000) /
-                    60 +
-                    arrivalWalk / 60000,
-                ),
-              )}{" "}
-              <span>· {money(current.fare)}</span>
+              {duration(current)}{" "}
+              <span>
+                · <Fare amount={current.fare} />
+              </span>
             </h2>
             <p role="status">
-              {!!toChange?.[0]?.rides.length &&
-                `${current.legs.map((leg) => leg.line.route.code).join(" → ")} · `}
-              {single && `${single.line.route.code} · `}
+              <strong>{current.legs.map((leg) => leg.line.route.code).join(" → ")}</strong> ·{" "}
               {bestRide && `${bestRide.entry.vehicle.name} · `}
               {current.arrival !== null
                 ? `${t("Reach by", "पुग्ने समय")} ${time(current.arrival + arrivalWalk)} · ${t("Estimated", "अनुमानित")}`
@@ -251,14 +256,25 @@ export function Planner({
                       "प्रस्थान समय खोज्दैछौँ… प्रतीक्षा समय बाहेक।",
                     )
                   : t(
-                      "No full live connection. Wait time is excluded.",
-                      "सबै सवारीको समय उपलब्ध छैन। प्रतीक्षा समय बाहेक।",
+                      "No live estimate for the full trip. Wait time is excluded.",
+                      "पूरै यात्राको समय उपलब्ध छैन। पर्खने समय बाहेक।",
                     )}
             </p>
-          </div>
-          <div className="guide-links">
-            <SaveJourney from={from} to={to} />
-            <a href={pageLink("/fares")}>{t("Fare rules & discounts", "भाडा र छुट")}</a>
+            {current.arrival !== null && current.legs[0].departure !== null && (
+              <button type="button" className="track-trip" onClick={() => onLeg(current.legs[0])}>
+                <BusFront />
+                <span>
+                  {t(
+                    `Track ${current.legs[0].line.route.code}`,
+                    `${current.legs[0].line.route.code} हेर्नुहोस्`,
+                  )}
+                </span>
+                <span>
+                  {t("Departs", "छुट्ने समय")} {time(current.legs[0].departure)}
+                </span>
+                <ChevronRight />
+              </button>
+            )}
           </div>
           <FirstRides
             key={`${from.id}:${to.id}`}
@@ -269,6 +285,10 @@ export function Planner({
             feed={feed}
             onLeg={onLeg}
           />
+          <div className="guide-links">
+            <SaveJourney from={from} to={to} />
+            <GuideLink to="/fares">{t("Fare rules & discounts", "भाडा र छुट")}</GuideLink>
+          </div>
           {single ? (
             <>
               <h2 className="section-label">
@@ -341,20 +361,25 @@ export function Planner({
             </>
           )}
           <p className="panel-note">
-            {single
+            {single && !services.some((s) => s.rides.length)
               ? t(
-                  "Check the destination sign. The map shows approaching vehicles. Tap any departure for its position and stops.",
-                  "गन्तव्यको बोर्ड हेर्नुहोस्। नक्सामा आउँदै गरेका सवारी देखिन्छन्। स्थान र बिसौनी हेर्न प्रस्थान समय थिच्नुहोस्।",
+                  "Check the sign and confirm the departure with the driver before boarding.",
+                  "सवारीको बोर्ड हेर्नुहोस् र चढ्नुअघि चालकसँग छुट्ने समय पक्का गर्नुहोस्।",
                 )
-              : toChange
+              : single
                 ? t(
-                    "The map shows approaching vehicles to the first change. Check onward service before boarding.",
-                    "नक्सामा पहिलो पटक सवारी बदल्ने बिसौनीसम्म जाने सवारी देखिन्छन्। चढ्नुअघि अर्को सवारी पक्का गर्नुहोस्।",
+                    "Check the destination sign. The map shows approaching vehicles. Tap any departure for its position and stops.",
+                    "गन्तव्यको बोर्ड हेर्नुहोस्। नक्सामा आउँदै गरेका सवारी देखिन्छन्। स्थान र बिसौनी हेर्न प्रस्थान समय थिच्नुहोस्।",
                   )
-                : t(
-                    "The map shows approaching vehicles you can catch. Tap a change to see the next ride. Allow extra time to cross the road or find the right bay.",
-                    "नक्सामा चढ्न मिल्ने सवारी देखिन्छन्। अर्को सवारी हेर्न बदल्ने बिसौनी थिच्नुहोस्। सडक पार गर्न वा चढ्ने ठाउँ भेट्न थप समय राख्नुहोस्।",
-                  )}
+                : toChange
+                  ? t(
+                      "The map shows approaching vehicles to the first change. Check onward service before boarding.",
+                      "नक्सामा पहिलो पटक सवारी बदल्ने बिसौनीसम्म जाने सवारी देखिन्छन्। चढ्नुअघि अर्को सवारी पक्का गर्नुहोस्।",
+                    )
+                  : t(
+                      "The map shows approaching vehicles you can catch. Tap a change to see the next ride. Allow extra time to cross the road or find the right bay.",
+                      "नक्सामा चढ्न मिल्ने सवारी देखिन्छन्। अर्को सवारी हेर्न बदल्ने बिसौनी थिच्नुहोस्। सडक पार गर्न वा चढ्ने ठाउँ भेट्न थप समय राख्नुहोस्।",
+                    )}
           </p>
         </>
       ) : (

@@ -12,10 +12,25 @@ still use these stops, find a transfer and compare prices without an arrival tim
 | Reporting vehicles | `GET /api/live` | Latest position per device. No implied pickup for parked, past, diverted or stale vehicles. |
 | Time to ride and change | [Planner](architecture.md#from-positions-to-a-trip) | Uses the current trip to its terminal. A journey without a timed connection excludes waiting. |
 
-The default local [road service](simulation.md) exercises all three levels:
+The [42-route demo](simulation.md#in-process-demo) exercises all three levels:
 B1 has a device on every vehicle, B21 to Dhulikhel has 7 of 12 and B20
-to Panauti has none. No one has verified these proportions with an operator.
+to Panauti has none. In the [shared local service](simulation.md#shared-local-service)
+B1 starts with 12 of 12, B21 with 7 of 11 and B20 with 0 of 11.
+No one has verified these proportions with an operator.
 The registered fleet is separate from the count reporting now.
+
+## Choosing and following a ride
+
+| Rider question | Reference | How Aayo answers |
+| --- | --- | --- |
+| Where am I going, and where do I start? | [Pathao Nepal bike](https://pathao.com/np/bike/) and [car](https://pathao.com/np/car/) explain pickup and destination selection and estimates. | Set either endpoint first. Choose a stop, drop a pin or use phone location. A pin includes the walk to a fixed stop. Check the route sign and the boarding side there. |
+| Which departure can I take? | [Google Maps transit departures](https://support.google.com/maps/answer/6142130?hl=en) and [Transit trip planning](https://help.transitapp.com/article/94-plan-a-trip-from-a-to-b) show departures and alternatives. | Search opens a stop board; **Directions** starts a trip. Compare time, changes, route codes and example fare. A trip with no complete estimate excludes waiting. Inbound GPS at a terminal cannot confirm a return trip. |
+| Where should I get off? | [Transit GO](https://help.transitapp.com/article/549-how-to-use-go) provides guidance during a trip. | **Track** follows a selected vehicle. Watch the remaining stops, the upcoming change and the final walk. Only the rider knows whether they boarded. When a signal drops, check the status and other departures. |
+
+These are design references. Aayo has no booking, pickup guarantee or
+payment. Its pilot prices are examples; use the [fare guide](fares.md)
+and confirm the applicable fare with the operator. A field trial still
+needs to verify boarding points, walking routes and estimates.
 
 ## Traffic and retention
 
@@ -165,8 +180,9 @@ publishes vehicle labels even when no tracker is installed.
 
 1. **Field-test the web app first.** Check [offline use](offline.md), cold
    phone GPS, battery consumption, Nepali text and screen-reader navigation
-   on physical devices. Walking times use straight-line distance at 70 m/min;
-   survey safe crossings and entrances before adding footpath routing.
+   on physical devices. Verify the [mapped walks](geography.md#walking-paths)
+   against actual crossings, steps and entrances. Check the straight-line
+   fallback in areas where paths are missing.
 2. **Start with an Android rider app.** Share `packages/transit`, deep links,
    API contracts and TanStack Query. Put the versioned catalogue and street
    package in app-private storage. Test interrupted updates, deletion, low

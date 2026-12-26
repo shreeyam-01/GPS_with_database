@@ -1,5 +1,6 @@
 import { loadCatalogue, pilot } from "./catalogue";
 import { settings } from "./config";
+import { practiceSettings } from "./practice";
 import { finish, start } from "./server";
 
 async function main() {
@@ -16,9 +17,13 @@ async function main() {
     );
     return;
   }
+  if (args.length === 1 && args[0] === "--practice") {
+    await start(await practiceSettings(process.env));
+    return;
+  }
   if (args.some((arg) => !["--demo", "--api-only"].includes(arg))) {
     throw new Error(
-      "Usage: aayo [--demo] [--api-only] | --check-network [file] | --export-network",
+      "Usage: aayo [--demo] [--api-only] | --practice | --check-network [file] | --export-network",
     );
   }
   const config = await settings(process.env, args.includes("--demo"));

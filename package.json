@@ -12,6 +12,7 @@
     "packages/*"
   ],
   "scripts": {
+    "local": "bun run build && bun run build:server && bun run build:worker && ./dist/aayo --practice",
     "demo": "bun run build && bun backend/src/main.ts --demo",
     "dev": "bun tools/dev.ts",
     "build": "bun run --cwd frontend build",

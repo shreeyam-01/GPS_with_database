@@ -92,6 +92,13 @@ export async function loadGeography() {
     labels: labels.map(label),
   };
 }
+export const geographyQuery = {
+  queryKey: ["geography"],
+  queryFn: loadGeography,
+  staleTime: Infinity,
+  structuralSharing: false,
+  networkMode: "always" as const,
+};
 export type GeographyPaths = Awaited<ReturnType<typeof loadGeography>>;
 
 // Drawing both layers can stall Android WebView long enough to turn the

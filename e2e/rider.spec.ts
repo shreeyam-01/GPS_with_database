@@ -18,6 +18,39 @@ async function search(page: Page, query: string) {
   await choose(page, query);
 }
 
+test("Directions uses a chosen origin and never assumes the default board is home", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const trip = panel(page);
+  const open = button(page, "Search stops, routes or vehicles");
+  const dialog = page.getByRole("dialog");
+  await open.click();
+  await dialog.getByRole("searchbox").fill("कोटेश्वर");
+  await button(dialog, "Directions to Koteshwor").click();
+  await expect(page).toHaveURL("/plan?to=koteshwor");
+  await button(trip, "Starting stop").click();
+  await choose(page, "Babar Mahal");
+  await expect(page).toHaveURL("/plan?from=babar-mahal&to=koteshwor");
+  await expect(trip.locator(".trip-meta")).toContainText("Reach by");
+  await page.goto("/?stop=new-baneshwor");
+  await button(trip, "Save").click();
+  await open.click();
+  await expect(dialog.getByRole("button", { name: /^New Baneshwor / })).toBeVisible();
+  await expect(button(dialog, "Directions to New Baneshwor")).toHaveCount(0);
+  await dialog.getByRole("searchbox").fill("Bhaktapur");
+  await button(dialog, "Directions to Bhaktapur").click();
+  await expect(page).toHaveURL("/plan?from=new-baneshwor&to=bhaktapur");
+});
+
+test("Devanagari numbers find the same route and vehicle as Latin numbers", async ({ page }) => {
+  await page.goto("/");
+  await search(page, "B१२");
+  await expect(page).toHaveURL("/routes?line=B12");
+  await search(page, "demo-०००१");
+  await expect(panel(page).locator(".vehicle-card")).toContainText("KTM 0001");
+});
+
 test("stop search shows both B1 departures and the ordered return route", async ({ page }) => {
   await page.goto("/");
   await search(page, "KoTe_sh-wor");
@@ -308,6 +341,13 @@ test("a denied location leaves the stop intact and permits manual search", async
   await search(page, "Lagankhel");
   await expect(panel(page).getByRole("heading", { name: "Lagankhel" })).toBeVisible();
   await expect(page.getByText(/Couldn’t get your location/)).toHaveCount(0);
+  await page.goto("/plan?to=koteshwor");
+  await button(panel(page), "Find my nearest stop").click();
+  await button(page, "Choose a stop").click();
+  await expect(page.getByRole("searchbox", { name: "Choose your starting stop" })).toBeFocused();
+  await choose(page, "New Baneshwor");
+  await expect(page).toHaveURL("/plan?from=new-baneshwor&to=koteshwor");
+  await expect(page.locator(".service-notice")).toHaveCount(0);
 });
 
 test("a location outside the service area preserves the planned destination", async ({

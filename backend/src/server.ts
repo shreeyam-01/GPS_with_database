@@ -1,9 +1,11 @@
 import { createApi } from "./api";
-import { loadCatalogue } from "./catalogue";
+import { loadCatalogue, validateCatalogue } from "./catalogue";
 import type { Settings } from "./config";
+import { practiceCatalogue } from "./corridors";
 import { openDatabase } from "./database";
 import { FleetStore } from "./fleet";
 import { startMaintenance } from "./maintenance";
+import { PracticeWorker } from "./practice";
 import { mountWeb } from "./responses";
 import { roadService } from "./road-service";
 import { runSimulator } from "./simulator";
@@ -17,12 +19,23 @@ export function finish(code: number) {
 }
 
 export async function start(config: Settings, apiOnly = false) {
-  const network = await loadCatalogue(config.networkPath, config.demo);
-  if (!config.demo && network.source === "pilot")
+  if (
+    config.practice &&
+    (config.host !== "127.0.0.1" ||
+      config.origin !== `http://127.0.0.1:${config.port}` ||
+      !config.passwordHash ||
+      config.demo)
+  )
+    throw new Error("Practice mode requires password-protected loopback.");
+  const network = config.practice
+    ? validateCatalogue(practiceCatalogue(), false)
+    : await loadCatalogue(config.networkPath, config.demo);
+  if (config.practice) network.simulation = true;
+  if (!config.demo && !config.practice && network.source === "pilot")
     console.warn(
       "Pilot routes, stops and fares are illustrative. Supply operator data via NETWORK_PATH before public service.",
     );
-  const db = openDatabase(config.database, config.demo);
+  const db = openDatabase(config.database, config.demo, !!config.practice);
   let maintenance: ReturnType<typeof startMaintenance> | undefined;
   try {
     const store = new FleetStore(db, network);
@@ -40,18 +53,25 @@ export async function start(config: Settings, apiOnly = false) {
       port: config.port,
       maxRequestBodySize: 8192,
       idleTimeout: 15,
-      fetch: (req) => app?.fetch(req) ?? new Response("Starting Aayo", { status: 503 }),
+      fetch: (req) => {
+        if (config.practice && req.headers.get("host") !== `127.0.0.1:${config.port}`)
+          return new Response(null, { status: 403 });
+        return app?.fetch(req) ?? new Response("Starting Aayo", { status: 503 });
+      },
     });
     const local = `http://${config.host}:${server.port}`;
     // Only the self-contained, loopback-only demo asks the OS to pick a free port.
     const origin = config.port === 0 ? local : config.origin;
     let stopSimulator: (() => void) | undefined;
+    let worker: PracticeWorker | undefined;
     try {
+      if (config.practice) worker = new PracticeWorker(store, origin, config.practice);
       const api = createApi(
         store,
         { ...config, origin },
         Date.now,
         () => initialized && cleanup.ready(),
+        worker,
       );
       await website(api, network, origin);
       if (!apiOnly) {
@@ -64,11 +84,13 @@ export async function start(config: Settings, apiOnly = false) {
         }
       }
       app = api;
+      worker?.sync();
       if (config.demo) {
         store.provision(units);
         if (senders.length) stopSimulator = await runSimulator(local, senders);
       }
     } catch (error) {
+      worker?.stop();
       await server.stop(true);
       throw error;
     }
@@ -78,6 +100,7 @@ export async function start(config: Settings, apiOnly = false) {
       initialized = false;
       cleanup.stop();
       stopSimulator?.();
+      worker?.stop();
       let code = 0;
       try {
         await server.stop();
@@ -93,7 +116,9 @@ export async function start(config: Settings, apiOnly = false) {
     process.on("SIGTERM", shutdown);
     const mode = config.demo
       ? `demo · ${units.length} simulated vehicle${units.length === 1 ? "" : "s"}`
-      : "live GPS";
+      : config.practice
+        ? "local · shared GPS simulation"
+        : "live GPS";
     console.log(`Aayo · ${mode} · ${origin}`);
     return origin;
   } catch (error) {

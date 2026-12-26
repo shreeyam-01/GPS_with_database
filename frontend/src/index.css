@@ -73,6 +73,10 @@ button:disabled {
   outline: 3px solid #4680ec;
   outline-offset: 2px;
 }
+/* A page heading receives focus on navigation for screen readers. */
+main:not(.stage) h1[tabindex="-1"]:focus {
+  outline: none;
+}
 svg.lucide {
   width: 19px;
   height: 19px;

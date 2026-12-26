@@ -27,7 +27,9 @@ import {
   ExternalLink,
   History,
   Mail,
+  Pause,
   Pencil,
+  Play,
   Plus,
   Radio,
   Route as RouteIcon,
@@ -36,6 +38,7 @@ import {
   Waypoints,
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { request, SessionExpired } from "./api";
 import { type Edit, Editor } from "./Editor";
 import { Routes } from "./Routes";
 import { SuggestionSetup } from "./SuggestionSetup";
@@ -108,6 +111,58 @@ function age(ms: number) {
   return `${Math.floor(ms / 86400000)}d ago`;
 }
 
+function WorkerControls({
+  worker,
+  refresh,
+  onExpired,
+}: { worker: NonNullable<Fleet["worker"]> } & Pick<Props, "refresh" | "onExpired">) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function toggle() {
+    setBusy(true);
+    setError("");
+    try {
+      await request("worker", "PUT", { enabled: !worker.enabled });
+      await refresh();
+    } catch (err) {
+      if (err instanceof SessionExpired) onExpired();
+      else setError("Couldn’t update the GPS worker. Refresh and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const help = {
+    starting: "Connecting devices…",
+    running:
+      "Edit a device to disable its GPS. Pair a phone or rotate its token to replace a simulated sender.",
+    paused: "Existing estimates expire after 45 seconds. Phone and hardware reports still work.",
+    retrying: "Can’t start the GPS worker. Retrying every five seconds.",
+    empty: "No enabled simulation devices are assigned.",
+  };
+  return (
+    <section className="aa-card aa-worker" aria-label="Local simulation">
+      <div role="status">
+        <strong>GPS simulation · {worker.state}</strong>
+        <p>{help[worker.state]}</p>
+        {error && <p role="alert">{error}</p>}
+      </div>
+      <button type="button" className="aa-primary" disabled={busy} onClick={toggle}>
+        {worker.enabled ? (
+          <>
+            <Pause />
+            Pause simulation
+          </>
+        ) : (
+          <>
+            <Play />
+            Start simulation
+          </>
+        )}
+      </button>
+    </section>
+  );
+}
+
 export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
   const [virtual, setVirtual] = useState(
     () =>
@@ -129,6 +184,29 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
   const [edit, setEdit] = useState<Edit>();
   const [suggestions, setSuggestions] = useState<FleetVehicle>();
   const [notice, setNotice] = useState("");
+  const [adding, setAdding] = useState("");
+  async function simulate(vehicle: FleetVehicle) {
+    setAdding(vehicle.id);
+    setNotice("");
+    setRegistered("");
+    try {
+      const { id } = await request<{ id: string }>(
+        `vehicles/${vehicle.id}/simulate`,
+        "POST",
+        {},
+        { revision: vehicle.revision },
+      );
+      setNotice(
+        `Assigned ${id} to ${vehicle.name}. ${fleet.worker?.enabled ? "Waiting for its first GPS report." : "Start the simulation to receive GPS reports."}`,
+      );
+    } catch (error) {
+      if (error instanceof SessionExpired) onExpired();
+      else setNotice((error as Error).message);
+    } finally {
+      await refresh();
+      setAdding("");
+    }
+  }
   const [registered, setRegistered] = useState("");
   const vehicles = useMemo(
     () => fleet.vehicles.filter((v) => v.simulated === virtual),
@@ -169,7 +247,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
     ).filter(
       ({ vehicle, device, route, status }) =>
         (!lineId || vehicle?.routeId === lineId) &&
-        (!filter || status === filter) &&
+        (!filter || (filter === "Rejected fix" ? !!device?.rejected : status === filter)) &&
         [vehicle?.name, vehicle?.id, device?.id, route?.code, route?.mode]
           .join(" ")
           .toLowerCase()
@@ -255,6 +333,9 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
           </div>
         )}
       </div>
+      {fleet.worker && (
+        <WorkerControls worker={fleet.worker} refresh={refresh} onExpired={onExpired} />
+      )}
       <div className="aa-card aa-stats">
         {stats.map(({ name, count, icon: Icon }) => (
           <button
@@ -341,6 +422,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
                       "Live",
                       "Off route",
                       "Stale",
+                      "Rejected fix",
                       "No fix",
                       "Disabled",
                       isVehicle ? "No device" : "Unassigned",
@@ -492,20 +574,40 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
                       const tracker = device ? (
                         <>
                           {device.id}
+                          {device.managed && <small>GPS simulation</small>}
+                          {device.rejected && (
+                            <small className="aa-danger">
+                              {device.rejected.reason === "jump" ? "GPS jump" : "Weak GPS"} ignored
+                              · {age(time - device.rejected.at)}
+                            </small>
+                          )}
                           {device.pairingExpiresAt && <small>Code pending</small>}
                           {device.senderExpiresAt && (
                             <small>Paired until {clock.format(device.senderExpiresAt)} NPT</small>
                           )}
                         </>
                       ) : vehicle && !virtual ? (
-                        <button
-                          type="button"
-                          className="aa-tracker"
-                          aria-label={`Set up GPS for ${vehicle.id}`}
-                          onClick={() => open({ kind: "device", vehicleId: vehicle.id })}
-                        >
-                          Set up GPS
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className="aa-tracker"
+                            aria-label={`Set up GPS for ${vehicle.id}`}
+                            onClick={() => open({ kind: "device", vehicleId: vehicle.id })}
+                          >
+                            Set up GPS
+                          </button>
+                          {fleet.worker && (
+                            <button
+                              type="button"
+                              className="aa-tracker"
+                              disabled={!!adding}
+                              aria-label={`Simulate GPS for ${vehicle.id}`}
+                              onClick={() => simulate(vehicle)}
+                            >
+                              {adding === vehicle.id ? "Adding…" : "Simulate GPS"}
+                            </button>
+                          )}
+                        </>
                       ) : (
                         "No device"
                       );

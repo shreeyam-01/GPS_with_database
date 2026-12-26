@@ -7,8 +7,9 @@
 [Open Aayo](https://shreyam1008.github.io/aayo/) · [नेपाली](https://shreyam1008.github.io/aayo/ne.html) · [Plan a trip](https://shreyam1008.github.io/aayo/app.html#/plan)
 
 In **Plan trip**, pin your starting point and destination. Search near a stop
-or move the pin, then choose a boarding or alighting stop. Walking times
-are straight-line estimates; check road crossings and actual paths. The
+or move the pin, then choose a boarding or alighting stop. Open **Walking
+map** to see the approach. **Straight line** means a mapped path was
+unavailable. Check road crossings and access on the ground. The
 planner allows two extra minutes to reach a vehicle. Precise points stay
 in memory. Only the stop pair is saved when you save a trip.
 
@@ -36,6 +37,28 @@ the system for travel.
 
 ## Run locally
 
+### Shared service with an editable fleet
+
+With Bun 1.5.0 and Node.js 24 LTS, run from the repository root:
+
+```sh
+bun install --frozen-lockfile
+bun run local
+```
+
+Open [the map](http://127.0.0.1:31846/), [Plan trip](http://127.0.0.1:31846/plan)
+or [Operator](http://127.0.0.1:31846/admin). Use `admin` and the private
+password in `data/practice/operator-password` for the dashboard. Riders can
+start without an account. All tabs share one SQLite fleet and one simulated
+GPS feed. The 48-route catalogue and vehicle reports are for practice.
+
+The command builds the web app and compiles the Bun server and GPS worker.
+For subsequent starts use `./dist/aayo --practice`. Stop with `Ctrl+C`.
+The fleet, credentials and operator edits persist. See [operating the local
+service](docs/simulation.md#shared-local-service) for controls and recovery.
+
+### Standalone demo
+
 **Windows x64:** Sign in to GitHub, open the [successful build](https://github.com/shreeyam-01/GPS_with_database/actions/workflows/verify.yml?query=is%3Asuccess)
 for the revision you trust and download **Aayo-Windows-x64** under **Artifacts**.
 [Extract the zip and double-click Aayo-Demo.exe](docs/windows.md). This unsigned
@@ -44,7 +67,7 @@ Park. Closing the console discards the demo database.
 The [phone guide](docs/windows.md#use-a-phone) covers rider and sender
 steps, including a private Android preview over USB.
 
-### Run from source
+### Run the demo from source
 
 Use [Bun 1.5.0](https://bun.com/docs/installation) and Node.js 24 LTS for the
 web toolchain. From the repository root:
@@ -74,10 +97,11 @@ appears as readings accumulate. Open it for travel times by road section.
 
 - Start with the public website in [English](http://127.0.0.1:3000/about)
   or [नेपाली](http://127.0.0.1:3000/ne). These links use the running local server.
-- **Saved → Offline map** downloads the complete [route and street package](docs/offline.md).
+- **Saved → Offline map** downloads [routes, streets, walking paths and the fare guide](docs/offline.md).
   **Save trip on device** stores a pair of stops locally. Anyone using that browser can see it.
 - **Routes → Fares & discounts** explains [Bagmati fare bands, concessions and ID](docs/fares.md).
-  Pilot trip prices are examples. They do not calculate the legal fare.
+  Pilot trip prices are examples. If you opened the guide during a trip,
+  **Back** returns to the ride with its walking directions.
 - **Routes → Add or correct a route** sends a [community report](docs/community.md).
   Review from **Operator → Review route and stop reports**. Publication
   requires a checked catalogue update. Private driver notes are separate.
@@ -85,6 +109,11 @@ appears as readings accumulate. Open it for travel times by road section.
   traffic estimation, retention, field checks and public deployment requirements.
 
 ### Try a trip
+
+On the map, search by stop, route or vehicle in English or Nepali. Tap a
+stop name for its departure board or **Directions** beside it to set a
+destination. If you haven't picked a starting stop, the planner asks for
+one. You can choose a stop manually even if phone location is unavailable.
 
 1. **Choose where to go.** In **Plan trip → Where to?**, enter
    **Naya Baneshwar**. The [list for New Baneshwor](http://127.0.0.1:3000/plan?to=new-baneshwor)
@@ -94,9 +123,12 @@ appears as readings accumulate. Open it for travel times by road section.
    the Banepa Tindobato sign. After Babar Mahal the next stop is Buddhanagar,
    then New Baneshwor. **Departs** is the estimate at your stop; **Arrives**
    is for where you get off. If no time appears, check the route or reverse the trip.
-3. **Follow the ride.** Tap a departure or an approaching bus on the map.
+3. **Follow the ride.** Tap **Track** on a timed trip, a departure or an
+   approaching bus on the map.
    After departure, **Board at Babar Mahal** clears and **Get off at New
-   Baneshwor** stays on the card. If the guide says **Check departures**,
+   Baneshwor** stays on the card. With a recent signal the card shows how
+   many stops remain. Wait for a full stop before getting off.
+   If the guide says **Check departures**,
    return to the list for a fresh time. Drag the phone panel up for the
    stops or down for the map.
 4. **Try the return trip.** Choose **Back → Swap stops**, then a B12
@@ -137,7 +169,8 @@ address printed by `Aayo-Demo.exe` and select the same stops in the app.
   Nagarkot** or **West → Pipalmod**. At Pipalmod try **Where to? → All
   stops → Banepa Tindobato** to cross the Valley. When a search has no
   match, **Browse route ends** keeps your starting stop.
-- **Inspect a vehicle.** Tap **Watch a bus** or search `demo-0001`.
+- **Inspect a vehicle.** Tap **Watch a bus** or **Watch a vehicle**,
+  or search `demo-0001` in the demo.
   Scroll for remaining distance, report age and stops. Tap the same
   marker to return to the card. **Show full route → Reverse direction**
   shows the whole line the other way. In crowded places zoom in, hide
@@ -147,8 +180,9 @@ address printed by `Aayo-Demo.exe` and select the same stops in the app.
 
 Tap **Find my nearest stop** to compare direct rides from stops within
 5 km. If **Nearest stop** on the map opens a stop automatically, tap
-the distance by its name for alternatives. Distances are straight-line
-estimates. Check the walking route. Rider coordinates stay in the
+the distance by its name for alternatives. The chooser ranks stops by
+straight-line distance. Select one to check mapped paths in **Plan trip**.
+Rider coordinates stay in the
 browser. Aayo [loads nearby streets](docs/geography.md#downloads-and-browser-delivery)
 as you move the map. These requests reveal the area in view to the host.
 

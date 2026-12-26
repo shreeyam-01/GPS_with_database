@@ -1,17 +1,15 @@
 import type { Point, Stop } from "@aayo/transit";
-import { METRES_X, METRES_Y } from "@aayo/transit/geometry";
 import { MapPin, Minus, Plus, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { paintLabels, setup } from "../map/geography";
 import { useGestures } from "../map/gestures";
 import { useStreets } from "../map/useStreets";
-import { constrain, screen, world } from "../map/viewport";
-import { normalizeQuery } from "../search";
+import { constrain, coordinates, screen, world } from "../map/viewport";
+import { matchingStops, normalizeQuery } from "../search";
 import { useLanguage } from "./language";
-import { nearbyStops } from "./Nearby";
 import { useNetwork } from "./network";
 import { Modal } from "./Search";
-import { type Walk, walk } from "./walk";
+import { nearbyStops, type Walk, walk } from "./walk";
 
 type Props = { initial: Point; end: boolean; close: () => void; pick: (value: Walk) => void };
 
@@ -20,15 +18,10 @@ export function PinPicker({ initial, end, close, pick }: Props) {
   const { name, t, distance } = useLanguage();
   const [query, setQuery] = useState("");
   const needle = normalizeQuery(query);
-  const matches = needle
-    ? network.stops
-        .filter((stop) =>
-          [stop.name, stop.nameNe, ...(stop.aliases ?? [])].some((term) =>
-            normalizeQuery(term).includes(needle),
-          ),
-        )
-        .slice(0, 5)
-    : [];
+  const matches = useMemo(
+    () => (needle ? matchingStops(network.stops, needle).slice(0, 5) : []),
+    [network.stops, needle],
+  );
   const box = useRef<HTMLDivElement>(null);
   const labels = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -36,8 +29,11 @@ export function PinPicker({ initial, end, close, pick }: Props) {
   const view = useMemo(() => constrain(camera, size), [camera, size]);
   const { dragging, ...gestures } = useGestures(size, change);
   const streets = useStreets(view, size);
-  const point: Point = [85.325 + view.x / METRES_X, 27.7 - view.y / METRES_Y];
-  const nearest = nearbyStops(network.stops, point).slice(0, 5);
+  const point = useMemo(() => coordinates(view), [view]);
+  const nearest = useMemo(
+    () => nearbyStops(network.stops, point).slice(0, 5),
+    [network.stops, point],
+  );
   const title = end
     ? t("Pin your destination", "गन्तव्य छान्नुहोस्")
     : t("Pin your starting point", "सुरु गर्ने ठाउँ छान्नुहोस्");
@@ -57,6 +53,11 @@ export function PinPicker({ initial, end, close, pick }: Props) {
   }, [size, view, streets.labels]);
   function move(x: number, y: number) {
     change({ ...view, x: view.x + x / view.scale, y: view.y + y / view.scale });
+  }
+  function center(stop: Stop) {
+    change({ ...world(stop.point), scale: 0.4 });
+    setQuery("");
+    box.current?.querySelector<HTMLElement>(".pin-target")?.focus();
   }
   function marker(stop: Stop) {
     const { x, y } = screen(stop.point, view, size);
@@ -83,25 +84,26 @@ export function PinPicker({ initial, end, close, pick }: Props) {
           className="pin-search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          enterKeyHint="search"
+          autoComplete="off"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && matches[0]) {
+              e.preventDefault();
+              center(matches[0]);
+            }
+          }}
           aria-label={t("Search near a stop", "बिसौनी नजिक खोज्नुहोस्")}
           placeholder={t("Search near a stop…", "बिसौनी नजिक खोज्नुहोस्…")}
         />
         {matches.map((stop) => (
-          <button
-            key={stop.id}
-            className="pin-choice"
-            type="button"
-            onClick={() => {
-              change({ ...world(stop.point), scale: 0.4 });
-              setQuery("");
-              box.current?.querySelector<HTMLElement>(".pin-target")?.focus();
-            }}
-          >
+          <button key={stop.id} className="pin-choice" type="button" onClick={() => center(stop)}>
             {name(stop)}
           </button>
         ))}
         {needle && !matches.length && (
-          <p className="pin-help">{t("No matching stops", "बिसौनी भेटिएन")}</p>
+          <p role="status" className="pin-help">
+            {t("No matching stops", "बिसौनी भेटिएन")}
+          </p>
         )}
         <div className="pin-picker" ref={box}>
           <div {...gestures} className={`map-surface ${dragging ? "moving" : ""}`}>
@@ -162,8 +164,8 @@ export function PinPicker({ initial, end, close, pick }: Props) {
                 "सडक उपलब्ध छैन। नामबाट बिसौनी छान्नुहोस्।",
               )
             : t(
-                "Tap or drag the map. Choose a stop below. Walking estimates use straight-line distance.",
-                "नक्सामा थिच्नुहोस् वा तान्नुहोस्। तल बिसौनी छान्नुहोस्। पैदल समय सिधा दूरीमा आधारित छ।",
+                "Tap or drag the map. Distances below are straight lines. Choose a stop to check walking paths.",
+                "नक्सामा थिच्नुहोस् वा तान्नुहोस्। तल सिधा दूरी छ। पैदल बाटो खोज्न बिसौनी छान्नुहोस्।",
               )}
         </p>
         {!nearest.length && (
@@ -177,8 +179,9 @@ export function PinPicker({ initial, end, close, pick }: Props) {
             <button type="button" className="pin-choice" key={stop.id} onClick={() => pick(value)}>
               <strong>{name(stop)}</strong>
               <span>
-                {distance(value.metres)} ·{" "}
-                {t(`~${value.minutes} min walk`, `~${value.minutes} मिनेट पैदल`)}
+                {value.metres === 0
+                  ? t("At the pin", "चिन्ह भएकै ठाउँमा")
+                  : `${distance(value.metres)} · ${t(`~${value.minutes} min walk`, `~${value.minutes} मिनेट पैदल`)}`}
               </span>
             </button>
           );

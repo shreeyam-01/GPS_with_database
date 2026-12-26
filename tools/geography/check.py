@@ -15,6 +15,37 @@ def point(p):
     assert west <= x <= east and south <= y <= north, p
 
 
+def check_walks(raw):
+    """Verify the complete graph offline, including shared nodes and tile edges."""
+    tiles = json.loads(raw)
+    assert isinstance(tiles, dict) and tiles
+    nodes = {}
+    edges = 0
+    for key, tile in tiles.items():
+        assert isinstance(tile, list) and tile and all(type(v) is int for v in tile)
+        i = node = x = y = 0
+        while i < len(tile):
+            n = tile[i]
+            i += 1
+            assert n >= 2 and i + 3 * n <= len(tile), key
+            for j in range(n):
+                previous, a, b = node, x, y
+                node += tile[i]
+                x += tile[i + 1]
+                y += tile[i + 2]
+                i += 3
+                point((x / 100000, y / 100000))
+                assert node >= 0 and nodes.setdefault(node, (x, y)) == (x, y)
+                if j:
+                    assert previous != node
+                    assert key == f"{(x+a)//8000},{(y+b)//8000}", key
+                    edges += 1
+    compressed = len(gzip.compress(raw, compresslevel=9, mtime=0))
+    assert len(nodes) > 500_000 and len(raw) <= 6_000_000 and compressed <= 2_000_000
+    print(f"Walks: {len(tiles)} tiles, {len(nodes)} nodes, {edges} edges; "
+          f"{len(raw)} bytes, {compressed} gzip")
+
+
 def check(raw, detail):
     data = json.loads(raw)
     assert set(data) == {"bounds", "roads", "rivers", "water", "parks", "airport", "labels"}
@@ -90,3 +121,4 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run without -O to enable assertions")
     check((PUBLIC / "valley.json").read_bytes(), (PUBLIC / "streets.json").read_bytes())
+    check_walks((PUBLIC.parent / "walking.json").read_bytes())

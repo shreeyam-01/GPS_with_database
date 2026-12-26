@@ -9,6 +9,9 @@ for (const width of [390, 1280]) {
       if (!path.startsWith("/aayo/") || path.includes("/api/") || request.method() !== "GET")
         unexpected.push(path);
     });
+    await page.goto("./ne.html");
+    await page.getByRole("link", { name: /^B21 ·/ }).click();
+    await expect(page.getByRole("heading", { name: "धुलिखेल" })).toBeVisible();
     await page.goto("./");
     await expect(page.locator("li a")).toHaveCount(42);
     await page.locator('a[href$="line=B21"]').click();
@@ -28,6 +31,10 @@ for (const width of [390, 1280]) {
     await saved.getByRole("link", { name: "Ratna Park → Panauti" }).click();
     await expect(saved.locator(".direct-service").first()).toContainText("Usually every");
     await expect(saved.locator(".map-bus")).toHaveCount(0);
+    await saved.getByRole("link", { name: "Fare rules & discounts" }).click();
+    await expect(saved.getByRole("table")).toContainText("Rs 33");
+    await saved.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(saved.locator(".direct-service").first()).toContainText("Usually every");
     expect(unexpected).toEqual([]);
   });
 }

@@ -1,10 +1,12 @@
 import {
   type Arrival,
+  BOARDING_RADIUS,
   type Direction,
   destination,
   type Stop,
   type TrackedVehicle,
   type TransitIndex,
+  upcoming,
 } from "@aayo/transit";
 import {
   BusFront,
@@ -37,12 +39,18 @@ type Props = {
 // Pick a vehicle already in motion on a line serving this area. Prefer
 // one with enough running time to watch before its next simulated dwell.
 function movingNearby(feed: Feed, index: TransitIndex, stop: Stop, filter: Filter) {
-  if (!index.demo || feed.unavailable) return;
+  if (!(index.demo || index.simulation) || feed.unavailable) return;
   const serving = index.serving.get(stop.id) ?? [];
   const lines = new Map(serving.map((l) => [l.route.id, l]));
   let best: { vehicle: TrackedVehicle; bus: boolean; score: number } | undefined;
   for (const v of feed.fresh) {
-    if (!v.simulated || !v.speed || v.offRoute || feed.now - v.recordedAt > 12_000) continue;
+    if (
+      (!index.simulation && !v.simulated) ||
+      !v.speed ||
+      v.offRoute ||
+      feed.now - v.recordedAt > 12_000
+    )
+      continue;
     const line = lines.get(v.routeId);
     if (!line || (filter !== "all" && line.route.mode !== filter)) continue;
     const distance = line.offsets[line.route.stops.indexOf(stop.id)] - v.distance;
@@ -71,7 +79,7 @@ export function StopBoard({
   nearby,
   distance,
 }: Props) {
-  const { t, name, mode, when, time, distance: format } = useLanguage();
+  const { t, name, mode, when, time, frequency, distance: format } = useLanguage();
   const { index } = useNetwork();
   const moving = movingNearby(feed, index, stop, filter);
   const board = feed.board.get(stop.id) ?? [];
@@ -86,21 +94,32 @@ export function StopBoard({
   }
   // GPS coverage can differ by direction. Keep the catalogue useful even
   // before the first device checks in or after a feed interruption.
+  // An inbound GPS fix can help someone waiting at a terminal, but gives
+  // no evidence about whether the driver will make another trip.
+  const incoming = new Map<string, Arrival>();
+  if (!feed.unavailable)
+    for (const v of feed.fresh) {
+      const line = index.lines.get(v.routeId);
+      if (!line || v.offRoute || destination(line, v.direction) !== stop) continue;
+      const last = upcoming(line, v, feed.now).at(-1);
+      if (last?.stop === stop && last.at < (incoming.get(v.routeId)?.at ?? Infinity))
+        incoming.set(v.routeId, last);
+    }
   const untimed = (index.serving.get(stop.id) ?? []).flatMap((line) => {
     if (filter !== "all" && line.route.mode !== filter) return [];
     return ([1, -1] as const).flatMap((direction) => {
       const key = `${line.route.id}:${direction}`;
       const end = destination(line, direction);
       if (end.id === stop.id || groups.has(key)) return [];
-      return [{ key, route: line.route, direction, end }];
+      return [{ key, route: line.route, direction, end, inbound: incoming.get(line.route.id) }];
     });
   });
   return (
     <>
       <div className="stop-head">
-        <h1>{name(stop)}</h1>
+        <h1 tabIndex={-1}>{name(stop)}</h1>
         <div className="muted-info">
-          <span>{t(stop.nameNe, stop.name)}</span>
+          <span lang={t("ne", "en")}>{t(stop.nameNe, stop.name)}</span>
           {distance !== undefined && (
             <button
               className="boarding-help"
@@ -143,7 +162,7 @@ export function StopBoard({
             : t("Routes at this stop", "यो बिसौनीका मार्गहरू")}
         </h2>
         <ModeFilter compact value={filter} onChange={setFilter} />
-        {moving && groups.size > 0 ? (
+        {moving ? (
           <button type="button" className="watch-unit" onClick={() => watch(moving.vehicle)}>
             <CirclePlay />
             {moving.bus ? t("Watch a bus", "बस हेर्नुहोस्") : t("Watch a vehicle", "सवारी हेर्नुहोस्")}
@@ -207,21 +226,40 @@ export function StopBoard({
               {t("Directions without estimates", "समय अनुमान नभएका दिशाहरू")}
             </h2>
           )}
-          {untimed.map(({ key, route, direction, end }) => (
+          {untimed.some(({ inbound }) => inbound) && (
+            <p className="inbound-note">
+              {t(
+                "Inbound vehicles may not return. Check before boarding.",
+                "आइपुग्ने सवारी फर्कने पक्का छैन। चढ्नुअघि सोध्नुहोस्।",
+              )}
+            </p>
+          )}
+          {untimed.map(({ key, route, direction, end, inbound }) => (
             <button
               type="button"
               key={key}
-              className="list-row"
+              className="list-row untimed"
               onClick={() => openRoute(route.id, direction)}
             >
               <Badge route={route} />
               <span className="row-text">
                 <strong>{name(end)}</strong>
                 <small>
-                  {mode(route.mode)} · {t("View stops", "बिसौनी हेर्नुहोस्")}
-                  {route.frequency &&
-                    ` · ${t(`Usually every ${route.frequency.min}–${route.frequency.max} min`, `सामान्यतया ${route.frequency.min}–${route.frequency.max} मिनेटमा`)}`}
+                  {mode(route.mode)} ·{" "}
+                  {route.frequency ? frequency(route.frequency) : t("View stops", "बिसौनी हेर्नुहोस्")}
                 </small>
+                {inbound && (
+                  <small className="inbound">
+                    <span>{inbound.vehicle.name}</span> ·{" "}
+                    {inbound.remaining <= BOARDING_RADIUS
+                      ? t("Inbound · near this terminal", "अन्तिम बिसौनी नजिकै आइपुगेको")
+                      : t(`Inbound · arrives ${time(inbound.at)}`, `आइपुग्ने समय ${time(inbound.at)}`)}
+                    <span className="sr-only">
+                      {" "}
+                      · {t("Departure unconfirmed", "छुट्ने समय पक्का छैन")}
+                    </span>
+                  </small>
+                )}
               </span>
               <ChevronRight className="chevron" />
             </button>

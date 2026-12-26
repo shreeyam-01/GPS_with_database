@@ -1,8 +1,9 @@
 import {
+  BOARDING_RADIUS,
   destination,
   FRESH_MS,
-  type Line,
   type Stop,
+  scheduledUnit,
   type TrackedVehicle,
   upcoming,
 } from "@aayo/transit";
@@ -28,12 +29,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { reveal } from "../focus";
 import { inMap } from "../map/viewport";
 import type { Rides } from "./approaches";
 import { useBoardingHelp } from "./BoardingHelp";
 import {
   Badge,
   Empty,
+  Fare,
   type Favorites,
   icons,
   LoadingVehicles,
@@ -45,17 +48,19 @@ import { useLanguage } from "./language";
 import type { Selection } from "./navigation";
 import { type Feed, useDepartureTimer } from "./network";
 import { ServiceDetails } from "./ServiceDetails";
-import { laterRide, tripEnded } from "./scheduled";
-import { VehicleProgress } from "./VehicleProgress";
+import { tripEnded } from "./scheduled";
+import type { SelectedRide } from "./useTrip";
+import { ReportAge, VehicleProgress } from "./VehicleProgress";
+import { WalkingLeg } from "./WalkingLeg";
+import type { Walk } from "./walk";
 
 type Props = {
   animate: boolean;
   toggleMotion?: () => void;
-  line: Line;
+  ride: SelectedRide;
+  finish?: Walk;
   feed: Feed;
-  vehicle?: TrackedVehicle;
   alternatives?: Rides;
-  missing: boolean;
   selection: Selection;
   favorites: Favorites;
   back: () => void;
@@ -65,11 +70,6 @@ type Props = {
   trackCurrent: (v: TrackedVehicle) => void;
   showLine: (reverse: boolean, keepRide?: boolean) => void;
 };
-
-function reveal(target: HTMLElement | null) {
-  target?.focus({ preventScroll: true });
-  target?.scrollIntoView({ block: "nearest" });
-}
 
 type FocusTarget = RefObject<HTMLElement | null>;
 type RideFocusState =
@@ -162,12 +162,14 @@ function useRideFocus(routeId: string, vehicleId: string | undefined, loading: b
   const waitingAt = useRef<number | undefined>(undefined);
   const fallback = useCallback(() => card.current ?? heading.current, []);
   useLayoutEffect(() => {
-    if (!vehicleId) return;
     return router.subscribe("onRendered", ({ fromLocation }) => {
-      if (fromLocation?.pathname !== "/suggest") return;
-      const from = fromLocation.state.vehicleCard;
-      if (from?.id !== vehicleId || from.routeId !== routeId) return;
-      // The signal may have expired while the rider was writing.
+      const from = fromLocation?.state.vehicleCard;
+      const suggestion =
+        fromLocation?.pathname === "/suggest" &&
+        from?.id === vehicleId &&
+        from?.routeId === routeId;
+      if (!fromLocation?.state.fromRider && !suggestion) return;
+      // The signal may have expired while the rider was away.
       reveal(fallback());
       if (loading) waitingAt.current = heading.current?.closest(".panel-body")?.scrollTop;
     });
@@ -190,11 +192,10 @@ function useRideFocus(routeId: string, vehicleId: string | undefined, loading: b
 export function LineDetails({
   animate,
   toggleMotion,
-  line,
+  ride,
+  finish,
   feed,
-  vehicle,
   alternatives,
-  missing,
   selection,
   favorites,
   back,
@@ -204,15 +205,12 @@ export function LineDetails({
   trackCurrent,
   showLine,
 }: Props) {
-  const { t, mode, name, changeAt, money, when, time } = useLanguage();
+  const { t, mode, name, changeAt, when, time } = useLanguage();
   const [list, setList] = useState(false);
   const [earlier, setEarlier] = useState(false);
-  // A detour can cross the line in either direction. Keep the selected
-  // terminal and both stops until a usable fix confirms the current run.
-  const matched = vehicle?.offRoute ? undefined : vehicle;
+  const { line, vehicle, matched, scheduled, direction, traffic } = ride;
+  const missing = Boolean(selection.vehicle && !vehicle);
   const unknownDirection = vehicle?.offRoute && selection.reverse === undefined;
-  const scheduled = laterRide(selection, matched, feed.board, feed.now);
-  const direction = scheduled?.direction ?? matched?.direction ?? (selection.reverse ? -1 : 1);
   const route = line.route;
   const { heading, card, fallback } = useRideFocus(route.id, selection.vehicle, feed.loading);
   const changeButton = useRef<HTMLButtonElement>(null);
@@ -245,13 +243,33 @@ export function LineDetails({
   // The planned change stays useful after this vehicle moves on, turns at
   // its terminal or loses GPS. Only show an arrival while it's still ahead.
   const start = line.stops.findIndex((s) => s.id === selection.boarding);
+  const end = line.stops.findIndex((s) => s.id === selection.alight);
   const reverse = selection.reverse ?? direction === -1;
   const target =
-    start >= 0
-      ? line.stops.find((s, i) => s.id === selection.alight && (reverse ? i < start : i > start))
-      : undefined;
+    start >= 0 && end >= 0 && (reverse ? end < start : end > start) ? line.stops[end] : undefined;
   const alight = !ended && target && times.has(target.id) ? target : undefined;
   const alightAt = alight && times.get(alight.id);
+  // Count only the remaining stops of the chosen run. While the vehicle is
+  // still approaching the boarding point, the rider hasn't started this leg.
+  const underway =
+    target &&
+    matched &&
+    !scheduled &&
+    !ended &&
+    !stale &&
+    !feed.unavailable &&
+    !boarding &&
+    (scheduledUnit(matched) ||
+      (matched.distance - line.offsets[start]) * direction > BOARDING_RADIUS);
+  const remaining = alight && underway ? current.findIndex((p) => p.stop === alight) + 1 : 0;
+  // A moving fix can lose its arrival estimate just 5 m past the stop.
+  // Keep the proximity warning through GPS drift, without restoring an ETA.
+  const gap = underway ? (line.offsets[end] - matched.distance) * direction : undefined;
+  const nearAlight =
+    gap !== undefined &&
+    Math.abs(gap) <= BOARDING_RADIUS &&
+    (remaining === 1 || (matched && !scheduledUnit(matched) && !alight));
+  const passedTarget = target && !alight && gap !== undefined && gap < -BOARDING_RADIUS;
   // A vehicle card follows the rider to the next change. Without a timed
   // ride, a tap on an interchange opens the route starting at that change.
   const boardingChange =
@@ -260,14 +278,26 @@ export function LineDetails({
   const change = selection.vehicle
     ? (alightingChange ?? boardingChange)
     : (boardingChange ?? alightingChange);
-  const instruction = alight && alightAt !== undefined && (
+  const instruction = target && (alight || nearAlight) && (
     <p className="alight-selection">
       <strong>
-        {alight.id === selection.to
-          ? `${t("Get off at", "ओर्लने बिसौनी")} ${name(alight)}`
-          : changeAt(alight)}
+        {target.id === selection.to
+          ? `${t("Get off at", "ओर्लने बिसौनी")} ${name(target)}`
+          : changeAt(target)}
       </strong>{" "}
-      <span className="whitespace-nowrap">· {time(alightAt)}</span>
+      {alightAt !== undefined && <span className="whitespace-nowrap">· {time(alightAt)}</span>}
+      {(nearAlight || remaining > 0) && (
+        <span className="stops-left" aria-live="polite">
+          {nearAlight
+            ? t(
+                "Near your stop · wait for a full stop",
+                "बिसौनी नजिकै छ · सवारी रोकिएपछि मात्र ओर्लनुहोस्",
+              )
+            : remaining === 1
+              ? t("Next stop · prepare to get off", "अर्को बिसौनीमा ओर्लन तयार हुनुहोस्")
+              : t(`${remaining} stops left`, `अझै ${remaining} बिसौनी`)}
+        </span>
+      )}
     </p>
   );
   const onward = onContinue && change && change.id !== selection.from && (
@@ -384,7 +414,7 @@ export function LineDetails({
             </strong>
             <span className="flex shrink-0 items-center gap-1.5">
               <Radio />
-              {t(`${Math.floor(age / 1000)}s ago`, `${Math.floor(age / 1000)} सेकेन्ड अघि`)}
+              <ReportAge clock={feed.clock} recordedAt={vehicle.recordedAt} />
             </span>
           </div>
           {boarding && (
@@ -404,6 +434,11 @@ export function LineDetails({
             </div>
           )}
           {onward || instruction}
+          {passedTarget && (
+            <p role="status" className="warning">
+              {t(`Vehicle has passed ${name(target)}.`, `सवारीले ${name(target)} पार गरिसक्यो।`)}
+            </p>
+          )}
           {!inMap(vehicle.point) && (
             <p className="warning" role="status">
               {t(
@@ -470,7 +505,7 @@ export function LineDetails({
                 {animate ? t("Pause motion", "चाल रोक्नुहोस्") : t("Resume motion", "चाल देखाउनुहोस्")}
               </button>
             )}
-            {vehicle.suggestionBox && (
+            {feed.online && vehicle.suggestionBox && (
               <Link
                 to="/suggest"
                 search={{ vehicle: vehicle.id, box: vehicle.suggestionBox, poster: undefined }}
@@ -503,17 +538,24 @@ export function LineDetails({
         </div>
       )}
       {!vehicle && onward}
+      {finish && target === finish.stop && finish.metres > 0 && (
+        <div className="walk-summary">
+          <WalkingLeg value={finish} end />
+          {alightAt !== undefined && !finish.checking && (
+            <p>
+              {t("Reach your destination around", "गन्तव्यमा पुग्ने अनुमानित समय")}{" "}
+              {time(alightAt + finish.minutes * 60000)}
+            </p>
+          )}
+        </div>
+      )}
       <p className="line-meta">
         {mode(route.mode)} <span>·</span> {t(`${stops.length} stops`, `${stops.length} बिसौनी`)}{" "}
-        <span>·</span> {(line.length / 1000).toFixed(1)} km <span>·</span> {money(route.fare)}
+        <span>·</span> {(line.length / 1000).toFixed(1)} km <span>·</span>{" "}
+        <Fare amount={route.fare} />
       </p>
       {!missing && !unknownDirection && (
-        <ServiceDetails
-          key={`${route.id}:${direction}`}
-          line={line}
-          units={units}
-          direction={direction}
-        />
+        <ServiceDetails key={`${route.id}:${direction}`} route={route} sections={traffic} />
       )}
       <div className="segmented">
         <button type="button" ref={stopsButton} aria-pressed={!list} onClick={() => setList(false)}>

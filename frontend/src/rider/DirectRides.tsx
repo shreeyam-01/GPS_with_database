@@ -9,7 +9,7 @@ import {
 import { BusFront, ChevronDown, ChevronRight, ChevronUp, X } from "lucide-react";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { BoardingHelp } from "./BoardingHelp";
-import { Badge, icons } from "./common";
+import { Badge, Fare, icons } from "./common";
 import { useLanguage } from "./language";
 import { type Feed, useNetwork } from "./network";
 import { Modal, Results } from "./Search";
@@ -26,7 +26,7 @@ type Props = {
 export function DirectRides({ service, recommended, now, loading, onRide, onLine }: Props) {
   const { line, from, direction, stops, rideSeconds, rides } = service;
   const { route } = line;
-  const { t, mode, name, min, money, when, time } = useLanguage();
+  const { t, mode, name, min, when, time, frequency } = useLanguage();
   const [expanded, setExpanded] = useState(false);
   const Icon = icons[route.mode];
   const first = rides.slice(0, 2);
@@ -82,16 +82,9 @@ export function DirectRides({ service, recommended, now, loading, onRide, onLine
           <small>
             {mode(route.mode)} · {t(stops === 1 ? "1 stop" : `${stops} stops`, `${stops} बिसौनी`)}
             {" · "}
-            {min(Math.ceil(rideSeconds / 60))} · {money(route.fare)}
+            {min(Math.ceil(rideSeconds / 60))} · <Fare amount={route.fare} />
           </small>
-          {!rides.length && route.frequency && (
-            <small>
-              {t(
-                `Usually every ${route.frequency.min}–${route.frequency.max} min`,
-                `सामान्यतया ${route.frequency.min}–${route.frequency.max} मिनेटमा`,
-              )}
-            </small>
-          )}
+          {!rides.length && route.frequency && <small>{frequency(route.frequency)}</small>}
         </span>
         <ChevronRight className="chevron" />
       </button>

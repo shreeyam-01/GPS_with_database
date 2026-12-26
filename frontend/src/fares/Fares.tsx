@@ -1,7 +1,9 @@
 import { BusFront, IdCard, ReceiptText } from "lucide-react";
-import { type Back, Page } from "../account/Page";
+import { Page } from "../account/Page";
+import { focusHeading } from "../focus";
+import { useOnline } from "../online";
+import { useRiderBack } from "../rider/GuideLink";
 import { useLanguage } from "../rider/language";
-import { focusHeading } from "../suggestions/links";
 import "./fares.css";
 
 // Bagmati Gazette, 2082/12/27, items 1 and 6. See docs/fares.md for the electric tariff.
@@ -117,13 +119,15 @@ function Concessions() {
   );
 }
 
-export default function Fares({ back }: { back?: Back }) {
+export default function Fares() {
   const { t } = useLanguage();
+  const back = useRiderBack();
+  const online = useOnline();
   return (
     <Page back={back}>
       <article className="account-card fare-guide">
         <div>
-          <h1 tabIndex={-1} ref={typeof back === "function" ? focusHeading : undefined}>
+          <h1 tabIndex={-1} ref={focusHeading}>
             {t("Fares and discounts", "भाडादर र छुट")}
           </h1>
           <p>
@@ -132,11 +136,39 @@ export default function Fares({ back }: { back?: Back }) {
               "आयोको यात्रा योजनामा देखिने भाडा नमुनाका लागि मात्र हो। तिर्नुअघि बसमा हालको भाडा सूची हेर्नुहोस्।",
             )}
           </p>
+          {!online && (
+            <p role="status">
+              {t(
+                "Offline · Connect to open the official notices.",
+                "अफलाइन · आधिकारिक सूचना खोल्न इन्टरनेट जोड्नुहोस्।",
+              )}
+            </p>
+          )}
         </div>
         <div className="fare-columns">
           <ValleyFares />
           <Concessions />
         </div>
+        <section>
+          <h2>
+            <BusFront aria-hidden="true" />
+            {t("Night buses", "रात्रि बस")}
+          </h2>
+          <p>
+            {t(
+              "Sajha Yatayat and local municipalities announced two night routes: Lagankhel–Budhanilkantha and Thankot–Tribhuvan Airport. Change at New Road. The April 2026 notice lists about every 20 minutes from 8 to 11 pm. Check tonight’s buses in Sajha Plus or call before leaving.",
+              "साझा यातायात र स्थानीय तहले लगनखेल–बूढानीलकण्ठ र थानकोट–त्रिभुवन विमानस्थल गरी दुई रात्रि रुट घोषणा गरेका छन्। न्युरोडमा बस फेर्न सकिन्छ। अप्रिल २०२६ को सूचनाअनुसार राति ८ देखि ११ बजेसम्म करिब २० मिनेटमा बस चल्छन्। आजको सेवा साझा प्लसमा हेर्नुहोस् वा निस्कनुअघि फोन गर्नुहोस्।",
+            )}
+          </p>
+          <div className="fare-links">
+            <a href="https://sajhayatayat.com.np/sajha-yatayat-night-buses-safer-smarter-late-night-travel/">
+              {t("Sajha night service notice", "साझाको रात्रि सेवा सूचना")}
+            </a>
+            <a href="tel:+97715452686">
+              {t("Check service: 01-5452686", "सेवा बुझ्नुहोस्: ०१-५४५२६८६")}
+            </a>
+          </div>
+        </section>
         <section>
           <h2>
             <ReceiptText aria-hidden="true" />

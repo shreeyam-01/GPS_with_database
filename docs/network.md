@@ -16,6 +16,45 @@ Patan refers to the hospital area, and Bhaktapur is on the approach from
 Suryabinayak. Coordinates are WGS84 `[longitude, latitude]`. Reverse the
 ordered stops and shape together for the return trip.
 
+## Local practice corridors
+
+The [shared local service](simulation.md#shared-local-service) adds six
+bidirectional lines and one stop area to the pilot, bringing the total to
+**48 lines and 210 stops**. The public preview and standalone demo retain
+the 42-line pilot. The [corridor builder](../backend/src/corridors.ts)
+joins existing road shapes at common stops. Local identifiers, fleet mix,
+intervals, fares and both directions of service are examples.
+
+| Code | Endpoints | Basis for the example |
+| --- | --- | --- |
+| J1 | Lagankhel – Gongabu Bus Park | [Sajha short route 1](https://sajhayatayat.com.np/short-routes/), via Pulchowk, Jamal and Maharajgunj |
+| J2 | Lagankhel – Budhanilkantha | Sajha short route 2, via Jamal and Hattigauda |
+| J4 | Lamatar – Ratna Park | Sajha short route 4, via Lubhu, Gwarko and Lagankhel |
+| M10 | Ratna Park – Thankot | OSM microbus relations [2988835](https://www.openstreetmap.org/relation/2988835) and [2988836](https://www.openstreetmap.org/relation/2988836) |
+| T3 | Koteshwor – Ratna Park | OSM tempo relation [2277212](https://www.openstreetmap.org/relation/2277212) |
+| S11 | Ratna Park – Kamal Binayak | OSM bus relation [2909799](https://www.openstreetmap.org/relation/2909799), tagged Bhaktapur Minibus Samiti |
+
+Sajha describes itself as a cooperative public transport organisation.
+The published list also names Godawari–Ratna Park and Lele–Jamal
+(similar endpoints to B18 and B17), Thankot–Airport, Thankot–Budhanilkantha
+and Bungamati–Jamal. No operator feed, separate government-operated
+timetable or current dispatch for these corridors was verified. See also
+the [municipal night service announcement](fares.md#night-service).
+
+Published sequences and the examples differ. For instance J1 and J2 use
+the pilot's Thapathali–Sundhara section and omit stops such as Harihar
+Bhawan. J4 takes the shorter NAC–Ratna Park approach. M10 uses
+`kalanki-junction`, separate from the Ring Road stop, so the model cannot
+silently transfer riders across the junction. Field-check entrances,
+one-way streets, actual stopping places and each direction before use.
+
+Across Nepal, the [1 January 2026 extract](geography.md#rebuild) contains
+55 `route=bus`, 11 `route=microbus` and nine `route=tempo` relations, including
+[Ratna Park–Panauti](https://www.openstreetmap.org/relation/2988891) and
+[Ratna Park–Dhulikhel](https://www.openstreetmap.org/relation/2988993).
+Relations may cover a single direction, overlap or be obsolete. These are
+historical references. The number of operating routes remains unverified.
+
 ## Where to board
 
 A **route** fixes the vehicle type, path, stop order and terminals. A vehicle

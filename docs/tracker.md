@@ -46,11 +46,12 @@ exposed token. Never put a credential in a URL or save it in the browser.
 ## Readings and privacy
 
 The browser supplies location and may use sources besides GPS. Aayo sends
-the device ID, coordinates, reading time, speed and heading to
+the device ID, coordinates, reported accuracy, reading time, speed and heading to
 `/api/telemetry` at most once every five seconds. Only fresh readings within
 the Kathmandu service area with reported accuracy of 30 m or better
 qualify. Missing motion data needs two readings showing movement beyond
-their uncertainty.
+their uncertainty. If the server rejects a weak reading or implausible jump,
+the sender discards the sample and waits for reliable motion again.
 
 At zero speed a phone may report a heading of 0° even when the vehicle
 arrived from the north. The sender waits for movement to establish the

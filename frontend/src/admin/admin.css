@@ -110,6 +110,18 @@
     width: min(1120px, 100% - 2 * var(--pad));
     margin-inline: auto;
   }
+  & .aa-worker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+    & div {
+      flex: 1 1 300px;
+    }
+  }
   & header {
     background: white;
     border-bottom: 1px solid var(--line);

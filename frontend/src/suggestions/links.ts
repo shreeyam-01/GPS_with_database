@@ -20,10 +20,6 @@ export function useVehicleCard(vehicle: string, box: string) {
   };
 }
 
-export function focusHeading(element: HTMLHeadingElement | null) {
-  element?.focus({ preventScroll: true });
-}
-
 export function suggestionLink(vehicle: string, box: string, poster = false) {
   return `/suggest?${new URLSearchParams({ vehicle, box, ...(poster ? { poster: "1" } : {}) })}`;
 }

@@ -63,11 +63,13 @@ export function accountSearch({ next }: Record<string, unknown>): { next?: strin
 }
 
 export function useNavigation() {
-  const tab = useLocation({ select: (location) => location.pathname }) as Tab;
-  const selection = useSearch({ from: "/rider" });
+  const tab = useLocation({ select: (location) => location.pathname });
+  const selection = useSearch({ from: "/trip/rider" });
   const navigate = useNavigate();
   function go(to: Tab, search: Selection = {}, replace = false) {
     void navigate({ to, search, replace });
   }
-  return { tab, selection, go };
+  // During navigation the old route can already see /fares or /suggest.
+  // Never pass such a transition to the map as a new rider selection.
+  return isRiderTab(tab) ? { tab, selection, go } : null;
 }

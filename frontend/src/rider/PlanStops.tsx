@@ -1,5 +1,5 @@
 import { directStops, type Stop } from "@aayo/transit";
-import { LocateFixed, MapPinned } from "lucide-react";
+import { LocateFixed, MapPin, MapPinned } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useAccount } from "./account";
 import { StopRow } from "./common";
@@ -12,11 +12,12 @@ type Props = {
   to?: Stop;
   pick: (stop: Stop, direct: boolean) => void;
   pickMap?: () => void;
+  pin: () => void;
   locate: () => void;
 };
 
 /** Keep browsing available without a keyboard, location permission or a feed. */
-export function PlanStops({ from, to, pick, pickMap, locate }: Props) {
+export function PlanStops({ from, to, pick, pickMap, pin, locate }: Props) {
   const { preferences } = useAccount();
   const { network, index } = useNetwork();
   const { t, ne, name } = useLanguage();
@@ -58,10 +59,16 @@ export function PlanStops({ from, to, pick, pickMap, locate }: Props) {
             {t("Find my nearest stop", "मेरो नजिकको बिसौनी")}
           </button>
         )}
+        <button type="button" className="quiet" onClick={pin} aria-haspopup="dialog">
+          <MapPin />
+          {from
+            ? t("Pin your destination", "गन्तव्य छान्नुहोस्")
+            : t("Pin your starting point", "सुरु गर्ने ठाउँ छान्नुहोस्")}
+        </button>
         {pickMap ? (
           <button type="button" className="quiet" onClick={pickMap}>
             <MapPinned />
-            {t("Pick on map", "नक्सामा छान्नुहोस्")}
+            {t("Pick a stop on map", "नक्सामा बिसौनी छान्नुहोस्")}
           </button>
         ) : (
           <span>{t("Or tap a stop on the map", "वा नक्सामा बिसौनी थिच्नुहोस्")}</span>

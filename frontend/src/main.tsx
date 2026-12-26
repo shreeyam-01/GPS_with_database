@@ -4,31 +4,97 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  type ErrorComponentProps,
   Navigate,
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { lazy, StrictMode, Suspense } from "react";
+import { type ComponentType, lazy, StrictMode, Suspense, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { focusHeading } from "./focus";
+import { useOnline } from "./online";
 import { client } from "./queries";
 import { AccountProvider, useAccount } from "./rider/account";
+import { useRiderBack } from "./rider/GuideLink";
 import { LanguageProvider, useLanguage } from "./rider/language";
 import { accountSearch, parameters, parseSearch, stringifySearch } from "./rider/navigation";
 import { Loader, NetworkProvider, useNetwork } from "./rider/network";
 import { Rider } from "./rider/Rider";
+import { RiderLayout } from "./rider/RiderLayout";
 import { riderTabs } from "./rider/tabs";
-import { preview } from "./site";
-import { focusHeading, suggestionSearch, useVehicleCard } from "./suggestions/links";
+import { pageLink, preview } from "./site";
+import { suggestionSearch, useVehicleCard } from "./suggestions/links";
 import "./index.css";
 
-const Admin = lazy(() => import("./admin/Admin"));
-const AccountPage = lazy(() => import("./account/AccountPage"));
-const Tracker = lazy(() => import("./tracker/Tracker"));
-const Inbox = lazy(() => import("./suggestions/Inbox"));
-const Suggest = lazy(() => import("./suggestions/Suggest"));
-const Community = lazy(() => import("./community/Community"));
-const Fares = lazy(() => import("./fares/Fares"));
-const Offline = lazy(() => import("./offline/Offline"));
+// React.lazy also caches a rejected download. Keep the wrapper stable for
+// this visit, above Suspense, so reopening the page or resetting its error
+// boundary can retry the import without reloading the rider's trip.
+type PageLoader<P = object> = () => Promise<{ default: ComponentType<P> }>;
+
+function usePage<P>(load: PageLoader<P>) {
+  const [Page] = useState(() => lazy(load));
+  return Page;
+}
+
+function LoadError({
+  retry,
+  back,
+  suggestion,
+}: {
+  retry: () => void;
+  back?: () => void;
+  suggestion?: boolean;
+}) {
+  const { t } = useLanguage();
+  const online = useOnline();
+  return (
+    <main className="message">
+      <h1 tabIndex={-1} ref={focusHeading}>
+        {suggestion
+          ? t("Couldn’t open the suggestion form", "सुझाव फारम खोल्न सकिएन")
+          : t("Couldn’t open this page", "यो पृष्ठ खोल्न सकिएन")}
+      </h1>
+      {online ? (
+        <button type="button" className="primary" onClick={retry}>
+          {t("Try again", "फेरि प्रयास गर्नुहोस्")}
+        </button>
+      ) : (
+        <p>{t("Reconnect to try again.", "फेरि प्रयास गर्न इन्टरनेट जोड्नुहोस्।")}</p>
+      )}
+      {back ? (
+        <button type="button" className="min-h-11 font-semibold text-accent" onClick={back}>
+          {suggestion ? t("Back to vehicle", "सवारीमा फर्कनुहोस्") : t("Back", "पछाडि")}
+        </button>
+      ) : (
+        <a href={pageLink("/")}>{t("Return to the map", "नक्सामा फर्कनुहोस्")}</a>
+      )}
+    </main>
+  );
+}
+
+function PageError({ reset }: ErrorComponentProps) {
+  return <LoadError retry={reset} back={useRiderBack()} />;
+}
+
+function Guide({ load }: { load: PageLoader }) {
+  const Page = usePage(load);
+  const back = useRiderBack();
+  return (
+    <Suspense fallback={<Loader back={back} />}>
+      <Page />
+    </Suspense>
+  );
+}
+
+function Account({ next }: { next?: string }) {
+  const AccountPage = usePage(() => import("./account/AccountPage"));
+  const back = useRiderBack();
+  return (
+    <Suspense fallback={<Loader back={back} />}>
+      <AccountPage next={next ?? "/"} />
+    </Suspense>
+  );
+}
 
 const root = createRootRoute({
   component: () => (
@@ -36,15 +102,15 @@ const root = createRootRoute({
       <Outlet />
     </NetworkProvider>
   ),
-  errorComponent: () => (
-    <main className="message">
-      <h1>Couldn’t open this page</h1>
-      <a href="/">Return to the map</a>
-    </main>
-  ),
+  errorComponent: PageError,
+});
+const trip = createRoute({
+  getParentRoute: () => root,
+  id: "trip",
+  component: RiderLayout,
 });
 const rider = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => trip,
   id: "rider",
   component: Rider,
   validateSearch: parameters,
@@ -54,33 +120,16 @@ const routes = createRoute({ getParentRoute: () => rider, path: riderTabs.routes
 const plan = createRoute({ getParentRoute: () => rider, path: riderTabs.plan });
 const saved = createRoute({ getParentRoute: () => rider, path: riderTabs.saved });
 const suggest = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => trip,
   path: "/suggest",
   validateSearch: suggestionSearch,
-  errorComponent: function SuggestionError() {
-    const { t } = useLanguage();
+  errorComponent: function SuggestionError({ reset }) {
     const { vehicle, box } = suggest.useSearch();
     const back = useVehicleCard(vehicle, box)?.back;
-    return (
-      <main className="message">
-        <h1 tabIndex={-1} ref={focusHeading}>
-          {t("Couldn’t open the suggestion form", "सुझाव फारम खोल्न सकिएन")}
-        </h1>
-        <p>{t("Check your connection and try again.", "इन्टरनेट जाँचेर फेरि प्रयास गर्नुहोस्।")}</p>
-        <button type="button" className="primary" onClick={() => window.location.reload()}>
-          {t("Try again", "फेरि प्रयास गर्नुहोस्")}
-        </button>
-        {back ? (
-          <button type="button" className="min-h-11 font-semibold text-accent" onClick={back}>
-            {t("Back to vehicle", "सवारीमा फर्कनुहोस्")}
-          </button>
-        ) : (
-          <a href="/">{t("Open the map", "नक्सा खोल्नुहोस्")}</a>
-        )}
-      </main>
-    );
+    return <LoadError retry={reset} back={back} suggestion />;
   },
   component: function Suggestion() {
+    const Suggest = usePage(() => import("./suggestions/Suggest"));
     const search = suggest.useSearch();
     const source = useVehicleCard(search.vehicle, search.box);
     return (
@@ -94,6 +143,7 @@ const inbox = createRoute({
   getParentRoute: () => root,
   path: "/inbox",
   component: function PrivateInbox() {
+    const Inbox = usePage(() => import("./suggestions/Inbox"));
     const { session, loading } = useAccount();
     if (loading) return <Loader />;
     if (!session?.user) return <Navigate to="/login" search={{ next: "/inbox" }} replace />;
@@ -107,42 +157,34 @@ const inbox = createRoute({
 const tracker = createRoute({
   getParentRoute: () => root,
   path: "/tracker",
-  component: () => (
-    <Suspense fallback={<Loader />}>
-      <Tracker />
-    </Suspense>
-  ),
+  component: function Sender() {
+    const Tracker = usePage(() => import("./tracker/Tracker"));
+    return (
+      <Suspense fallback={<Loader />}>
+        <Tracker />
+      </Suspense>
+    );
+  },
 });
 const login = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => trip,
   path: "/login",
   validateSearch: accountSearch,
-  component: function SignIn() {
-    const { next } = login.useSearch();
-    return (
-      <Suspense fallback={<Loader />}>
-        <AccountPage next={next ?? "/"} />
-      </Suspense>
-    );
-  },
+  errorComponent: PageError,
+  component: () => <Account next={login.useSearch().next} />,
 });
 const account = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => trip,
   path: "/account",
   validateSearch: accountSearch,
-  component: function Account() {
-    const { next } = account.useSearch();
-    return (
-      <Suspense fallback={<Loader />}>
-        <AccountPage next={next ?? "/"} />
-      </Suspense>
-    );
-  },
+  errorComponent: PageError,
+  component: () => <Account next={account.useSearch().next} />,
 });
 const admin = createRoute({
   getParentRoute: () => root,
   path: "/admin",
   component: function Portal() {
+    const Admin = usePage(() => import("./admin/Admin"));
     const { network } = useNetwork();
     const { session, loading } = useAccount();
     if (loading) return <Loader />;
@@ -164,57 +206,53 @@ const admin = createRoute({
   },
 });
 const contribute = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => trip,
   path: "/contribute",
-  component: () => (
-    <Suspense fallback={<Loader />}>
-      <Community />
-    </Suspense>
-  ),
+  errorComponent: PageError,
+  component: () => <Guide load={() => import("./community/Community")} />,
 });
 const contributions = createRoute({
   getParentRoute: () => root,
   path: "/contributions",
-  component: () => (
-    <Suspense fallback={<Loader />}>
-      <Community review />
-    </Suspense>
-  ),
+  component: function Reports() {
+    const Community = usePage(() => import("./community/Community"));
+    return (
+      <Suspense fallback={<Loader />}>
+        <Community review />
+      </Suspense>
+    );
+  },
 });
 const fares = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => trip,
   path: "/fares",
-  component: () => (
-    <Suspense fallback={<Loader />}>
-      <Fares />
-    </Suspense>
-  ),
+  errorComponent: PageError,
+  component: () => <Guide load={() => import("./fares/Fares")} />,
 });
 const offline = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => trip,
   path: "/offline",
-  component: () => (
-    <Suspense fallback={<Loader />}>
-      <Offline />
-    </Suspense>
-  ),
+  errorComponent: PageError,
+  component: () => <Guide load={() => import("./offline/Offline")} />,
 });
 const router = createRouter({
   history: preview ? createHashHistory() : undefined,
   parseSearch,
   stringifySearch,
   routeTree: root.addChildren([
-    rider.addChildren([map, routes, plan, saved]),
+    trip.addChildren([
+      rider.addChildren([map, routes, plan, saved]),
+      login,
+      account,
+      suggest,
+      contribute,
+      fares,
+      offline,
+    ]),
     admin,
-    login,
-    account,
     tracker,
-    suggest,
     inbox,
-    contribute,
     contributions,
-    fares,
-    offline,
   ]),
 });
 if (preview)
@@ -236,10 +274,12 @@ declare module "@tanstack/react-router" {
 
 const element = document.getElementById("root");
 if (!element) throw new Error("Missing application root");
+// Read the router's initial query so guide links also work in the hash-based preview.
+const lang = new URLSearchParams(router.history.location.search).get("lang");
 createRoot(element).render(
   <StrictMode>
     <QueryClientProvider client={client}>
-      <AccountProvider>
+      <AccountProvider guideLanguage={lang === "ne" || lang === "en" ? lang : undefined}>
         <LanguageProvider>
           <RouterProvider router={router} />
         </LanguageProvider>

@@ -5,8 +5,12 @@ export type Size = { width: number; height: number; clearTop?: boolean };
 export type Camera = { x: number; y: number; scale: number };
 export type XY = { x: number; y: number };
 
+const center: Point = [85.325, 27.7];
 export function world([lon, lat]: Point): XY {
-  return { x: (lon - 85.325) * METRES_X, y: (27.7 - lat) * METRES_Y };
+  return { x: (lon - center[0]) * METRES_X, y: (center[1] - lat) * METRES_Y };
+}
+export function coordinates({ x, y }: XY): Point {
+  return [center[0] + x / METRES_X, center[1] - y / METRES_Y];
 }
 export function screen(point: Point, view: Camera, size: Size): XY {
   const { x, y } = world(point);
@@ -55,10 +59,16 @@ function bounds(points: Point[]) {
 }
 
 /** Reserve a strip below the line for map attribution, even on a short preview. */
-export function preview(shape: Point[], size: Size, bay?: Point, padding = 18): Camera {
+export function preview(
+  shape: Point[],
+  size: Size,
+  bay?: Point,
+  padding = 18,
+  maxScale = bay ? 1.4 : 0.45,
+): Camera {
   const { left, right, top, bottom } = bounds(bay ? [bay] : shape);
   const scale = Math.min(
-    bay ? 1.4 : 0.45,
+    maxScale,
     Math.max(1, size.width - 2 * padding) / Math.max(1, right - left),
     Math.max(1, size.height - 24 - 2 * padding) / Math.max(1, bottom - top),
   );

@@ -1,5 +1,6 @@
 import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { useState } from "react";
+import { useOnline } from "../online";
 import { useLanguage } from "../rider/language";
 
 export function Password({
@@ -67,6 +68,7 @@ const errors: Record<string, string> = {
 
 export function useAction() {
   const { t } = useLanguage();
+  const online = useOnline();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const [success, setSuccess] = useState("");
@@ -75,7 +77,7 @@ export function useAction() {
     setSuccess("");
   }
   async function run(action: () => Promise<void>, message = "") {
-    if (busy) return;
+    if (busy || !online) return;
     reset();
     setBusy(true);
     try {
@@ -91,7 +93,11 @@ export function useAction() {
       setBusy(false);
     }
   }
-  const feedback = failure ? (
+  const feedback = !online ? (
+    <p role="status" className="rounded-xl bg-soft p-3">
+      {t("Reconnect to use your account.", "खाता प्रयोग गर्न इन्टरनेट जोड्नुहोस्।")}
+    </p>
+  ) : failure ? (
     <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">
       {t(failure, errors[failure] ?? failure)}
     </p>
@@ -100,5 +106,5 @@ export function useAction() {
       {success}
     </p>
   ) : null;
-  return { run, busy, feedback, reset };
+  return { run, busy, online, feedback, reset };
 }

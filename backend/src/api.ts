@@ -1,10 +1,12 @@
 import { type Network, SNAPSHOT_CACHE_MS } from "@aayo/transit";
 import { Hono } from "hono";
+import { z } from "zod";
 import { protectAdmin } from "./auth";
 import { communityRoutes } from "./community";
 import type { Settings } from "./config";
 import { Problem } from "./errors";
 import type { FleetStore } from "./fleet";
+import type { PracticeWorker } from "./practice";
 import { jsonResource } from "./responses";
 import { suggestionRoutes } from "./suggestions";
 import {
@@ -30,6 +32,7 @@ export function createApi(
   config: Settings,
   clock = Date.now,
   maintenanceReady = () => true,
+  worker?: PracticeWorker,
 ) {
   const app = new Hono();
   app.use("*", async (c, next) => {
@@ -41,9 +44,10 @@ export function createApi(
     );
     c.header("Permissions-Policy", "geolocation=(self), microphone=(), camera=()");
     await next();
+    if (worker && c.req.method !== "GET" && c.req.path !== "/api/telemetry") worker.sync();
   });
   app.onError((err, c) => {
-    if (err instanceof Problem) return c.json({ message: err.message }, err.status);
+    if (err instanceof Problem) return c.json({ message: err.message, code: err.code }, err.status);
     console.error("Request failed", c.req.method, err.name);
     return c.json({ message: "The service could not complete this request." }, 500);
   });
@@ -55,6 +59,7 @@ export function createApi(
     demo: store.network.demo,
     source: store.network.source,
     version: store.network.version,
+    simulation: store.network.simulation,
   };
   const catalogue = jsonResource(network);
   let cached: { at: number; revision: number; send: ReturnType<typeof jsonResource> } | undefined;
@@ -66,7 +71,10 @@ export function createApi(
         store.db.query<{ demo: number }, []>("SELECT demo FROM settings WHERE singleton=1").get()
           ?.demo === Number(config.demo)
       ) {
-        return c.json({ status: "ok", mode: config.demo ? "demo" : "live" });
+        return c.json({
+          status: "ok",
+          mode: config.practice ? "practice" : config.demo ? "demo" : "live",
+        });
       }
     } catch {
       // A failed read and an invalid mode expose the same public response.
@@ -121,7 +129,18 @@ export function createApi(
     store.pairing.stop(deviceId, token);
     return c.json({ ok: true });
   });
-  app.get("/api/admin/fleet", (c) => jsonResource(store.fleet(clock()), "no-store")(c));
+  app.get("/api/admin/fleet", (c) => jsonResource((worker ?? store).fleet(clock()), "no-store")(c));
+  if (worker) {
+    app.put("/api/admin/worker", async (c) => {
+      const { enabled } = await jsonBody(c, z.strictObject({ enabled: z.boolean() }));
+      worker.set(enabled);
+      return c.json(worker.status());
+    });
+    app.post("/api/admin/vehicles/:id/simulate", async (c) => {
+      await jsonBody(c, z.strictObject({}));
+      return c.json(worker.add(c.req.param("id"), clock(), c.req.header("If-Match")), 201);
+    });
+  }
   app.post("/api/admin/vehicles", async (c) => {
     store.saveVehicle(await jsonBody(c, vehicleInput), true, clock());
     return c.json({ ok: true }, 201);

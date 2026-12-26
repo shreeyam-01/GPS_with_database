@@ -18,6 +18,7 @@ import { type Clock, serverNow } from "../clock";
 import { icons } from "../rider/common";
 import { useLanguage } from "../rider/language";
 import { useNetwork } from "../rider/network";
+import type { TrafficSections } from "../traffic";
 import { paintLabels, path, placeStopNames, setup } from "./geography";
 import { useGestures } from "./gestures";
 import { fitDirect, linePortion, pathBoxes } from "./journey";
@@ -34,6 +35,7 @@ type Props = {
   animate: boolean;
   lines: Line[];
   vehicles: TrackedVehicle[];
+  traffic?: TrafficSections;
   stop?: Stop;
   line?: Line;
   reverse?: boolean;
@@ -44,7 +46,7 @@ type Props = {
   origin?: Stop;
   destination?: Stop;
   location?: Point;
-  walks?: { point: Point; stop: Stop }[];
+  walks?: { point: Point; stop: Stop; path?: Point[] }[];
   focusKey: string;
   onStop: (stop: Stop) => void;
   onVehicle: (vehicle: TrackedVehicle) => void;
@@ -115,6 +117,7 @@ export function TransitMap(props: Props) {
     onLocate,
     focusKey,
     vehicles,
+    traffic,
     lines,
     clock,
     animate,
@@ -139,11 +142,13 @@ export function TransitMap(props: Props) {
       stops: item.stops,
     }));
   }, [journey, line, lines]);
+  // Only a scheduled vehicle needs the report clock to position the camera.
+  const followClock = vehicle && index.demo ? clock : undefined;
   const auto = useMemo(() => {
     if (vehicle && line) {
       const last = frame.current;
       const previous = last?.key === frameKey && last.size === size ? last.view : undefined;
-      const unit = clock && index.demo ? demoAt(line, vehicle, serverNow(clock)) : vehicle;
+      const unit = followClock ? demoAt(line, vehicle, serverNow(followClock)) : vehicle;
       return follow(unit, size, previous);
     }
     // While choosing the other end, keep nearby stops in view even if the
@@ -153,7 +158,7 @@ export function TransitMap(props: Props) {
         [
           origin.point,
           destination.point,
-          ...walks.map((w) => w.point),
+          ...walks.flatMap((w) => w.path ?? [w.point]),
           ...(journey ? paths.flatMap((p) => p.points) : []),
         ],
         size,
@@ -173,7 +178,7 @@ export function TransitMap(props: Props) {
       return fit(
         [
           ...[origin, destination].flatMap((s) => (s ? [s.point] : [])),
-          ...(walks ?? []).map((w) => w.point),
+          ...(walks ?? []).flatMap((w) => w.path ?? [w.point]),
         ],
         size,
         0.17,
@@ -196,8 +201,7 @@ export function TransitMap(props: Props) {
     widths,
     paths,
     frameKey,
-    index.demo,
-    clock,
+    followClock,
   ]);
   useLayoutEffect(() => {
     frame.current = vehicle ? { key: frameKey, size, view: auto } : undefined;
@@ -347,23 +351,20 @@ export function TransitMap(props: Props) {
       highlight: selected && i >= alternatives.length,
     }));
   }, [paths, direct, selected]);
-  const traffic = useMemo(() => {
-    if (!line || !clock || vehicle?.offRoute) return [];
-    const direction = vehicle?.direction ?? (reverse ? -1 : 1);
-    const observed = vehicles.find(
-      (v) => v.routeId === line.route.id && v.direction === direction && !v.offRoute && v.traffic,
-    );
-    if (!observed?.traffic) return [];
-    return Object.entries(observed.traffic).map(([key, speed]) => {
-      const i = Number(key);
-      const { points } = linePortion({ line, from: line.stops[i], to: line.stops[i + 1] });
-      const ratio = speed / line.route.speed;
-      return {
-        shape: path([points]),
-        color: ratio < 0.5 ? "#ce3029" : ratio < 0.8 ? "#dc8108" : "#07865b",
-      };
-    });
-  }, [line, vehicle, vehicles, clock, reverse]);
+  const trafficPaths = useMemo(
+    () =>
+      line && traffic
+        ? traffic.map(({ from, to, level }) => ({
+            shape: path([linePortion({ line, from, to }).points]),
+            color: level.stroke,
+          }))
+        : [],
+    [line, traffic],
+  );
+  const walkingPaths = useMemo(
+    () => walks?.map((walk) => path([walk.path ?? [walk.point, walk.stop.point]])),
+    [walks],
+  );
   const stopNames = useMemo(() => {
     if (!showStops || !(line || picking || transfers.size)) return;
     const named = transfers.size && !zoomed ? symbols.filter((s) => s.transfer) : symbols;
@@ -385,19 +386,19 @@ export function TransitMap(props: Props) {
       }
       // A thin coloured centre keeps the route colour visible on both sides.
       ctx.globalAlpha = 1;
-      for (const { shape, color } of traffic) {
+      for (const { shape, color } of trafficPaths) {
         ctx.strokeStyle = color;
         ctx.lineWidth = 3 / view.scale;
         ctx.stroke(shape);
       }
     }
-    if (walks?.length) {
+    if (walkingPaths?.length) {
       ctx.save();
       ctx.globalAlpha = 1;
       ctx.strokeStyle = "#153c78";
       ctx.lineWidth = 3 / view.scale;
       ctx.setLineDash([5 / view.scale, 5 / view.scale]);
-      for (const walk of walks) ctx.stroke(path([[walk.point, walk.stop.point]]));
+      for (const shape of walkingPaths) ctx.stroke(shape);
       ctx.restore();
     }
     if (showStops) {
@@ -434,8 +435,8 @@ export function TransitMap(props: Props) {
     paintLabels(ctx, size, view, labels, stopNames?.boxes ?? occupied);
   }, [
     shapes,
-    walks,
-    traffic,
+    walkingPaths,
+    trafficPaths,
     selected,
     line,
     picking,

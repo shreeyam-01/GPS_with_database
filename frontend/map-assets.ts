@@ -37,11 +37,32 @@ export function mapAssets(): Plugin {
   const base: Valley<Point[]> = read("valley");
   const detail: Streets<Point[]> = read("streets");
   const { files, valley, streets } = mapFiles(base, detail);
+  const graph = JSON.parse(readFileSync(new URL("./walking.json", import.meta.url), "utf8"));
+  const walking: Record<string, string> = {};
+  for (const [key, tile] of Object.entries(graph)) {
+    const { fileName, source } = asset("walk", tile);
+    files.set(fileName, source);
+    walking[key] = `/${fileName}`;
+  }
+  // The reusable index points to the same graph served to riders, including
+  // when the build is hosted in a subdirectory. Never ship a second graph.
+  files.set(
+    "walking.json",
+    JSON.stringify({
+      attribution: "© OpenStreetMap contributors",
+      license: "https://opendatacommons.org/licenses/odbl/1-0/",
+      source: "Geofabrik Nepal 2026-01-01",
+      encoding:
+        "Each line has a node count, followed by (id, longitude E5, latitude E5) deltas. Reset the three counters to zero per tile. Join on node ID.",
+      tiles: Object.fromEntries(Object.entries(walking).map(([key, url]) => [key, url.slice(1)])),
+    }),
+  );
   return {
     name: "aayo-map-assets",
     config: () => ({
       define: {
         __AAYO_MAPS__: JSON.stringify({ valley, streets }),
+        __AAYO_WALKS__: JSON.stringify(walking),
       },
     }),
     configureServer(server) {

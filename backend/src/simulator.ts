@@ -17,6 +17,7 @@ export type Simulated = VirtualUnit & {
   offset: number;
   reading?: (time: number) => Telemetry;
   skip?: (time: number) => boolean;
+  revision?: string;
   departAt: (time: number) => number | undefined;
 };
 const cadence = 10_000;
@@ -105,7 +106,11 @@ export type ClientTLS = { cert: string; key: string; ca?: string };
 export async function transmit(url: string, unit: Simulated, time = Date.now(), tls?: ClientTLS) {
   const response = await fetch(`${url}/api/telemetry`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${unit.token}` },
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${unit.token}`,
+      ...(unit.revision && { "If-Match": `"${unit.revision}"` }),
+    },
     body: JSON.stringify(unit.reading ? unit.reading(time) : sample(unit, time)),
     // Demo reports always go to this process, even on a PC with HTTP_PROXY.
     proxy: false,
@@ -114,7 +119,12 @@ export async function transmit(url: string, unit: Simulated, time = Date.now(), 
     tls,
     signal: AbortSignal.timeout(4000),
   });
-  await response.arrayBuffer();
+  if (response.status === 422 && unit.revision) {
+    // Managed receivers intentionally inject weak readings and rare spikes.
+    // The operator sees those diagnostics separately from delivery failures.
+    const { code } = (await response.json()) as { code?: string };
+    if (code === "accuracy" || code === "jump") return;
+  } else await response.arrayBuffer();
   if (response.status !== 202) throw new Error(`Telemetry rejected (${response.status})`);
 }
 
@@ -124,9 +134,17 @@ export async function runSimulator(url: string, units: Simulated[], tls?: Client
   for (let i = 0; i < units.length; i += batchSize) {
     await Promise.all(units.slice(i, i + batchSize).map((u) => transmit(url, u, Date.now(), tls)));
   }
+  return stagger(url, units, tls).stop;
+}
+
+export function stagger(url: string, units: Simulated[], tls?: ClientTLS) {
   const groups = 50;
   const buckets = Array.from({ length: groups }, () => [] as Simulated[]);
-  for (const [i, unit] of units.entries()) buckets[i % groups].push(unit);
+  function replace(next: Simulated[]) {
+    for (const group of buckets) group.length = 0;
+    for (const [i, unit] of next.entries()) buckets[i % groups].push(unit);
+  }
+  replace(units);
   let bucket = 0;
   let failed = 0;
   const tick = async () => {
@@ -149,8 +167,11 @@ export async function runSimulator(url: string, units: Simulated[], tls?: Client
   const start = setTimeout(() => {
     timer = setInterval(tick, cadence / groups);
   }, cadence / groups);
-  return () => {
-    clearTimeout(start);
-    clearInterval(timer);
+  return {
+    replace,
+    stop() {
+      clearTimeout(start);
+      clearInterval(timer);
+    },
   };
 }

@@ -21,7 +21,7 @@ try {
     if (r.url().endsWith("/api/telemetry")) errors.push("Unexpected location report");
   });
   await page.goto("/");
-  await button("Watch a bus").click();
+  await page.getByRole("button", { name: /^Watch a (bus|vehicle)$/ }).click();
   const bus = page.locator(".map-bus.active");
   await bus.waitFor();
   const position = await bus.evaluate((el) => {

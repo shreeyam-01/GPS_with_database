@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
-import { loadCatalogue } from "../backend/src/catalogue";
+import { loadCatalogue, validateCatalogue } from "../backend/src/catalogue";
 import { DEFAULT_DEMO_FLEET } from "../backend/src/config";
+import { practiceCatalogue } from "../backend/src/corridors";
 import { openDatabase } from "../backend/src/database";
 import { FleetStore } from "../backend/src/fleet";
 import { sample, simulate } from "../backend/src/simulator";
@@ -16,7 +17,9 @@ import {
 // Use the simulator's continuous schedule as a reference, independently of
 // map matching, the passenger forecast and the round-based journey planner.
 const now = Date.UTC(2026, 0, 1);
-const network = await loadCatalogue(undefined, true);
+const network = Bun.argv.includes("--practice")
+  ? validateCatalogue(practiceCatalogue(), true)
+  : await loadCatalogue(undefined, true);
 const units = simulate(network, DEFAULT_DEMO_FLEET);
 const byId = new Map(units.map((unit) => [unit.vehicle.id, unit]));
 using db = openDatabase(":memory:", true);

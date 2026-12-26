@@ -1,7 +1,7 @@
 # Greater Kathmandu Valley map data
 
 **[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
-The data in `frontend/public/valley.json`, `frontend/public/streets.json`
+The data in `frontend/public/valley.json`, `frontend/public/streets.json`, `frontend/walking.json`
 and their encoded copies in the web build form a derivative database distributed
 under the [Open Database License 1.0 (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).**
 This notice applies to the map data independently of the application's code license.
@@ -23,6 +23,7 @@ From the repository root, with `uv` and an existing extract:
 
 ```sh
 uv run tools/geography/build.py .artifacts/routes/2026-12-20/nepal-260101.osm.pbf
+uv run tools/geography/walking.py .artifacts/routes/2026-12-20/nepal-260101.osm.pbf
 python3 tools/geography/check.py
 ```
 
@@ -42,10 +43,57 @@ Linux, Python 3.12 and pinned wheels (GEOS 3.13.1), gzip level 9:
 | --- | ---: | ---: | --- |
 | `valley.json` | 2,631,149 | 641,138 | `2d821170e5d5bd7fef25a7958a17cfd5b51bbca1d00563e87ed3d87fe4e58388` |
 | `streets.json` | 2,826,796 | 688,293 | `b4c2345a591ce973cfc543b6271de0c16c7faaf726a5bc52321724c67bd7a6a9` |
+| `walking.json` | 5,169,914 | 1,665,230 | `8ef746769a2d8b9165209d62fc7dca3fc57ec8024ab07277ac34ed4993a8d4b2` |
+
+## Walking paths
+
+The [generator](../tools/geography/walking.py) builds an undirected
+graph from paths, steps, pedestrian ways, service roads and streets up to
+primary class. It checks `foot` and `access` tags, breaks paths at blocked
+nodes, and excludes driveways, fords, areas, explicit one-way pedestrian
+restrictions, `foot:conditional` and roads marked `sidewalk=no` or `separate`.
+The graph encodes 536,620 nodes and 548,816 edges across 88 tiles.
+The generator also assigns IDs to 20 isolated nodes that do not appear
+in a tile. `check.py` checks the encoded coordinates, node identity,
+edge placement and size budget for the entire graph.
+
+**Service information → Walking tiles** downloads `/walking.json`, an
+index of the same files used by the browser. Its `tiles` keys are decimal
+`x,y` strings. Resolve each value relative to the index URL. The source
+file in the repository holds those arrays directly. Each edge belongs to
+the 0.04° square containing its midpoint; multiply the midpoint longitude
+and latitude by 25 and take the floor of each. For every tile:
+
+1. Start node ID, longitude and latitude counters at zero.
+2. Read the node count, then that many signed triples. Add to the counters
+   and divide the two coordinate values by 100,000 for WGS84 degrees.
+3. Connect consecutive node IDs within the line. Retain counters when
+   starting the next line. Across tiles join by ID. Coincident coordinates
+   alone do not connect a bridge with the road below it.
+
+Once a rider chooses a stop, a short-lived [browser worker](../frontend/src/rider/footpaths.ts)
+loads the intervening tiles with a 0.009° margin. It connects each endpoint
+to the nearest segment within 30 m and uses [A*](../frontend/src/rider/footgraph.ts)
+with straight-line distance as the heuristic. Both connectors count toward
+the walk. The inset shows approximate connectors with dots. The last
+walk reverses the path to start at the alighting stop.
+
+Distances in the initial chooser are straight lines. The planner rounds
+a selected walk up at 70 m/min and adds two minutes before boarding.
+It temporarily withholds boarding estimates while checking the first
+walk. Editing a pin cancels its old request. If a connection is missing,
+the worker fails or 4.5 seconds pass, the planner labels a straight-line
+estimate. A detour outside the loaded tiles may be missed.
+
+Check crossings and entrances on site. OSM access tags may be incomplete;
+the model cannot guarantee a pavement, legal crossing, accessible route,
+gate opening hours, safe grade or the correct side of a stop. It has no
+inspection data for the dotted connectors. The rider's precise coordinates
+remain in memory. The host can infer the general area from tile requests.
 
 ## Downloads and browser delivery
 
-The service information dialog links to `/valley.json` and `/streets.json`.
+The service information dialog also links to `/valley.json` and `/streets.json`.
 These files contain the original absolute coordinates and are suitable for
 reuse. For display, the [Vite plugin](../frontend/map-assets.ts) builds two
 indexes and 60 road tiles. Each map JSON URL under `/assets/` includes the
@@ -80,8 +128,10 @@ The [round-trip tests](../frontend/src/map/coordinates.test.ts) compare all
 decoded paths and labels to the source at JSON precision, allowing whole
 roads to change order. They check each tile's extent, the content hashes and
 the [transfer budgets](performance.md#bytes-over-http): under 110,000 bytes
-for the overview and 750,000 for the complete set. With Bun 1.5.0 the
-respective sizes are 107,940 and 743,673 bytes. A separate check samples
+for the overview and 750,000 for the complete set. With Bun 1.5.0 and
+gzip level 4 the respective sizes are 107,940 and 743,673 bytes.
+With Brotli the [overview](performance.md#cold-rider-map) is 97,371 bytes.
+A separate check samples
 both [routes beyond Banepa](network.md#beyond-banepa) at most 10 m apart,
 including between bends. Each sample must be within 15 m of a sample on
 a displayed trunk or primary road.

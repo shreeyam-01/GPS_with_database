@@ -1,5 +1,85 @@
 # Rehearse service without GPS hardware
 
+## Shared local service
+
+`bun run local` builds the website and compiles two executables with Bun 1.5.0
+(`bun compile`, ahead-of-time compilation enabled by default). Start an
+existing build from the repository root with `./dist/aayo --practice`.
+It serves [riders](http://127.0.0.1:31846/) and [operators](http://127.0.0.1:31846/admin)
+on `127.0.0.1:31846`. Use that exact hostname. Keep the listener private.
+Loopback on a separate phone points to that phone. You can exercise
+[the sender](http://127.0.0.1:31846/tracker) in a second browser profile
+on the same machine.
+
+`PORT` and `PRACTICE_DIR` override the port and private data directory.
+Practice ignores live-server host, database, catalogue and password settings.
+Use a separate directory for each instance. Within `data/practice/`:
+
+| File | Purpose |
+| --- | --- |
+| `operator-password` | Generated password for `admin`. Read it locally and keep it private. |
+| `sender-key` | Derives a distinct token per managed device. Preserve this with the matching database. |
+| `fleet.sqlite` | Accounts, fleet, worker setting, latest fixes, traffic and operator records. |
+
+Use mode `0700` for the directory and `0600` for credentials on Unix.
+Keep all three out of Git, web roots and shared logs. Stop the service
+before copying the entire private directory, including SQLite sidecars.
+A mismatched sender key stops startup. For a clean start, choose another
+empty private directory. A practice database cannot be opened in the
+ordinary demo or live mode. Sessions and unclaimed codes end on restart.
+
+### Operator walkthrough
+
+1. Sign in, open **Fleet overview**, then open anonymous rider windows
+   in two browser profiles. Compare the same `ktm-` vehicle in both.
+   Each rider refreshes every five seconds, so the ages can differ.
+2. Under **Vehicles**, search for a vehicle on B20. Select **Simulate GPS**
+   on a vehicle without a device. The worker sends a first report during
+   the next ten-second cycle. **Set up GPS** instead provisions a phone or
+   hardware sender. Never use a personal location as a test feed.
+3. In **Devices**, edit the assignment or clear **Device enabled**. An edit
+   that changes assignment or enabled state clears the previous fix.
+   Re-enable the device to resume. **Pause simulation** stops all managed
+   senders together. Estimates age out at 45 seconds; public positions
+   disappear after five minutes. Other senders can still report.
+4. For a handover, pair an authorized phone while parked. Claiming a code
+   or rotating a token permanently disconnects that simulated sender.
+   To restore simulation, unassign or delete that device, then use
+   **Simulate GPS** on the vehicle. The dashboard shows recent weak fixes
+   and implausible jumps. Check a device's last accepted time separately.
+
+The initial [48 routes and 210 stops](network.md#local-practice-corridors)
+use the [historical sizing assumption](#why-530) below. All 530 vehicles
+and 306 devices are ordinary editable registrations. The first launch
+creates them once; subsequent starts preserve edits and deletions.
+
+| Type | Registered | With GPS |
+| --- | ---: | ---: |
+| Bus | 266 | 156 |
+| Minibus | 121 | 76 |
+| Microbus | 110 | 67 |
+| Tempo | 33 | 7 |
+
+The server starts `dist/aayo-gps --managed` with a private input pipe.
+It sends device credentials, assignment revisions, route IDs and any
+usable last positions. The worker checks the loopback catalogue version
+and posts to the same [telemetry API](devices.md#send-a-gps-fix) as hardware.
+It has no operator session or database connection. An assignment edit
+updates the roster while unchanged vehicles continue moving. The worker
+exits on pipe closure; the server retries unexpected exits after five
+seconds. The global pause setting survives restart.
+
+Drivers integrate motion at most one second at a time, with acceleration,
+braking, changing dwell times, congestion by location and direction, and
+morning and evening peaks in Nepal time. Radios send in staggered groups,
+occasionally missing a report or a series of reports. A delayed fix keeps
+its capture time and a retry repeats the same sample. Position noise, weak
+accuracy and rare jumps exercise the same filters as phone reports.
+An absence over five minutes parks a vehicle at the last retained match
+until reporting resumes. The simulation runs around the clock.
+
+## In-process demo
+
 From the repository root with Bun 1.5.0 and dependencies installed:
 
 ```sh
@@ -38,6 +118,8 @@ Valley routes over a stated period. For example, [Traffic Police Mirror
 2024, PDF p. 94](https://traffic.nepalpolice.gov.np/media/filer_public/15/a6/15a6b50f-e8f9-4167-ba5a-867174ac9e96/traffic_police_mirror-_2024_final_for_website_without_sponser_dp110.pdf#page=94)
 counts registrations across Bagmati Province. That chart cannot tell us
 how many vehicles actually run local routes in Kathmandu Valley.
+
+The separate 42-route demo uses this distribution:
 
 | Vehicle type | Fixed pilot routes | Registered | GPS |
 | --- | --- | ---: | ---: |

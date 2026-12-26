@@ -252,7 +252,7 @@ readings and take a new fix after saving. A name-only edit keeps the fix.
 `POST /api/telemetry` over HTTPS with `Authorization: Bearer <token>` and
 `Content-Type: application/json`. Use the exact 43-character base64url token
 without padding. Verify TLS, refuse redirects and omit cookies. Send one
-JSON object with exactly these required fields (server body limit: 8 KiB):
+JSON object with six required fields and optional `accuracyM` (body limit: 8 KiB):
 
 | Field | Source and limits |
 | --- | --- |
@@ -262,6 +262,7 @@ JSON object with exactly these required fields (server body limit: 8 KiB):
 | `longitude` | Decimal degrees east, 85.1–85.6 inclusive. |
 | `speedKmph` | 0–140 km/h inclusive. Multiply m/s by 3.6 or knots by 1.852. |
 | `headingDegrees` | Course clockwise from north, 0 inclusive to 360 exclusive (east = 90). |
+| `accuracyM` | Optional positive horizontal accuracy in metres. Include when available. The server rejects uncertainty above 30 m. |
 
 Use JSON numbers for coordinates and motion. Catalogue and public `point`
 arrays use `[longitude, latitude]`. Skip unreliable measurements; never fill
@@ -269,6 +270,14 @@ missing motion with arbitrary zeroes. A heading of `0` means travel due
 north. The [phone sender](tracker.md#readings-and-privacy) waits for
 movement before reporting a course and checks accuracy (30 m or better)
 and age (at most 10 s) locally.
+
+The server compares each new point with the last accepted position. A
+distance above `60 m + (140 km/h × elapsed capture time)` is implausible,
+allowing for two 30 m uncertainty radii. A rejected point does not change
+the last fix, route match, traffic or prediction age. An authenticated
+operator can see the last rejection reason and time for up to five minutes
+in the current process. A plausible point away from the road instead
+uses the [diversion rules](architecture.md#returning-from-a-diversion).
 
 **Check the direction as well as the dot.** On a winding road, the closest
 stretch of the assigned route can be several stops away by road. The
@@ -334,6 +343,7 @@ PY
 | --- | --- |
 | `202` | `{"status":"accepted"}` stores the fix. `{"status":"duplicate"}` acknowledges an identical retry without refreshing its age. Both complete delivery. |
 | `400`, `415`, `422` | Correct malformed JSON, media type, or fields/ranges/clock respectively. Check for extra keys and missing time zone. |
+| `422` with `code: "accuracy"` or `"jump"` | Discard this sample and wait for a fresh, reliable position. Check the receiver if rejections persist. |
 | `401` | Stop. Check device ID, Bearer header, token rotation and enabled state. |
 | `413` | Keep the complete request body within 8 KiB. |
 | `409` | Check assignment. Discard readings before assignment or older than the latest fix. Different values at the same instant conflict; check for a second sender. |
@@ -376,6 +386,13 @@ format characters are excluded except ZWNJ and ZWJ.
 | `PUT /devices/:id` | `vehicleId`, `enabled` | `200` `{"ok":true}` |
 | `POST /devices/:id/rotate` | — | `200` `{"token":"…"}` |
 | `DELETE /devices/:id` or `DELETE /vehicles/:id` | — | `200` `{"ok":true}` |
+
+In [local practice](simulation.md#shared-local-service), `GET /fleet`
+also returns `worker: { enabled, state }` and flags managed devices
+with `managed: true`. `PUT /worker` accepts `{"enabled":false}` or
+`{"enabled":true}`. `POST /vehicles/:id/simulate` requires the vehicle
+revision and an empty JSON object; it returns `201` with the new device
+`id`. It cannot replace a device already assigned to that vehicle.
 
 Fleet times (`time`, nullable device `lastFix`, event `at`) are Unix
 milliseconds. Each vehicle and device includes `simulated` and `revision`.

@@ -37,10 +37,11 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     // Never use a trip URL, a query parameter or a private page as a cache key.
-    if(project && pathname===`${base}app.html`) event.respondWith(fresh(request,pathname));
-    else if (["/", "/routes", "/plan", "/saved", "/offline"].includes(pathname))
+    const page = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+    if (project && pathname === `${base}app.html`) event.respondWith(fresh(request, pathname));
+    else if (["/", "/routes", "/plan", "/saved", "/offline", "/fares"].includes(page))
       event.respondWith(fresh(request, "/index.html"));
-  } else if (!search && pathname === (project?`${base}network.json`:"/api/network") && request.credentials === "omit") {
+  } else if (!search && pathname === (project ? `${base}network.json` : "/api/network") && request.credentials === "omit") {
     event.respondWith(fresh(request, pathname));
   } else if (!search && (pathname.startsWith(`${base}assets/`) || pathname === `${base}aayo.svg`)) {
     event.respondWith(saved(pathname).then((response) => response ?? fetch(request)));

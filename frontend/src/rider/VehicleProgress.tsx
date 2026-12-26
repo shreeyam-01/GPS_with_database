@@ -1,4 +1,11 @@
-import { type Line, SIM_STOP_EPSILON, type Stop, type TrackedVehicle } from "@aayo/transit";
+import {
+  BOARDING_RADIUS,
+  type Line,
+  SIM_STOP_EPSILON,
+  type Stop,
+  scheduledUnit,
+  type TrackedVehicle,
+} from "@aayo/transit";
 import { useEffect, useState } from "react";
 import { type Clock, serverNow } from "../clock";
 import { demoAt } from "../map/motion";
@@ -6,17 +13,29 @@ import { useLanguage } from "./language";
 
 type Props = { line: Line; vehicle: TrackedVehicle; next: Stop; clock?: Clock };
 
-/** Only this small readout needs a one-second clock between simulator reports. */
+// Keep one-second updates local to the readouts, independent of network latency.
+function useSeconds(clock?: Clock) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!clock) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) tick((n) => n + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [clock]);
+  return clock && serverNow(clock);
+}
+
+export function ReportAge({ clock, recordedAt }: { clock?: Clock; recordedAt: number }) {
+  const { t } = useLanguage();
+  const now = useSeconds(clock);
+  const seconds = Math.max(0, Math.floor(((now ?? recordedAt) - recordedAt) / 1000));
+  return t(`${seconds}s ago`, `${seconds} सेकेन्ड अघि`);
+}
+
 export function VehicleProgress({ line, vehicle, next, clock }: Props) {
   const { name, t, distance: formatDistance } = useLanguage();
-  const [, tick] = useState(0);
-  const running = vehicle.simulated && !vehicle.unscheduled && !!clock;
-  useEffect(() => {
-    if (!running) return;
-    const timer = window.setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, [running]);
-  const now = clock ? serverNow(clock) : vehicle.recordedAt;
+  const now = useSeconds(scheduledUnit(vehicle) ? clock : undefined) ?? vehicle.recordedAt;
   const unit = clock ? demoAt(line, vehicle, now) : vehicle;
   const { direction, distance, speed, departAt } = unit;
   // The forecast owns the stop choice. A GPS fix just beyond the pin can
@@ -31,13 +50,24 @@ export function VehicleProgress({ line, vehicle, next, clock }: Props) {
     departAt !== undefined &&
     departAt > now &&
     Math.abs(target - distance) <= SIM_STOP_EPSILON;
+  // A stationary GPS report can be a queue, a platform or a noisy reading.
+  // Only a scheduled dwell establishes that the vehicle is at the stop.
+  const stoppedNearby =
+    !scheduledUnit(vehicle) && speed === 0 && Math.abs(target - distance) <= BOARDING_RADIUS;
+  const position = waiting
+    ? t("At", "अहिले")
+    : stoppedNearby
+      ? t("Near", "नजिकै")
+      : t("Next", "अर्को");
   return (
     <div className="ride-progress">
       <div>
         <span>
-          {Math.round(speed)} km/h · {waiting ? t("At", "अहिले") : t("Next", "अर्को")} {name(next)}
+          {Math.round(speed)} km/h · {position} {name(next)}
         </span>
-        <strong>{waiting ? t("Stopped", "रोकिएको") : formatDistance(remaining)}</strong>
+        <strong>
+          {waiting || stoppedNearby ? t("Stopped", "रोकिएको") : formatDistance(remaining)}
+        </strong>
       </div>
       <div className="ride-rail" aria-hidden="true">
         <div style={{ width: `${progress * 100}%`, background: line.route.color }}>

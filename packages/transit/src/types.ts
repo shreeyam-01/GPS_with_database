@@ -34,7 +34,7 @@ export type Route = {
   boarding?: Boarding[];
 };
 export type Catalogue = { routes: Route[]; stops: Stop[]; source: "pilot" | "operator" };
-export type Network = Catalogue & { demo: boolean; version: string };
+export type Network = Catalogue & { demo: boolean; version: string; simulation?: true };
 
 /** Wire format for one authenticated GPS fix. Other timestamps are Unix milliseconds. */
 export type Telemetry = {
@@ -44,6 +44,8 @@ export type Telemetry = {
   longitude: number;
   speedKmph: number;
   headingDegrees: number;
+  /** Horizontal accuracy radius in metres, when the receiver reports it. */
+  accuracyM?: number;
 };
 export type Vehicle = {
   id: string;
@@ -91,6 +93,9 @@ export type Device = {
   simulated: boolean;
   lastFix: number | null;
   offRoute: boolean;
+  /** Local operator view only. */
+  managed?: true;
+  rejected?: { at: number; reason: "accuracy" | "jump" };
   /** Non-secret status for operators monitoring a pairing or sender. */
   pairingExpiresAt?: number;
   senderExpiresAt?: number;
@@ -131,6 +136,7 @@ export type SenderAssignment = {
 };
 export type PairedSender = SenderAssignment & { token: string; expiresAt: number };
 export type Fleet = {
+  worker?: { enabled: boolean; state: "paused" | "starting" | "running" | "retrying" | "empty" };
   time: number;
   devices: Device[];
   vehicles: FleetVehicle[];

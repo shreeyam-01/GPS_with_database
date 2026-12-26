@@ -1,13 +1,42 @@
 import { expect, test } from "bun:test";
-import { along, departures, rideMs, upcoming } from "@aayo/transit";
+import { along, departures, metres, rideMs, upcoming } from "@aayo/transit";
 import { pilot, validateCatalogue } from "../src/catalogue";
 import { openDatabase } from "../src/database";
 import { FleetStore } from "../src/fleet";
-import { roadService } from "../src/road-service";
+import { driver, receiver, roadService } from "../src/road-service";
 import { conditions, trafficRetention } from "../src/traffic";
 
 const index = validateCatalogue(pilot, true);
 const now = Date.UTC(2026, 11, 22, 3, 15);
+
+test("a managed receiver retries exact samples, drops packets, reports imperfect fixes and resumes after a long pause", () => {
+  const [unit] = roadService(index, 1).senders;
+  receiver(unit, 42);
+  const read = unit.reading;
+  if (!read || !unit.skip) throw new Error("Missing receiver");
+  const observed = new Set<string>();
+  let last = read(now);
+  for (let t = now + 10000; t <= now + 24000000; t += 10000) {
+    if (unit.skip(t)) {
+      observed.add("gap");
+      continue;
+    }
+    const fix = read(t);
+    if (Number(fix.accuracyM) > 30) observed.add("weak");
+    if (last.recordedAt === fix.recordedAt) {
+      expect(fix).toEqual(last);
+      observed.add("retry");
+    } else if (Date.parse(fix.recordedAt) < t) observed.add("delay");
+    if (metres([last.longitude, last.latitude], [fix.longitude, fix.latitude]) > 700)
+      observed.add("spike");
+    last = fix;
+  }
+  expect(observed).toEqual(new Set(["gap", "weak", "retry", "delay", "spike"]));
+  const resume = driver(unit, 42, { distance: 120, direction: 1, recorded: now });
+  const first = resume(now + 7200000);
+  expect([first.longitude, first.latitude]).toEqual(along(unit.schedule.line, 120).point);
+  expect(resume(now + 7210000).speedKmph).toBeGreaterThan(0);
+});
 
 test("fixed registrations survive zero, partial and complete tracking; no predicted return trips", () => {
   using db = openDatabase(":memory:", true);

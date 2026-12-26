@@ -27,10 +27,13 @@ test("rider screens and stop search pass the automated accessibility checks", as
   await check(page, "Departures");
   await page.getByRole("button", { name: "Simulation", exact: true }).click();
   const info = page.getByRole("dialog", { name: "Service information" });
+  await expect(info.getByRole("link", { name: "About Aayo" })).toBeInViewport();
+  await expect(info.locator(".modal-scroll")).toHaveJSProperty("scrollTop", 0);
   await expect(info.getByText(/Routes, stops and fares are illustrative/)).toBeVisible();
   for (const [name, url] of [
     ["Valley", "/valley.json"],
     ["Streets", "/streets.json"],
+    ["Walking tiles", "/walking.json"],
     ["Pilot routes", "/api/network"],
     ["Software and font licenses", "/licenses.txt"],
   ]) {

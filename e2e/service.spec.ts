@@ -460,14 +460,17 @@ test("home stop, catalogue and GPS load once while the interface downloads", asy
   });
   const release = await hold(page, appScript);
   try {
-    const [account, catalogue, live] = await Promise.all([
+    const [account, catalogue, live, overview] = await Promise.all([
       page.waitForResponse("**/api/session", { timeout: 5000 }),
       page.waitForResponse("**/api/network", { timeout: 5000 }),
       page.waitForResponse("**/api/live", { timeout: 5000 }),
-      page.goto("/", { waitUntil: "commit" }),
+      page.waitForResponse(/\/assets\/valley-[a-f0-9]{16}\.json$/, { timeout: 5000 }),
+      // A guide link may suggest English. The account's language takes priority.
+      page.goto("/?lang=en", { waitUntil: "commit" }),
     ]);
     expect((await account.json()).user?.username).toBe(user.username);
-    for (const response of [catalogue, live]) {
+    for (const response of [catalogue, live, overview]) {
+      expect(response.ok()).toBe(true);
       const headers = await response.request().allHeaders();
       expect("cookie" in headers).toBe(false);
       expect(headers.referer).toBeUndefined();
@@ -528,10 +531,14 @@ test("a failed session check leaves public departures usable and can be retried"
   }
   await expect(page.locator(".departure").first()).toBeVisible();
   await page.getByRole("link", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText("Check your connection and try again.");
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveText("Couldn’t load your account.");
+  await page.getByRole("button", { name: "नेपालीमा हेर्नुहोस्" }).click();
+  await expect(alert).toHaveText("खाता लोड गर्न सकिएन।");
+  await page.getByRole("button", { name: "Switch to English" }).click();
   expect(checks).toBe(1);
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to Aayo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to Aayo" })).toBeFocused();
   expect(checks).toBe(2);
 });
 
@@ -572,7 +579,7 @@ test("a slow first report keeps directions usable without claiming the feed is e
   await page.goto("/plan?from=sankhu&to=aakashdhara");
   try {
     await expect(panel.getByText(/Change at Chabahil/)).toBeVisible();
-    await expect(panel).not.toContainText("No full live connection");
+    await expect(panel).not.toContainText("No live estimate for the full trip");
     await expect(panel.getByRole("status")).toContainText("Checking departures");
     await page.getByRole("button", { name: "Routes", exact: true }).click();
     const line = panel.getByRole("button", { name: /^B1 Ratna Park/ });
@@ -620,7 +627,7 @@ test("catalogue and live requests recover independently, including the first emp
   expect(liveReads).toBe(1);
   await expect(page.getByRole("heading", { name: "Ratna Park" })).toBeVisible();
   const panel = page.getByRole("complementary");
-  const untimed = panel.getByRole("button", { name: /^B1 Bhaktapur Bus · View stops/ });
+  const untimed = panel.getByRole("button", { name: /^B1 Bhaktapur Bus · Usually every 8–20 min/ });
   await expect(untimed).toBeVisible();
   await expect(panel.getByRole("button", { name: /^B1 Ratna Park/ })).toHaveCount(0);
   // A poll with no previous successful response must leave the routes in place.
@@ -631,7 +638,7 @@ test("catalogue and live requests recover independently, including the first emp
     await Promise.all([page.waitForRequest("**/api/live"), page.clock.fastForward(5100)]);
     await page.clock.runFor(160);
     await expect(untimed).toBeFocused();
-    await expect(panel.getByRole("button", { name: /View stops/ })).toHaveCount(17);
+    await expect(panel.getByRole("button", { name: /Usually every/ })).toHaveCount(17);
     await expect(offline).toBeVisible();
     await expect(warning).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
@@ -654,9 +661,68 @@ test("catalogue and live requests recover independently, including the first emp
   await expect(panel.locator(".eta")).toHaveCount(0);
   await page.goto("/plan?from=kirtipur&to=bhaktapur");
   await expect(panel.getByRole("status")).toHaveText(
-    "No full live connection. Wait time is excluded.",
+    "S10 → B4 → B1 · No live estimate for the full trip. Wait time is excluded.",
   );
   await expect(page.getByText(/Reach by/)).toHaveCount(0);
+});
+
+test("an inbound fix near a terminal does not establish a departure or an origin", async ({
+  page,
+}) => {
+  const data = await network(page);
+  const line = indexNetwork(data).lines.get("B1");
+  if (!line) throw new Error("Missing B1");
+  const incoming = report(data, {
+    routeId: line.route.id,
+    ...along(line, 15),
+    distance: 15,
+    direction: -1,
+    speed: 0,
+  });
+  await page.route("**/api/live", (r) => r.fulfill({ json: incoming }));
+  await page.goto("/");
+  const panel = page.getByRole("complementary");
+  const row = panel.getByRole("button", { name: /^B1 Bhaktapur/ });
+  await expect(row).toContainText("Inbound · near this terminal");
+  await expect(row).toContainText("Departure unconfirmed");
+  await expect(row.locator(".eta")).toHaveCount(0);
+  await row.click();
+  await panel.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  await page.getByRole("button", { name: "Map", exact: true }).click();
+  await page.getByRole("button", { name: "Search stops, routes or vehicles", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("searchbox").fill("Koteshwor");
+  await dialog.getByRole("button", { name: "Directions to Koteshwor" }).click();
+  await expect(page).toHaveURL("/plan?to=koteshwor");
+});
+
+test("a short phone shows both transfer options and the wait time warning in both languages", async ({
+  page,
+}) => {
+  const data = await network(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route("**/api/live", (r) =>
+    r.fulfill({ json: { time: Date.now(), networkVersion: data.version, vehicles: [] } }),
+  );
+  await page.goto("/plan?from=kirtipur&to=bhaktapur");
+  const panel = page.getByRole("complementary");
+  await expect(
+    panel.getByRole("button", { name: "Kirtipur", exact: true }),
+  ).toHaveAccessibleDescription("Starting stop");
+  await expect(
+    panel.getByRole("button", { name: "Bhaktapur", exact: true }),
+  ).toHaveAccessibleDescription("Destination");
+  for (const ne of [false, true]) {
+    if (ne) await page.getByRole("button", { name: "नेपालीमा हेर्नुहोस्" }).click();
+    const status = panel.getByRole("status");
+    await expect(status).toContainText(ne ? "पर्खने समय बाहेक" : "Wait time is excluded");
+    await page.evaluate(() => document.fonts.ready);
+    await expect(panel.locator(".plan-options button")).toHaveCount(2);
+    await expect(panel.locator(".plan-options")).toBeInViewport({ ratio: 0.99 });
+    await expect(status).toBeInViewport({ ratio: 0.99 });
+    await expect(page.locator(".map-pin .pin-name")).toHaveCount(2);
+  }
 });
 
 test("partial coverage keeps the unreported return direction available without an ETA", async ({
@@ -671,7 +737,7 @@ test("partial coverage keeps the unreported return direction available without a
   const reverse = panel.getByRole("button", { name: /^B1 Ratna Park/ });
   await expect(forward).toContainText("Valley One");
   await expect(forward).toContainText(/\d+ min/);
-  await expect(reverse).toContainText("View stops");
+  await expect(reverse).toContainText("Usually every 8–20 min");
   await expect(reverse.locator(".eta")).toHaveCount(0);
   await expect(panel.getByText("Directions without estimates")).toBeVisible();
   await expect(panel.getByRole("button", { name: /^B9 Koteshwor/ })).toHaveCount(0);

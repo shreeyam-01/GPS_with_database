@@ -1,6 +1,7 @@
 import type { Network, Session, Snapshot } from "@aayo/transit";
 import { onlineManager, QueryClient, queryOptions } from "@tanstack/react-query";
-import { type TimedSnapshot, timeSnapshot } from "./clock";
+import { POLL_MS, type TimedSnapshot, timeSnapshot } from "./clock";
+import { geographyQuery } from "./map/geography";
 import { isRiderTab } from "./rider/tabs";
 import { asset, preview } from "./site";
 
@@ -58,6 +59,7 @@ export const sessionQuery = queryOptions({
   retry: false,
   retryOnMount: false,
   networkMode: "always",
+  refetchOnReconnect: true,
 });
 
 export const networkQuery = queryOptions({
@@ -83,16 +85,32 @@ export const liveQuery = queryOptions({
 
 // The first GPS read can outlive a switch to another app even before React
 // loads. Cancel it here so it cannot serve as the refresh on return.
-function pauseGPS() {
-  if (document.hidden || !onlineManager.isOnline())
-    void client.cancelQueries({ queryKey: liveQuery.queryKey });
+let reconnect: number | undefined;
+function connectionChanged() {
+  clearInterval(reconnect);
+  if (!document.hidden && onlineManager.isOnline()) return;
+  void client.cancelQueries({ queryKey: liveQuery.queryKey });
+  // A tab opened offline can miss the first online event (Firefox).
+  // Recheck only the local flag, only while visible and disconnected.
+  if (!document.hidden)
+    reconnect = window.setInterval(() => onlineManager.setOnline(navigator.onLine), POLL_MS);
 }
-document.addEventListener("visibilitychange", pauseGPS);
-onlineManager.subscribe(pauseGPS);
+document.addEventListener("visibilitychange", connectionChanged);
+onlineManager.subscribe(connectionChanged);
+onlineManager.setOnline(navigator.onLine);
 
 // This small entry runs while the interface downloads. The same QueryClient
 // supplies React with the pending reads or fresh results. Start preferences
 // alongside the catalogue so the first view can use the rider's home stop.
 void client.prefetchQuery(sessionQuery);
-void client.prefetchQuery(networkQuery);
-if (!document.hidden && isRiderTab(location.pathname)) void client.prefetchQuery(liveQuery);
+const catalogue = client.prefetchQuery(networkQuery);
+const initialPath = location.pathname.replace(/\/$/, "") || "/";
+if (!document.hidden && isRiderTab(initialPath)) {
+  if (onlineManager.isOnline()) void client.prefetchQuery(liveQuery);
+  // Give the board's requests priority, then overlap the shared overview
+  // with the remaining script download. Local tiles wait for the camera.
+  void catalogue.then(() => {
+    if (!document.hidden && client.getQueryData(networkQuery.queryKey))
+      return client.prefetchQuery(geographyQuery);
+  });
+}

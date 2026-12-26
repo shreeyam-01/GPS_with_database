@@ -1,8 +1,8 @@
 import { directStops, type Line, type Stop, type TrackedVehicle } from "@aayo/transit";
-import { LocateFixed, Search as Magnifier, MapPin, SearchX, X } from "lucide-react";
+import { CornerUpRight, LocateFixed, Search as Magnifier, MapPin, SearchX, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { normalizeQuery } from "../search";
+import { matchingStops, normalizeQuery, rank, ranked } from "../search";
 import { useAccount } from "./account";
 import { Empty, LoadingVehicles, RouteRow, StopRow, VehicleRow } from "./common";
 import { useLanguage } from "./language";
@@ -18,6 +18,8 @@ type Props = {
   now: number;
   onClose: () => void;
   onStop: (s: Stop) => void;
+  origin?: Stop;
+  onDirections: (stop: Stop) => void;
   onVehicle: (v: TrackedVehicle) => void;
   onLine: (line: Line) => void;
   onLocate: () => void;
@@ -42,7 +44,8 @@ export function Modal({
     const dialog = ref.current;
     if (!dialog) return;
     dialog.showModal();
-    dialog.querySelector<HTMLInputElement>("input:not(.pin-search)")?.focus();
+    // Other dialogs start at their heading, even if they have controls below the fold.
+    dialog.querySelector<HTMLInputElement>(".modal-head input[type=search]")?.focus();
     return () => dialog.close();
   }, []);
   const dialog = (
@@ -122,7 +125,11 @@ export function Results<T>({
             setLimit((n) => n + batch);
             requestAnimationFrame(() => {
               const firstNew = last?.nextElementSibling;
-              if (firstNew instanceof HTMLButtonElement) firstNew.focus();
+              const choice =
+                firstNew instanceof HTMLButtonElement
+                  ? firstNew
+                  : firstNew?.querySelector("button");
+              choice?.focus();
             });
           }}
         >
@@ -133,18 +140,6 @@ export function Results<T>({
   );
 }
 
-function rank(text: string, query: string) {
-  const name = normalizeQuery(text);
-  return name === query ? 0 : name.startsWith(query) ? 1 : name.includes(query) ? 2 : 3;
-}
-
-// Keep catalogue order within exact, prefix and substring matches.
-function ranked<T>(items: Iterable<T>, score: (item: T) => number) {
-  const buckets: T[][] = [[], [], []];
-  for (const item of items) buckets[score(item)]?.push(item);
-  return buckets.flat();
-}
-
 export function Search({
   target,
   otherStop,
@@ -153,15 +148,17 @@ export function Search({
   now,
   onClose,
   onStop,
+  origin,
+  onDirections,
   onVehicle,
   onLine,
   onLocate,
   onPin,
   onCoverage,
 }: Props) {
-  const { t } = useLanguage();
+  const { t, name } = useLanguage();
   const { index, network } = useNetwork();
-  const { preferences, update } = useAccount();
+  const { preferences, update, offlineAccount } = useAccount();
   const [query, setQuery] = useState("");
   const q = normalizeQuery(query);
   const any = target === "any";
@@ -174,26 +171,23 @@ export function Search({
     : target === "from"
       ? t("Choose your starting stop", "सुरु बिसौनी छान्नुहोस्")
       : t("Where are you going?", "कहाँ जाँदै हुनुहुन्छ?");
-  const { recent, stops, lines } = useMemo(() => {
+  const { recent, saved, stops, lines } = useMemo(() => {
     const choices = otherStop ? network.stops.filter((s) => s !== otherStop) : network.stops;
     if (!q) {
       const recent = preferences.recent
         .map((id) => index.stops.get(id))
         .filter((s): s is Stop => Boolean(s) && s !== otherStop);
+      const keys = new Set(preferences.saved);
+      const saved = choices.filter((s) => !recent.includes(s) && keys.has(`stop:${s.id}`));
+      const familiar = new Set([...recent, ...saved]);
       return {
         recent,
-        stops: recent.length ? choices.filter((s) => !recent.includes(s)) : choices,
+        saved,
+        stops: choices.filter((s) => !familiar.has(s)),
         lines: [],
       };
     }
-    const stops = ranked(choices, (stop) =>
-      Math.min(
-        rank(stop.id, q),
-        rank(stop.name, q),
-        rank(stop.nameNe, q),
-        ...(stop.aliases?.map((alias) => rank(alias, q)) ?? []),
-      ),
-    );
+    const stops = matchingStops(choices, q);
     const matched = new Set(stops);
     const lines = any
       ? ranked(index.lines.values(), (l) =>
@@ -204,26 +198,44 @@ export function Search({
           ),
         )
       : [];
-    return { recent: [], stops, lines };
-  }, [q, any, index, network, preferences.recent, otherStop]);
+    return { recent: [], saved: [], stops, lines };
+  }, [q, any, index, network, preferences.recent, preferences.saved, otherStop]);
   const units = useMemo(() => {
     if (!any || !q) return [];
     return ranked(vehicles, (v) => Math.min(rank(v.name, q), rank(v.id, q)));
   }, [q, any, vehicles]);
   function first() {
     if (recent[0]) onStop(recent[0]);
+    else if (saved[0]) onStop(saved[0]);
     else if (stops[0]) onStop(stops[0]);
     else if (lines[0]) onLine(lines[0]);
     else if (units[0]) onVehicle(units[0]);
   }
-  const row = (s: Stop) => (
-    <StopRow
-      key={s.id}
-      stop={s}
-      direct={direct && (direct.get(s.id) ?? [])}
-      onSelect={() => onStop(s)}
-    />
-  );
+  function row(s: Stop) {
+    const stop = (
+      <StopRow
+        key={s.id}
+        stop={s}
+        direct={direct && (direct.get(s.id) ?? [])}
+        onSelect={() => onStop(s)}
+      />
+    );
+    if (!any || s === origin) return stop;
+    return (
+      <div className="search-match" key={s.id}>
+        {stop}
+        <button
+          type="button"
+          className="search-directions"
+          aria-label={t(`Directions to ${name(s)}`, `${name(s)} सम्मको यात्रा`)}
+          onClick={() => onDirections(s)}
+        >
+          <CornerUpRight />
+          {t("Directions", "यात्रा")}
+        </button>
+      </div>
+    );
+  }
   return (
     <Modal label={title} close={onClose}>
       <div className="modal-head">
@@ -232,7 +244,14 @@ export function Search({
           type="search"
           value={query}
           aria-label={title}
-          placeholder={title}
+          placeholder={
+            any
+              ? t("Stop, route or vehicle", "बिसौनी, मार्ग वा सवारी")
+              : target === "from"
+                ? t("Starting stop", "सुरु बिसौनी")
+                : t("Destination", "गन्तव्य")
+          }
+          enterKeyHint="search"
           autoComplete="off"
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(event) => {
@@ -270,15 +289,23 @@ export function Search({
           <>
             <div className="flex items-center justify-between pr-5">
               <h2 className="section-label">{t("Recent stops", "हालै हेरेका बिसौनी")}</h2>
-              <button
-                type="button"
-                className="quiet"
-                onClick={() => void update({ recent: [] }).catch(() => {})}
-              >
-                {t("Clear", "हटाउनुहोस्")}
-              </button>
+              {!offlineAccount && (
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() => void update({ recent: [] }).catch(() => {})}
+                >
+                  {t("Clear", "हटाउनुहोस्")}
+                </button>
+              )}
             </div>
             {recent.map(row)}
+          </>
+        )}
+        {saved.length > 0 && (
+          <>
+            <h2 className="section-label">{t("Saved stops", "सुरक्षित बिसौनीहरू")}</h2>
+            <Results items={saved} render={row} more={t("More saved stops", "थप सुरक्षित बिसौनी")} />
           </>
         )}
         {stops.length > 0 && (
@@ -327,7 +354,7 @@ export function Search({
             />
           </>
         )}
-        {!(stops.length || recent.length || lines.length || units.length) &&
+        {!(stops.length || saved.length || recent.length || lines.length || units.length) &&
           (any && loading ? (
             <LoadingVehicles />
           ) : (

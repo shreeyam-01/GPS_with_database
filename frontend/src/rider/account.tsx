@@ -1,6 +1,7 @@
 import type { Preferences, Session } from "@aayo/transit";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { useOnline } from "../online";
 import { sessionQuery } from "../queries";
 import {
   applyEdit,
@@ -54,21 +55,35 @@ async function putPreferences(username: string, preferences: Preferences, revisi
   return { preferences: body, preferenceRevision };
 }
 
-function guestSettings(): Preferences {
-  let language: Preferences["language"] = "en";
+const guideKey = "aayo:guide-language";
+
+function guestSettings(guideLanguage?: Preferences["language"]): Preferences {
+  let language = guideLanguage ?? "en";
   let saved: string[] = [];
   try {
-    language = localStorage.getItem("aayo:language") === "ne" ? "ne" : "en";
     saved = [...new Set((localStorage.getItem("aayo:saved") ?? "").split(",").filter(Boolean))];
+    const choice =
+      localStorage.getItem("aayo:language") ?? guideLanguage ?? sessionStorage.getItem(guideKey);
+    language = choice === "ne" ? "ne" : "en";
   } catch {
     // Private browsers may block storage. The map and in-memory favorites still work.
   }
   return { saved, language, recent: [], homeStop: null, mode: "all" };
 }
 
-function useSession() {
+function useSession(guideLanguage?: Preferences["language"]) {
   const client = useQueryClient();
-  const [guest, setGuest] = useState(guestSettings);
+  const [guest, setGuest] = useState(() => guestSettings(guideLanguage));
+  // Carry the guide's default across full-page links in this tab. Only an
+  // explicit language toggle changes a saved guest or account preference.
+  useEffect(() => {
+    if (!guideLanguage) return;
+    try {
+      sessionStorage.setItem(guideKey, guideLanguage);
+    } catch {
+      // The current page can still use the guide's language without storage.
+    }
+  }, [guideLanguage]);
   const [saveError, setSaveError] = useState<string | null>(null);
   const query = useQuery({
     ...sessionQuery,
@@ -77,6 +92,7 @@ function useSession() {
   });
   const session = query.data;
   const user = session?.user;
+  const online = useOnline();
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: sessionKey });
   };
@@ -127,7 +143,7 @@ function useSession() {
       throw new Error(capacityMessage);
     }
     if (user) return save.mutateAsync({ username: user.username, before: preferences, changes });
-    if (!session && !(query.isError && !navigator.onLine)) {
+    if (!session && !(query.isError && !online)) {
       setSaveError("Couldn’t confirm your account. Try again.");
       throw new Error(fallback);
     }
@@ -136,7 +152,11 @@ function useSession() {
       if (changes.saved) localStorage.setItem("aayo:saved", changes.saved.join(","));
       if (changes.language) localStorage.setItem("aayo:language", changes.language);
     } catch {
-      setSaveError("Storage is disabled. Changes will last until you reload.");
+      setSaveError(
+        (changes.language ?? preferences.language) === "ne"
+          ? "ब्राउजरमा राख्न सकिएन। पृष्ठ फेरि लोड गरेपछि परिवर्तन हराउनेछ।"
+          : "Storage is disabled. Changes will last until you reload.",
+      );
     }
   }
   async function logout() {
@@ -148,6 +168,7 @@ function useSession() {
   }
   return {
     session,
+    offlineAccount: !!user && !online,
     loading: query.isPending,
     error: query.error?.message ?? null,
     preferences,
@@ -161,8 +182,14 @@ function useSession() {
 }
 
 const Accounts = createContext<ReturnType<typeof useSession> | null>(null);
-export function AccountProvider({ children }: { children: ReactNode }) {
-  const state = useSession();
+export function AccountProvider({
+  children,
+  guideLanguage,
+}: {
+  children: ReactNode;
+  guideLanguage?: Preferences["language"];
+}) {
+  const state = useSession(guideLanguage);
   return <Accounts.Provider value={state}>{children}</Accounts.Provider>;
 }
 

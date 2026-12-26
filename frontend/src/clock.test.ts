@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { SNAPSHOT_CACHE_MS } from "@aayo/transit";
-import { serverNow, timeSnapshot } from "./clock";
+import { EXPIRE_MS, FRESH_MS, SNAPSHOT_CACHE_MS } from "@aayo/transit";
+import { serverNow, signalWindow, timeSnapshot } from "./clock";
 
 const time = Date.UTC(2026, 0, 1);
 const snapshot = { networkVersion: "pilot", time, vehicles: [] };
@@ -29,4 +29,33 @@ test("only cache and request delays can extend the previous GPS clock", () => {
   expect(timeSnapshot(other, first, received + 5300, 30).clock.server).toBe(later.time);
   const corrected = { ...snapshot, time: time - 200 };
   expect(timeSnapshot(corrected, first, received + 100, 10).clock.server).toBe(corrected.time);
+});
+
+test("receiving a duplicate snapshot does not renew the GPS lifetime", () => {
+  const repeated = timeSnapshot(snapshot, first, received + FRESH_MS + 1, 20);
+  expect(repeated.clock.server).toBe(time + FRESH_MS + 1);
+  expect(timeSnapshot(snapshot, repeated, received + EXPIRE_MS + 1, 20).clock.server).toBe(
+    time + EXPIRE_MS + 1,
+  );
+});
+
+test("clock updates preserve the visible fleet until a freshness boundary", () => {
+  const signals = [time, time - 2300, time - EXPIRE_MS + 1000, time].map((recordedAt) => ({
+    recordedAt,
+  }));
+  const cutoffs = signals.flatMap(({ recordedAt }) => [
+    recordedAt + FRESH_MS,
+    recordedAt + EXPIRE_MS,
+  ]);
+  for (const cutoff of cutoffs) {
+    const before = signalWindow(signals, cutoff);
+    const after = signalWindow(signals, cutoff + 1);
+    expect(before.expires).toBe(cutoff + 1);
+    expect(after.since).toBe(cutoff + 1);
+    for (const lifetime of [FRESH_MS, EXPIRE_MS]) {
+      const visible = (at: number) => signals.filter((v) => at - v.recordedAt <= lifetime);
+      expect(visible(before.since)).toEqual(visible(cutoff));
+    }
+  }
+  expect(signalWindow([], time)).toEqual({ since: -Infinity, expires: Infinity });
 });

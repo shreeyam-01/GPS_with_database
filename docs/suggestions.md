@@ -55,7 +55,8 @@ service at the stop.
 
 You can use **Back** even while the form is downloading or Aayo is checking
 the recipient. If loading fails, choose **Back to vehicle** to keep following
-the ride, or **Try again** when you have a connection. Leaving the form
+the ride, or **Try again** when you have a connection. Retrying the form
+download preserves the walking directions for this trip. Leaving the form
 discards an unsent draft.
 
 If connectivity drops, **Retry delivery** reuses the same sealed message

@@ -28,8 +28,12 @@
     transition: none;
   }
 }
-.rider :where(button, a, .vehicle-card):focus-visible {
+.rider :where(button, a, .vehicle-card, .trip-meta):focus-visible {
   outline-offset: -3px;
+}
+.rider :where(.plan-fields button:not(.icon-button)):focus-visible {
+  outline-offset: 3px;
+  border-radius: 8px;
 }
 .rider-header {
   min-height: var(--header);
@@ -337,6 +341,11 @@
 .rider:where(:lang(ne)) h1 {
   letter-spacing: 0;
 }
+.rider
+  :is(.panel, .rider-modal, .navigation)
+  :lang(ne):is(button, h2, strong, small, span, p, input) {
+  letter-spacing: normal;
+}
 .muted-info {
   color: var(--muted);
   flex-wrap: wrap;
@@ -352,7 +361,7 @@
 .boarding-help {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
+  min-height: 32px;
   gap: 4px;
   color: #114fc9;
   font-size: 12px;
@@ -433,6 +442,9 @@
   background: #ebf1ff;
   color: var(--color-accent);
   border-color: transparent;
+}
+.save:disabled {
+  opacity: 0.55;
 }
 .directions {
   display: inline-flex;
@@ -653,6 +665,30 @@
   color: #8c4b12;
   font-weight: 570;
   font-size: 12px;
+}
+.row-text small.inbound {
+  color: #53647c;
+  white-space: normal;
+  line-height: 1.4;
+}
+.inbound-note {
+  margin: 5px var(--pad) 1px;
+  color: #85501b;
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 550;
+}
+.untimed :where(.row-text small + small) {
+  margin-top: 2px;
+}
+.gps-count,
+.stops-left {
+  color: #09684f;
+  font-weight: 610;
+}
+.stops-left {
+  display: block;
+  margin-top: 3px;
 }
 .rider .chevron.lucide {
   color: #76859a;
@@ -1003,7 +1039,22 @@
   width: 100%;
   text-align: left;
   overflow-wrap: anywhere;
-  font-weight: 550;
+  font-weight: 610;
+  line-height: 1.35;
+  padding-block: 5px;
+}
+.plan-fields small {
+  display: block;
+  margin-bottom: 1px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 490;
+}
+.plan-fields button:where(:disabled) {
+  opacity: 0.45;
+}
+.plan-fields button:where(:not(.icon-button):hover) {
+  color: var(--color-accent);
 }
 .plan-fields button:where(:nth-child(2)) {
   border-top: 1px solid var(--color-line);
@@ -1039,20 +1090,64 @@
   align-items: center;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0 12px;
+  gap: 7px;
   color: var(--muted);
   font-size: 12px;
-  margin: -10px var(--pad) 10px;
+  margin: -5px var(--pad) 14px;
   min-height: 34px;
 }
 .stop-actions .quiet {
-  min-height: 40px;
+  flex: 1 1 100px;
+  background: #eff5ff;
+  color: #104dbd;
+  padding: 6px 8px;
+  border-radius: 10px;
+  min-height: 44px;
+  justify-content: center;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.stop-actions .quiet:hover {
+  background: #e3edff;
+}
+.stop-actions > span {
+  flex: 1 0 100%;
+  text-align: center;
+}
+.stop-actions .lucide {
+  width: 17px;
+  height: 17px;
 }
 .plan-stops .segmented {
   margin-bottom: 3px;
 }
 .plan-options {
   padding-bottom: 12px;
+}
+.plan-options button {
+  flex: 1 1 110px;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 51px;
+  border-radius: 12px;
+  padding: 7px;
+  line-height: 1.35;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.plan-options button span {
+  font-weight: 660;
+  font-size: 13px;
+}
+.plan-options button small {
+  font-weight: 465;
+  font-size: 12px;
+}
+.plan-options button[aria-pressed="true"] {
+  background: #eaf2ff;
+  border-color: #155bea;
+  color: #104ab6;
 }
 .trip-meta {
   padding: 15px var(--pad);
@@ -1068,10 +1163,105 @@
   font-weight: 580;
   color: #47618c;
 }
+.rider .sample-price {
+  display: inline;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+}
 .trip-meta p {
   font-size: 13px;
   color: #456089;
   margin-top: 4px;
+}
+.track-trip {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 11px;
+  padding: 8px 11px;
+  color: white;
+  background: var(--color-accent);
+  border-radius: 11px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 630;
+}
+.track-trip span + span {
+  margin-left: auto;
+  text-align: right;
+  font-weight: 535;
+  font-size: 12px;
+}
+.track-trip:hover {
+  background: #104ac0;
+}
+.track-trip:focus-visible {
+  outline-color: white;
+}
+/* Keep time, fare and the first action close to the top of the half sheet.
+   Expanded plans on short phones also need room for a departure row. */
+@media (width < 480px), (max-width: 760px) and (height > 520px) {
+  .rider[data-sheet="normal"] .has-trip {
+    padding-bottom: 5px;
+  }
+  .rider[data-sheet="normal"] .has-trip + .plan-fields {
+    margin-bottom: 9px;
+    button:not(.icon-button) {
+      min-height: 44px;
+    }
+    small {
+      display: inline;
+      margin-right: 7px;
+    }
+    &::before {
+      height: 20px;
+      top: calc(50% - 10px);
+    }
+  }
+  .rider[data-sheet="normal"] .trip-meta {
+    padding-block: 9px;
+  }
+}
+@container usable (height <= 680px) and (width < 480px) {
+  .rider .has-trip {
+    padding-block: 0 4px;
+  }
+  .rider .has-trip + .plan-fields {
+    margin-bottom: 8px;
+  }
+  .rider .has-trip + .plan-fields small {
+    display: inline;
+    margin-right: 7px;
+  }
+  .rider .trip-meta {
+    padding-block: 7px;
+  }
+  .rider .trip-meta h2 {
+    font-size: 18px;
+    line-height: 1.25;
+  }
+  .rider .trip-meta p {
+    line-height: 1.35;
+  }
+  .rider .track-trip {
+    margin-top: 6px;
+  }
+  .rider .plan-options {
+    padding-bottom: 6px;
+  }
+  .has-trip ~ .guide-links {
+    margin-block: 0;
+  }
+}
+/* Leave both transfer choices and the wait-time caveat above navigation.
+   Reserve enough map height to reach the change markers. */
+@container usable (610px < height <= 730px) and (width < 480px) {
+  .rider[data-sheet="normal"]:has(.plan-options) {
+    --sheet: clamp(120px, 100% - 218px, 315px);
+  }
 }
 .first-ride {
   border-bottom: 1px solid #dce5f2;
@@ -1284,7 +1474,8 @@
   margin: 8px 16px;
   border-radius: 12px;
 }
-.walk-summary button {
+.walk-summary button,
+.walk-destination {
   text-align: left;
   display: flex;
   align-items: center;
@@ -1296,6 +1487,24 @@
 .walk-summary .lucide-footprints {
   width: 18px;
   flex: none;
+}
+.walking-leg .lucide-map-pin {
+  flex: none;
+  margin-left: auto;
+  width: 16px;
+}
+.walking-leg summary {
+  padding: 10px 0;
+  cursor: pointer;
+  color: #1151bd;
+  font-weight: 600;
+}
+.walking-leg details {
+  margin-bottom: 8px;
+}
+.walking-leg .route-preview {
+  height: 210px;
+  margin-bottom: 8px;
 }
 .rider-modal {
   padding: 0;
@@ -1336,6 +1545,63 @@
   outline: none;
   line-height: 40px;
 }
+.modal-head:has(input:focus) {
+  box-shadow: inset 0 -2px #155bea;
+}
+.modal-head input::placeholder {
+  color: #606e84;
+}
+.search-match {
+  display: flex;
+  align-items: center;
+  padding-right: var(--pad);
+}
+.search-match + :is(.search-match, .list-row),
+.list-row + .search-match {
+  border-top: 1px solid #ebeff4;
+}
+.search-match .list-row {
+  min-width: 0;
+  padding-right: 10px;
+}
+.search-directions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 42px;
+  padding-inline: 9px;
+  border-radius: 12px;
+  color: #114fc9;
+  background: #edf4ff;
+  max-width: 42%;
+  overflow-wrap: anywhere;
+}
+.search-directions:hover {
+  background: #dfeaff;
+}
+.search-directions .lucide {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 360px) {
+  .search-directions .lucide,
+  .search-match .chevron {
+    display: none;
+  }
+  .search-match .stop-icon {
+    min-width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+  .search-match .list-row {
+    padding-left: 12px;
+    gap: 8px;
+  }
+}
 .modal-head > svg.lucide {
   color: var(--muted);
 }
@@ -1354,6 +1620,9 @@
 .info-body h2 {
   font-size: 20px;
   font-weight: 680;
+}
+.info-body :is(button, p) + h2 {
+  margin-top: 18px;
 }
 .info-body p {
   margin: 12px 0;
@@ -1680,8 +1949,10 @@
     font-weight: 540;
   }
   .navigation button[aria-current="page"] {
-    background: white;
-    color: var(--color-accent);
+    color: #104fce;
+    font-weight: 680;
+    background: linear-gradient(#155bea, #155bea) center top / 32px 3px no-repeat;
+    border-radius: 0;
   }
   .navigation svg.lucide {
     width: 21px;
@@ -1771,7 +2042,7 @@
     line-height: 1.15;
     font-weight: 580;
   }
-  @media (min-height: 560px) {
+  @media (min-height: 560px) and (max-width: 359px) {
     .rider:not([data-sheet="full"]) .sheet-handle small {
       display: none;
     }

@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
-const baseURL = "http://127.0.0.1:32922/aayo/";
+const port = Number(process.env.AAYO_PAGES_TEST_PORT ?? 32922);
+const baseURL = `http://127.0.0.1:${port}/aayo/`;
 export default defineConfig({
   testDir: "../e2e",
   testMatch: "pages.preview.ts",
@@ -8,7 +9,7 @@ export default defineConfig({
   reporter: "list",
   use: { baseURL, browserName: "chromium", locale: "en-US" },
   webServer: {
-    command: "python3 -m http.server 32922 --bind 127.0.0.1 --directory dist/pages",
+    command: `python3 -m http.server ${port} --bind 127.0.0.1 --directory dist/pages`,
     cwd: process.cwd(),
     url: baseURL,
     stderr: "ignore",

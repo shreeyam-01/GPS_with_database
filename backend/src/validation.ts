@@ -31,6 +31,7 @@ export const telemetry = z.strictObject({
   longitude: z.number().min(85.1).max(85.6),
   speedKmph: z.number().min(0).max(140),
   headingDegrees: z.number().min(0).lt(360),
+  accuracyM: z.number().positive().optional(),
 });
 
 export async function jsonBody<T>(c: Context, schema: z.ZodType<T>): Promise<T> {

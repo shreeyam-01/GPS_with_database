@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Download, RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
+import { focusHeading } from "../focus";
 import { useAccount } from "../rider/account";
 import { useLanguage } from "../rider/language";
-import { focusHeading } from "../suggestions/links";
 import { type Field, type Kind, useLabels } from "./labels";
 
 const queue = "/api/admin/contributions";

@@ -18,12 +18,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { serverNow } from "../clock";
-import { POLL_MS } from "../map/motion";
+import { POLL_MS, serverNow, signalWindow } from "../clock";
+import { useOnline } from "../online";
 import { liveQuery, networkQuery } from "../queries";
 import { useLanguage } from "./language";
 
 const Catalogue = createContext<{ network: Network; index: TransitIndex } | null>(null);
+// Give a regular poll time to complete before advancing the clock ourselves.
+const FALLBACK_MS = POLL_MS + 300;
 
 export function Loader({ back }: { back?: () => void }) {
   const { t } = useLanguage();
@@ -70,7 +72,7 @@ export function useNetwork() {
 
 export function useFeed(index: TransitIndex) {
   const client = useQueryClient();
-  const online = useSyncExternalStore(onlineManager.subscribe, () => onlineManager.isOnline());
+  const online = useOnline();
   const visible = useSyncExternalStore(focusManager.subscribe, () => focusManager.isFocused());
   const query = useQuery({
     ...liveQuery,
@@ -104,7 +106,6 @@ export function useFeed(index: TransitIndex) {
   const [wallTime, setWallTime] = useState(Date.now);
   const updateTime = useCallback(() => setWallTime(Date.now()), []);
   useEffect(() => {
-    const timer = window.setInterval(updateTime, POLL_MS);
     const availabilityChanged = () => {
       updateTime();
       if (!document.hidden && onlineManager.isOnline()) setResumedAt(Date.now());
@@ -112,27 +113,47 @@ export function useFeed(index: TransitIndex) {
     document.addEventListener("visibilitychange", availabilityChanged);
     const unsubscribe = onlineManager.subscribe(availabilityChanged);
     return () => {
-      window.clearInterval(timer);
       document.removeEventListener("visibilitychange", availabilityChanged);
       unsubscribe();
     };
   }, [updateTime]);
   // Advance even if polling fails. A handset's clock can be minutes ahead of a GPS clock.
   const now = clock ? serverNow(clock, wallTime) : wallTime;
-  const data = useMemo(() => {
-    const vehicles = (snapshot?.vehicles ?? []).filter(
-      (v) => index.lines.has(v.routeId) && now - v.recordedAt <= EXPIRE_MS,
-    );
-    const fresh = vehicles.filter((v) => now - v.recordedAt <= FRESH_MS);
-    const board = departures(index, fresh, now);
-    return { vehicles, fresh, board };
-  }, [index, snapshot, now]);
+  const signals = useMemo(
+    () => (snapshot?.vehicles ?? []).filter((v) => index.lines.has(v.routeId)),
+    [snapshot, index],
+  );
+  const { since, expires } = useMemo(() => signalWindow(signals, now), [signals, now]);
+  // The scheduled demo also animates through dwell boundaries between polls.
+  // Real and practice GPS markers only change with a fix or an age limit.
+  const asOf = index.demo ? now : since;
+  const vehicles = useMemo(
+    () => signals.filter((v) => asOf - v.recordedAt <= EXPIRE_MS),
+    [signals, asOf],
+  );
+  const fresh = useMemo(
+    () => vehicles.filter((v) => asOf - v.recordedAt <= FRESH_MS),
+    [vehicles, asOf],
+  );
+  const board = useMemo(() => departures(index, fresh, now), [index, fresh, now]);
+  useEffect(() => {
+    if (!visible) return;
+    // A new snapshot replaces this timer. A stalled request must never extend
+    // the life of a prediction or a position, even when the tab is offline.
+    const current = clock ? serverNow(clock) : Date.now();
+    const next = Math.min(now + (unavailable ? POLL_MS : FALLBACK_MS), expires);
+    const timer = window.setTimeout(updateTime, next - current);
+    return () => window.clearTimeout(timer);
+  }, [visible, clock, unavailable, expires, updateTime, now]);
   return {
-    ...data,
+    vehicles,
+    fresh,
+    board,
     clock,
     motionClock: unavailable ? undefined : clock,
     now,
     updateTime,
+    online,
     mismatch,
     unavailable,
     loading: (!query.isFetched && online) || catchingUp,
@@ -146,7 +167,7 @@ export type Feed = ReturnType<typeof useFeed>;
  * Only the next deadline before the regular refresh needs a timer. */
 export function useDepartureTimer({ clock, now, updateTime }: Feed, at?: number) {
   useEffect(() => {
-    if (!clock || at === undefined || at - now > POLL_MS) return;
+    if (!clock || at === undefined || at - now > FALLBACK_MS) return;
     const timer = window.setTimeout(updateTime, at - serverNow(clock) + 1);
     return () => window.clearTimeout(timer);
   }, [clock, now, updateTime, at]);

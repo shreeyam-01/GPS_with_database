@@ -71,12 +71,16 @@ function search(index: TransitIndex, board: Board | null, from: string, to: stri
   let frontier = new Map([[from, origin]]);
   const best = new Map([[from, now]]);
   const options: Journey[] = [];
+  let earliest = Infinity;
   while (frontier.size > 0) {
     const next = new Map<string, Journey>();
     for (const [id, trip] of frontier) {
       if (id === to) continue;
       const transfer = trip.legs.length ? TRANSFER_SECONDS : 0;
       const ready = (trip.arrival ?? now + trip.rideSeconds * 1000) + transfer * 1000;
+      // Every subsequent ride takes time. Once we have a complete trip,
+      // only earlier arrivals can add another option in this or a later round.
+      if (ready >= earliest) continue;
       const candidates = board
         ? connections(board.get(id) ?? [], ready)
         : (index.serving.get(id) ?? []).flatMap((line) =>
@@ -88,13 +92,16 @@ function search(index: TransitIndex, board: Board | null, from: string, to: stri
             })),
           );
       for (const { line, direction, vehicle, at: departure } of candidates) {
+        if (departure >= earliest) continue;
         const start = line.route.stops.indexOf(id);
         let arrival = departure;
         for (let i = start + direction; i >= 0 && i < line.stops.length; i += direction) {
           const target = line.stops[i];
           const stops = Math.abs(i - start);
           arrival += betweenStopsMs(line, i - direction, i, stops > 1, vehicle);
+          if (arrival >= earliest) break;
           if (arrival >= (best.get(target.id) ?? Number.POSITIVE_INFINITY)) continue;
+          if (target.id === to) earliest = arrival;
           const rideSeconds = (arrival - departure) / 1000;
           best.set(target.id, arrival);
           const leg: Leg = {

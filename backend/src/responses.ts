@@ -1,34 +1,59 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { brotliCompressSync, constants } from "node:zlib";
 import type { Context, Hono } from "hono";
 
-/** Compress once per immutable resource or snapshot, never once per rider. */
-export function resource(bytes: Uint8Array<ArrayBuffer>, type: string, cache = "no-cache") {
+function compress(bytes: Uint8Array, quality: number) {
+  return brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: quality } });
+}
+
+/** Share each encoding across readers. Only the largest first-screen assets
+ * pay for high-quality compression at startup. Keep the hot GPS path cheap. */
+export function resource(
+  bytes: Uint8Array<ArrayBuffer>,
+  type: string,
+  cache = "no-cache",
+  preload = false,
+) {
   const etag = `W/"${Bun.hash(bytes).toString(16)}"`;
-  const gzip =
-    bytes.length > 1024 && !type.startsWith("font/") ? Bun.gzipSync(bytes, { level: 4 }) : null;
+  const compressible = bytes.length > 1024 && !type.startsWith("font/");
+  let br = compressible && preload ? compress(bytes, 11) : undefined;
+  let gzip: Uint8Array<ArrayBuffer> | undefined;
   return (c: Context) => {
     c.header("Cache-Control", cache);
     c.header("ETag", etag);
     c.header("Vary", "Accept-Encoding");
     if (c.req.header("If-None-Match") === etag) return c.body(null, 304);
     c.header("Content-Type", type);
-    if (gzip && acceptsGzip(c.req.header("Accept-Encoding"))) {
-      c.header("Content-Encoding", "gzip");
-      return c.body(gzip);
+    if (compressible) {
+      const encoding = preferredEncoding(c.req.header("Accept-Encoding"));
+      if (encoding) {
+        c.header("Content-Encoding", encoding);
+        if (encoding === "br") {
+          br ??= compress(bytes, 5);
+          return c.body(br);
+        }
+        gzip ??= Bun.gzipSync(bytes, { level: 4 });
+        return c.body(gzip);
+      }
     }
     return c.body(bytes);
   };
 }
 
-function acceptsGzip(value = "") {
-  return value.split(",").some((entry) => {
-    const [name, quality] = entry
-      .trim()
-      .toLowerCase()
-      .split(/\s*;\s*q=/);
-    return name === "gzip" && (quality === undefined || Number(quality) > 0);
-  });
+function preferredEncoding(value = "") {
+  if (value === "gzip") return "gzip";
+  let br = 0;
+  let gzip = 0;
+  for (const entry of value.toLowerCase().split(",")) {
+    const [name, quality] = entry.trim().split(/\s*;\s*q\s*=\s*/);
+    const weight = quality === undefined ? 1 : Number(quality);
+    if (!(weight > 0 && weight <= 1)) continue;
+    if (name === "br") br = weight;
+    if (name === "gzip") gzip = weight;
+  }
+  if (br > 0 && br >= gzip) return "br";
+  if (gzip > 0) return "gzip";
 }
 
 export function jsonResource(data: unknown, cache?: string) {
@@ -51,6 +76,7 @@ export async function mountWeb(app: Hono, root: string) {
     "licenses.txt",
   ];
   const required = new Set(["valley", "streets"]);
+  if (await Bun.file(join(root, "walking.json")).exists()) paths.push("walking.json");
   // Older web builds have neither file. Both must be revalidated on deployment.
   if (await Bun.file(join(root, "offline.json")).exists())
     paths.push("offline.json", "offline-worker.js");
@@ -58,7 +84,7 @@ export async function mountWeb(app: Hono, root: string) {
   const tiles = new Set<string>();
   for (const file of readdirSync(join(root, "assets"), { withFileTypes: true })) {
     if (!file.isFile()) continue;
-    const map = /^(valley|streets|local|detail)-([a-f0-9]{16})\.json$/.exec(file.name);
+    const map = /^(valley|streets|local|detail|walk)-([a-f0-9]{16})\.json$/.exec(file.name);
     if (map) {
       required.delete(map[1]);
       maps.set(`assets/${file.name}`, map[2]);
@@ -77,32 +103,40 @@ export async function mountWeb(app: Hono, root: string) {
         const index = JSON.parse(new TextDecoder().decode(bytes));
         for (const tile of index.tiles) tiles.add(tile.url);
       }
+      if (path === "walking.json") {
+        const index = JSON.parse(new TextDecoder().decode(bytes)) as {
+          tiles: Record<string, string>;
+        };
+        for (const file of Object.values(index.tiles)) tiles.add(`/${file}`);
+      }
       const cache = path.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache";
-      web.set(`/${path}`, resource(bytes, file.type, cache));
+      const preload = /^assets\/(app|valley)-/.test(path);
+      web.set(`/${path}`, resource(bytes, file.type, cache, preload));
     }),
   );
   for (const url of tiles) if (!web.has(url)) throw new Error(`Missing compiled road tile: ${url}`);
+  const pages = new Set([
+    "/",
+    "/plan",
+    "/offline",
+    "/contribute",
+    "/contributions",
+    "/fares",
+    "/saved",
+    "/admin",
+    "/routes",
+    "/login",
+    "/account",
+    "/tracker",
+    "/inbox",
+    "/suggest",
+  ]);
   app.get("*", (c) => {
     const path = c.req.path;
-    const page = [
-      "/",
-      "/plan",
-      "/offline",
-      "/contribute",
-      "/contributions",
-      "/fares",
-      "/saved",
-      "/admin",
-      "/routes",
-      "/login",
-      "/account",
-      "/tracker",
-      "/inbox",
-      "/suggest",
-    ].includes(path)
-      ? "/index.html"
-      : path;
-    const respond = web.get(page);
+    // Let the router canonicalize shared links without a second request.
+    // Files and API endpoints still require the exact path.
+    const page = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+    const respond = web.get(pages.has(page) ? "/index.html" : path);
     return respond ? respond(c) : c.notFound();
   });
 }

@@ -98,7 +98,8 @@ to compare other routes.
 before travel. The Windows demo changes its port between launches, so its
 download won't follow you to a new address. **View stops** still shows
 where a route goes. Without a recent position, Aayo cannot tell you when
-a vehicle will come. Tap **Retry**, or tap **Offline → Retry vehicle
+a vehicle will come. Updates resume when the browser reconnects. If you're
+online and the feed fails, tap **Retry**, or tap **Offline → Retry vehicle
 updates** if you’ve closed the warning.
 
 ### Sender and passenger tools

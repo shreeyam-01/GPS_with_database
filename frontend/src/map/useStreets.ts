@@ -1,6 +1,6 @@
 import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Cell, loadDetail, loadGeography, loadRoads, paintBase } from "./geography";
+import { type Cell, geographyQuery, loadDetail, loadRoads, paintBase } from "./geography";
 import { DETAIL_SCALE, LOCAL_SCALE, type Tile, visibleArea } from "./tiles";
 import type { Camera, Size } from "./viewport";
 
@@ -69,11 +69,7 @@ function useStreetBuffer({ x, y, scale }: Camera, { width, height }: Size) {
 export function useStreets(view: Camera, size: Size) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { camera, area, transform } = useStreetBuffer(view, size);
-  const { data, isError } = useQuery({
-    queryKey: ["geography"],
-    queryFn: loadGeography,
-    ...immutable,
-  });
+  const { data, isError } = useQuery(geographyQuery);
   const nearby = size.width > 0 && camera.scale > LOCAL_SCALE;
   const close = nearby && camera.scale >= DETAIL_SCALE;
   const detailQuery = useQuery({

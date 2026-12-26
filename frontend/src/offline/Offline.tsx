@@ -1,34 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CheckCircle2, Download, Map as MapIcon, RefreshCw, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useAccount } from "../rider/account";
+import { ArrowLeft, CheckCircle2, Download, Map as MapIcon, RefreshCw, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { focusHeading } from "../focus";
+import { useOnline } from "../online";
+import { useRiderBack } from "../rider/GuideLink";
 import { nepalClock, useLanguage } from "../rider/language";
 import { useNetwork } from "../rider/network";
-import { focusHeading } from "../suggestions/links";
 import { currentBuild, download, inspect, plan, remove, supported } from "./storage";
 import "./offline.css";
-
-function subscribe(update: () => void) {
-  window.addEventListener("online", update);
-  window.addEventListener("offline", update);
-  return () => {
-    window.removeEventListener("online", update);
-    window.removeEventListener("offline", update);
-  };
-}
 
 const clock = nepalClock("minute");
 
 export default function Offline() {
   const { network } = useNetwork();
-  const { session } = useAccount();
-  const language = useLanguage();
-  // An offline reload cannot confirm the account or change its preferences.
-  const [temporary, setTemporary] = useState<boolean>();
-  const ne = temporary ?? language.ne;
-  const t = (english: string, nepali: string) => (ne ? nepali : english);
-  const online = useSyncExternalStore(subscribe, () => navigator.onLine);
+  const back = useRiderBack();
+  const { ne, t, toggle } = useLanguage();
+  const online = useOnline();
   const enabled = supported();
   const status = useQuery({
     queryKey: ["offline", "storage"],
@@ -55,9 +43,13 @@ export default function Offline() {
   const { saved, present, free } = status.data ?? {};
   const changed = saved && (saved.version !== network.version || !currentBuild(saved.paths));
   const busy = progress !== undefined || removing;
-  const locale = ne ? "ne-NP" : "en-US";
-  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-  const size = (bytes: number) => `${number.format(bytes / 1_000_000)} ${t("MB", "एमबी")}`;
+  const locale = ne ? ["ne-NP", "en-GB"] : "en-GB";
+  const numberingSystem = ne ? "deva" : "latn";
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, numberingSystem });
+  const size = (bytes: number) =>
+    bytes >= 1_000_000_000
+      ? `${number.format(bytes / 1_000_000_000)} ${t("GB", "जीबी")}`
+      : `${number.format(bytes / 1_000_000)} ${t("MB", "एमबी")}`;
   async function run(deleting: boolean) {
     setNotice(undefined);
     setConfirm(false);
@@ -91,6 +83,12 @@ export default function Offline() {
     <main className="offline-page" lang={ne ? "ne" : "en"}>
       <div className="offline-wrap">
         <header>
+          {back && (
+            <button type="button" onClick={back}>
+              <ArrowLeft />
+              {t("Back", "पछाडि")}
+            </button>
+          )}
           <Link to="/">
             <img src={`${import.meta.env.BASE_URL}aayo.svg`} width="32" height="32" alt="Aayo" />
             {t("Map", "नक्सा")}
@@ -99,10 +97,7 @@ export default function Offline() {
             type="button"
             lang={ne ? "en" : "ne"}
             aria-label={ne ? "Switch to English" : "नेपालीमा हेर्नुहोस्"}
-            onClick={() => {
-              if (online && session && temporary === undefined) language.toggle();
-              else setTemporary(!ne);
-            }}
+            onClick={toggle}
           >
             {t("नेपाली", "English")}
           </button>
@@ -123,8 +118,8 @@ export default function Offline() {
           </h2>
           <p>
             {t(
-              `${network.routes.length} routes · ${network.stops.length} stops · All street detail`,
-              `${number.format(network.routes.length)} मार्ग · ${number.format(network.stops.length)} बिसौनी · सबै सडकको विवरण`,
+              `${network.routes.length} routes · ${network.stops.length} stops · Streets, walking paths and fare guide`,
+              `${number.format(network.routes.length)} मार्ग · ${number.format(network.stops.length)} बिसौनी · सडक, पैदल मार्ग र भाडादर`,
             )}
           </p>
           <div role="status">
@@ -145,6 +140,8 @@ export default function Offline() {
                   {size(saved.bytes)} ·{" "}
                   {new Date(saved.savedAt).toLocaleDateString(locale, {
                     timeZone: "Asia/Kathmandu",
+                    numberingSystem,
+                    dateStyle: "short",
                   })}{" "}
                   {clock[ne ? "ne" : "en"](saved.savedAt)}
                 </p>
@@ -209,7 +206,7 @@ export default function Offline() {
               )}
               {free !== undefined && (
                 <p>
-                  {t("Browser space available (approx.)", "ब्राउजरमा खाली ठाउँ (करिब)")}: {size(free)}
+                  {t("Free in browser", "ब्राउजरमा खाली ठाउँ")}: ~{size(free)}
                 </p>
               )}
               {progress !== undefined ? (
@@ -227,8 +224,8 @@ export default function Offline() {
                 <>
                   <p>
                     {t(
-                      "Remove the routes and map from this browser?",
-                      "यो ब्राउजरबाट मार्ग र नक्सा हटाउने हो?",
+                      "Remove the routes and map from this browser? Your saved trips and bookmarks will stay.",
+                      "यो ब्राउजरबाट मार्ग र नक्सा हटाउने हो? सुरक्षित यात्रा, मार्ग र बिसौनी हट्ने छैनन्।",
                     )}
                   </p>
                   <button type="button" className="offline-remove" onClick={() => run(true)}>

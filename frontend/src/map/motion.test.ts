@@ -11,7 +11,8 @@ import {
 } from "@aayo/transit";
 import { routes, stops } from "@aayo/transit/network";
 import { sample, simulate } from "../../../backend/src/simulator";
-import { demoAt, demoMotion, follow, observedMotion, POLL_MS, turns } from "./motion";
+import { POLL_MS } from "../clock";
+import { demoAt, demoMotion, follow, observedMotion, turns } from "./motion";
 import { fit, screen } from "./viewport";
 
 const shape: Point[] = [
