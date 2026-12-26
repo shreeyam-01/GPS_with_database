@@ -7,7 +7,8 @@
 [Open Aayo](https://shreyam1008.github.io/aayo/) · [नेपाली](https://shreyam1008.github.io/aayo/ne.html) · [Plan a trip](https://shreyam1008.github.io/aayo/app.html#/plan)
 
 [**120,000 rider feeds and 300 GPS devices for one minute on local HTTPS**](#how-many-riders-and-gps-devices) ·
-[**5,000 GPS reports/s in a separate test**](docs/capacity.md#retest-with-compact-full-fleets)
+[**50,000 GPS devices at 5,000 reports/s in a separate HTTP test**](docs/capacity.md#retest-with-compact-full-fleets) ·
+[**32–59% fewer bytes per fix and reply with streaming gRPC in Go**](docs/capacity.md#flow-control-on-a-dedicated-tracker)
 
 In **Plan trip**, pin your starting point and destination. Search near a stop
 or move the pin, then choose a boarding or alighting stop. Open **Walking
@@ -40,25 +41,33 @@ the system for travel.
 
 ## How many riders and GPS devices?
 
-The busiest one-minute test completed **1.44 million live reads and
-1,800 authenticated GPS reports** with no missed requests. The compiled
+With **120,000 rider feeds and 300 GPS devices**, both JSON and streaming
+gRPC completed **1.44 million live reads and 1,800 authenticated GPS
+reports** in separate one-minute tests. The gRPC run needed the rider
+connection pool ready before everyone joined. The compiled
 Bun server, SQLite, Caddy and load generator shared **four CPU equivalents
 and an 8 GiB limit**.
 
 | Workload | Rider feeds | Reporting devices | Measured result |
 | --- | ---: | ---: | --- |
-| [Busy map, 60 s](docs/capacity.md#a-minute-of-uninterrupted-updates) | 120,000 | 300 | 24,000 reads/s · 1.18 ms read p95 |
-| [Larger fleet, 60 s](docs/capacity.md#a-minute-of-uninterrupted-updates) | 20,000 | 2,000 | 4,000 reads/s · 1.00 ms read p95 |
+| [HTTPS JSON, 60 s](docs/capacity.md#a-minute-of-uninterrupted-updates) | 120,000 | 300 | 24,000 reads/s · 1.18 ms read p95 |
+| [Streaming GPS gateway, 60 s](docs/capacity.md#riders-and-a-streaming-gps-gateway) | 120,000 | 300 | Prepared rider connections · 1.40 ms read and 1.98 ms GPS p95 |
+| [HTTPS JSON, 60 s](docs/capacity.md#a-minute-of-uninterrupted-updates) | 20,000 | 2,000 | 4,000 reads/s · 1.00 ms read p95 |
+| [Streaming GPS gateway, 60 s](docs/capacity.md#riders-and-a-streaming-gps-gateway) | 20,000 | 2,000 | 240,000 HTTPS reads · 12,000 gRPC receipts · 1.10 ms GPS p95 |
 | [Returning readers, 20 s](docs/capacity.md#retesting-the-initial-wave) | 130,000 | 300 | 26,000 reads/s with shared initial cursors · cold start filled the queue |
 | [Larger fleet, 20 s](docs/capacity.md#increasing-riders-and-gps-together) | 30,000 | 2,000 | 6,000 reads/s · response bodies alone used 874 Mbit/s |
+| [Moving GPS streams, 20 s](docs/capacity.md#more-gps-streams-behind-one-gateway) | 1,000 | 10,000 | 1,000 gRPC receipts/s through a gateway · 1.44 ms GPS p95 |
 | [GPS write test, 20 s](docs/capacity.md#retest-with-compact-full-fleets) | 1,000 | 50,000 | 5,000 reports/s over loopback HTTP · all 50,000 final timestamps verified |
 
 Each row is a separate local test. Riders refreshed every five seconds over
 shared connections. GPS devices reported every ten seconds. A [separate
 HTTP/2 test](docs/capacity.md#an-edit-with-riders-connected) delivered a
 fleet change to **20,000 open connections** with 300 devices on four CPU
-equivalents. Public riders need no account. Signed-in sessions are capped
-at 4,096, including operators.
+equivalents. With [one TLS connection per rider and per tracker](docs/capacity.md#individual-connections-for-both-riders-and-trackers),
+**10,000 riders and 300 gRPC trackers** ran together. Separate runs passed
+with **6,000 riders and 2,000 trackers** and **1,000 riders and 5,000
+trackers**. These socket tests used stationary GPS points. Public riders
+need no account. Signed-in sessions are capped at 4,096, including operators.
 
 **What to test on a real host.** Allow room for new visitors and a full
 refresh after an operator edits the fleet. These targets passed local
@@ -82,12 +91,19 @@ The tests used synthetic traffic on Linux. The [full report](docs/capacity.md)
 includes the limits reached, unsuccessful experiments, hosting costs and
 commands to repeat the measurements.
 
-**Real trackers send [HTTPS requests](docs/devices.md#send-a-gps-fix)
-directly.** The live server runs without a simulator. Managed fleets can
-[require mutual TLS](docs/deployment.md#mutual-tls-for-gps-hardware)
-for hardware while phones use one-time pairing codes. A separate
-[GPS test](docs/capacity.md#mutual-tls-and-connection-reuse) verified
-10,230 authenticated uploads with up to 2,000 distinct TLS connections.
+**How the GPS reaches the map.** A live server runs without a simulator.
+Managed trackers and native driver apps can open a [gRPC stream](docs/devices.md#grpc-for-a-native-tracker)
+or send [HTTPS JSON](docs/devices.md#send-a-gps-fix). Both use the same
+assignment checks and SQLite writer. Use [mutual TLS and a device token](docs/deployment.md#mutual-tls-for-gps-hardware)
+for managed units. The browser tracker uses a one-time pairing code.
+
+With **2,000 separate mTLS connections**, the Go client exchanged **345
+bytes per fix and reply** for JSON over HTTP/2 and **233 bytes** for a
+gRPC stream. A [fixed flow-control window](docs/capacity.md#flow-control-on-a-dedicated-tracker)
+cut the stream to **142 bytes** (97 up, 45 down). Streaming used more
+memory. These figures include TLS on reused connections. A new connection
+cost about 4.7–5.0 kB including the first reading. See the [comparison
+with one RPC per fix](docs/capacity.md#gps-over-grpc-or-json).
 
 ## Run locally
 
@@ -296,6 +312,8 @@ To check hardware authentication on Linux with Caddy, OpenSSL and
 Python 3.11+, run `bun run build:worker` and `bun run smoke:mtls`.
 The [local test](tools/mtls-smoke.py) creates disposable certificates and sends
 the worker's report through the [GPS proxy](deploy/Caddyfile.gps).
+For [gRPC](docs/deployment.md#enable-grpc-for-trackers), install
+`grpcio-tools` in the test Python environment and run `bun run smoke:grpc`.
 
 ### Try a private suggestion
 
@@ -335,6 +353,8 @@ proxies API requests to the watched demo on port 3000. If another app uses
 | `ADMIN_PASSWORD` | Required in live mode: 16–256 characters. A configured password also disables the demo shortcut. The reserved username is `admin`. |
 | `HOST`, `PORT` | `127.0.0.1`, `3000`. Keep Bun private behind the HTTPS proxy. |
 | `APP_ORIGIN` | `http://127.0.0.1:PORT` locally. Use the exact public HTTPS origin in service. |
+| `GPS_MTLS_PORT` | Optional private [hardware JSON port](docs/deployment.md#mutual-tls-for-gps-hardware), e.g. `3001`. Enables pairing-only phone uploads on the public site. |
+| `GPS_GRPC_PORT` | Optional private [gRPC port](docs/deployment.md#enable-grpc-for-trackers), e.g. `3002`. Requires `GPS_MTLS_PORT` and the GPS proxy. |
 | `DB_PATH` | `data/demo.sqlite` or `data/live.sqlite`. A file belongs permanently to one mode. Use `:memory:` only for disposable tests. |
 | `WEB_ROOT` | `frontend/dist`, relative to the process working directory unless absolute. |
 | `NETWORK_PATH` | Optional [validated JSON catalogue](docs/network.md#supply-an-operator-catalogue). Both modes default to pilot data. |
@@ -368,6 +388,8 @@ the workspace. After building the site and server, use `bun run capacity 10 300`
 on Linux with systemd and cgroup v2 for an isolated [rider and GPS trial](docs/capacity.md).
 With Caddy and OpenSSL, `bun run capacity 10 300 https-recovery 500`
 adds new guests and a fleet edit on a [simulated 500 Mbit/s link](docs/capacity.md#limiting-outbound-traffic).
+`bun run capacity 10 300 https-grpc` tests [HTTPS riders and streaming GPS](docs/capacity.md#riders-and-a-streaming-gps-gateway)
+together over loopback.
 `bun run capacity:replay` checks both web formats against the complete
 fleet and compares SQLite writes in memory and on disk. The
 [600-device benchmark](docs/performance.md#repeat-the-backend-benchmark)

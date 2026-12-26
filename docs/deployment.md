@@ -120,7 +120,7 @@ continues to accept both kinds of tokens over the usual HTTPS site.
    store the private key on the device, ideally in a secure element.
 2. Add [Caddyfile.gps](../deploy/Caddyfile.gps) alongside the
    [public site](../deploy/Caddyfile). Replace both hostnames. The GPS
-   site requires a verified certificate and forwards only `GET /api/network`
+   base site requires a verified certificate and forwards `GET /api/network`
    and `POST /api/telemetry` to **127.0.0.1:3001**. The public site continues
    to forward to **127.0.0.1:3000**. Validate the combined configuration
    with Caddy and check the CA file permissions before cutover.
@@ -149,6 +149,55 @@ continues to accept both kinds of tokens over the usual HTTPS site.
 builds. The [test](../tools/mtls-smoke.py) uses disposable certificates,
 both proxy templates, a temporary database and the compiled worker. It
 binds only to loopback. No fleet certificates or DNS changes are needed.
+
+### Enable gRPC for trackers
+
+For native devices that keep a connection open, enable the
+[streaming API](devices.md#grpc-for-a-native-tracker) alongside JSON.
+Use the same fleet trust bundle, GPS hostname and per-device credentials.
+Browsers, accounts, the operator portal and the rider feed need no change.
+
+1. Complete the two-site setup above. In the live service environment
+   set both `GPS_MTLS_PORT=3001` and `GPS_GRPC_PORT=3002`. All three
+   application ports must be different. Only Caddy should have network
+   access from outside the host.
+2. Copy [Caddyfile.grpc](../deploy/Caddyfile.grpc) next to the GPS site
+   file and uncomment `import Caddyfile.grpc` **inside** the
+   [GPS site](../deploy/Caddyfile.gps). Do not import it in the rider
+   site. Keep HTTP/2 available to the GPS hostname. Caddy verifies
+   the client certificate, then forwards `Report` and `Track` over
+   cleartext HTTP/2 (`h2c`) to `127.0.0.1:3002`. This upstream trusts
+   local processes. Never expose it directly or proxy it through the CDN.
+3. Validate the Caddy configuration. Restart the service and reload the
+   proxy during a planned reporting pause. Verify both JSON and gRPC
+   in staging. The JSON request limit applies to each POST. The gRPC
+   listener caps each message at 1 KiB and closes idle streams after 45 s.
+   A whole-stream 8 KiB proxy limit would cut off a healthy vehicle
+   partway through its shift.
+4. Issue separate credentials to a small test fleet and monitor accepted
+   capture times, reconnects, memory and rejection rates. Rotate one
+   token during a stream: the next fix must fail. To return to JSON,
+   reconfigure devices for the GPS HTTPS endpoint, remove the import,
+   reload Caddy and unset only `GPS_GRPC_PORT` before restarting Aayo.
+   Keep `GPS_MTLS_PORT` enabled to retain certificate enforcement.
+
+For a local rehearsal, install `grpcio-tools` in an isolated Python
+environment with Caddy and OpenSSL on `PATH`. After the web, server and
+worker builds run `bun run smoke:grpc`. With `uv` the equivalent is:
+
+```sh
+uv run --no-project --with grpcio-tools python tools/mtls-smoke.py --grpc
+```
+
+This includes the original HTTPS checks, a compiled gRPC sender, and
+a generated Python client. It checks the server's replies, cross-protocol
+retries and an active stream losing authorization when a phone takes over.
+
+**Restarts:** the listener allows 100 ms for in-flight calls to finish
+before disconnecting existing streams. Treat a missing receipt as uncertain
+delivery. On reconnection, [retry only the latest valid reading](devices.md#grpc-for-a-native-tracker)
+with the same timestamp and values. Stagger reconnects. Independently
+monitor the age of the last accepted reading for each assigned tracker.
 
 ## Routine operations
 

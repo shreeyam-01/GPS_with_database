@@ -8,9 +8,8 @@ gps.example.org {
 		}
 	}
 
-	request_body {
-		max_size 8192
-	}
+	# To add native gRPC alongside JSON, set GPS_GRPC_PORT=3002 and uncomment:
+	# import Caddyfile.grpc
 
 	@catalogue {
 		method GET
@@ -24,6 +23,9 @@ gps.example.org {
 		reverse_proxy 127.0.0.1:3001
 	}
 	handle @report {
+		request_body {
+			max_size 8192
+		}
 		reverse_proxy 127.0.0.1:3001
 	}
 	handle {

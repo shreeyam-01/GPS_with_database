@@ -5,6 +5,12 @@ type Args = Parameters<FleetStore["ingest"]>;
 type Result = ReturnType<FleetStore["ingest"]>;
 type Report = { args: Args; resolve: (status: Result) => void; reject: (error: unknown) => void };
 
+export function bearer(header: string | undefined) {
+  const match = header?.match(/^Bearer ([A-Za-z0-9_-]{43})$/i);
+  if (!match) throw new Problem(401, "Device token required.");
+  return match[1];
+}
+
 /** Share one WAL commit among requests already arriving in the same turn.
  * The nested ingest transaction is a savepoint, so a rejected fix cannot
  * undo a peer's report. Do not acknowledge any fix before the outer COMMIT. */

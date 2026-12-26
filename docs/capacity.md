@@ -8,6 +8,9 @@ reuse, SSE, page sizes, map frames and the original incremental format.
 [Latency](#where-each-millisecond-went) ·
 [More devices](#increasing-gps-independently) ·
 [GPS connections](#mutual-tls-and-connection-reuse) ·
+[gRPC vs JSON](#gps-over-grpc-or-json) ·
+[gRPC with riders](#riders-and-a-streaming-gps-gateway) ·
+[Separate rider and GPS connections](#individual-connections-for-both-riders-and-trackers) ·
 [Combined load](#increasing-riders-and-gps-together) ·
 [Encoding](#lossless-feed-experiments) ·
 [Phone emulation](#refreshing-a-visible-map) ·
@@ -32,9 +35,11 @@ exercised each proposed target. No traffic was sent to a cloud instance.
 | --- | --- | --- |
 | How much polling could the service sustain for [one minute](#a-minute-of-uninterrupted-updates)? | 24,000 GET/s with 300 GPS; 4,000 GET/s with 2,000 GPS | Clients shared connections. Each rider requested an update every five seconds. |
 | How many separate HTTP/2 connections were exercised during a [fleet edit](#an-edit-with-riders-connected)? | 20,000 with 300 GPS and 6,000 with 2,000 GPS on four CPU equivalents | Includes client memory and CPU. After brief throttling, a five-core comparison reached 25,000 connections with 300 GPS. |
+| What if [every rider and tracker has its own connection](#individual-connections-for-both-riders-and-trackers)? | 10,000 riders with 300 gRPC trackers; 6,000 with 2,000; 1,000 with 5,000 | Three update cycles after arrival. Each tracker reported a stationary position with a new capture time. |
 | What consumes the link? | [Warm HTTP/2](#from-a-refresh-to-a-link-budget) needs about 5.67 or 29.42 Mbit/s per 1,000 riders at those fleet sizes. | Include new guests, telemetry acknowledgements, headers, retransmits, offline downloads and full responses. |
 | What happens when a fleet is edited or the service restarts? | [Full reads](#allow-for-a-full-refresh) can briefly need almost three times as much bandwidth in the current web app. | Size for the required recovery time and test mass reconnects. |
 | How much can one writer handle? | [5,000 accepted fixes/s](#retest-with-compact-full-fleets) with 1,000 readers for 20 seconds after a full warmup | Close to the client queue limit. Building the public fleet stalls other requests. Check sync latency on the actual disk. |
+| What does the tracker exchange? | [142 bytes per fix and receipt](#flow-control-on-a-dedicated-tracker) with a fixed window in Go, 233 on the default gRPC stream, 345 for JSON | Reused TLS connections. Streaming cost more memory. Check the modem and client library. |
 | What about rendering? | [Emulated phone](#refreshing-a-visible-map) median refresh at 2,000 devices: 367 → 179 ms. [Stop boards](performance.md#visible-map-updates) avoid unrelated forecasts. | Measure real phones on the intended network. A large server-side stress fleet can overwhelm a handset. |
 
 Treat link, [open connections](#separate-http2-connections), request
@@ -67,34 +72,43 @@ use more than the remaining recovery budget at either point.
 ### What ran inside the 8 GiB limit?
 
 The [live server](../backend/src/server.ts) ran **without a simulator**.
-The [test driver](../tools/capacity.ts) generated the movements, made a
-real authenticated `POST /api/telemetry` for each fix, scheduled the rider
-GETs and checked the replies. All of that client work shared the limit
+The [test driver](../tools/capacity.ts) generated the movements, sent each
+fix by authenticated `POST /api/telemetry` or, in the gRPC profiles,
+over `Track`, scheduled the rider GETs and checked the replies.
+All of that client work shared the limit
 with the server, SQLite, the file cache and, for HTTPS, Caddy. The
 separate `aayo-gps` executable is used in [practice](simulation.md#shared-local-service)
 and the [worker load test](service.md#standalone-gps-worker).
 
-Here is the measured CPU split in the two [one-minute runs](#a-minute-of-uninterrupted-updates)
-with compact initial fleets. Each column is an average number of CPU
-cores during the timed minute. The last column includes startup.
+Here is the measured CPU split for [JSON](#a-minute-of-uninterrupted-updates)
+and the [streaming GPS gateway](#riders-and-a-streaming-gps-gateway)
+with compact initial fleets. Each CPU column is the average number
+of cores during the timed minute. The last column includes startup.
 
-| Rider feeds / GPS | Bun + SQLite | Caddy | Test driver | Whole group, peak MiB |
-| --- | ---: | ---: | ---: | ---: |
-| 120,000 / 300 | 0.26 | 1.81 | 0.44 | 214 |
-| 20,000 / 2,000 | 0.14 | 0.64 | 0.24 | 145 |
+| Rider feeds / GPS | GPS method | Bun + SQLite | Caddy | Test driver | Whole group, peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 120,000 / 300 | JSON | 0.26 | 1.81 | 0.44 | 214 |
+| 120,000 / 300 | Track, rider pool prepared | 0.29 | 1.78 | 0.48 | 292 |
+| 20,000 / 2,000 | JSON | 0.14 | 0.64 | 0.24 | 145 |
+| 20,000 / 2,000 | Track | 0.18 | 0.69 | 0.28 | 540 |
 
 For example, the service and proxy used **2.07 cores** in the first
 case. The driver's 0.44 cores include both readers and senders. There is
 no separate measurement of GPS generation alone. On a live VM the
 devices do that work. Budget for their individual sockets, reconnects,
-certificate checks and retries. These tests used shared connections,
-server-authenticated TLS and per-device tokens. A [separate mutual TLS
-test](#mutual-tls-and-connection-reuse) measured up to 2,000 GPS connections.
+certificate checks and retries. The tests used shared connections and
+per-device tokens. JSON used server-authenticated TLS and groups of
+uploads. `Track` used mutual TLS and individually staggered uploads.
+The [matched transport tests](#gps-over-grpc-or-json) compare the
+protocols with identical client authentication and connection counts.
 
-The results below follow the order of the experiments. The early ramps
-used ordinary JSON on first load, then incremental reads. The last change
-also [compacts full responses](#a-smaller-full-fleet) for readers that
-request it. `full` in the driver is the original JSON control. The
+The [gRPC trials](#riders-and-a-streaming-gps-gateway) kept the same
+resource limits. They measured moving vehicles behind a gateway and
+[individual TLS connections](#individual-connections-for-both-riders-and-trackers)
+with fixed positions. The early rider trials used ordinary JSON on
+first load, then incremental reads. The current browser also requests
+[compact full responses](#a-smaller-full-fleet).
+`full` in the driver is the original JSON control. The
 [hosting model](#hosting-assumptions) includes compute and transfer costs.
 
 ## Reproduce the experiment
@@ -133,6 +147,8 @@ bun run capacity 100 300 https
 bun run capacity 1000 300 https
 bun run capacity 1000 300 https-mixed
 bun run capacity 1000 300 https-minute
+bun run capacity 10 300 https-mtls
+bun run capacity 10 300 https-grpc
 bun run capacity 1000 300 https-preconnect
 bun run capacity 1000 300 https-recovery
 bun run capacity 1000 300 https-recovery 500
@@ -150,6 +166,20 @@ and automatic certificate management. A temporary certificate covers
 disposable server; timed requests and warmup go through Caddy. These
 profiles use the browser encoding list. Access logs are formatted and
 discarded. Allow for production log collection separately.
+
+`https-mtls` and `https-grpc` add the hardware site. Both use a separate
+temporary gateway certificate, an individual token for each device and
+evenly staggered captures. Riders still poll the main HTTPS site every
+five seconds. `https-mtls` sends JSON to the private HTTPS site.
+`https-grpc` uses the [staging gateway](../backend/src/gps-client.ts) with
+one bidirectional stream per device. It counts a report only after an
+`ACCEPTED` receipt with the expected timestamp. `bytesPerUpload` is null
+for this profile because the JSON byte count is inapplicable. Append
+`-minute` to either name for a 60-second timed interval. Neither profile
+applies a link cap or measures independent modem connections.
+`https-grpc-preconnect` and `https-grpc-preconnect-minute` repeat the
+streaming trials after preparing the rider connection pool with health
+requests. Both still request a full initial fleet once per rider.
 
 The two HTTPS `resident` profiles isolate the ongoing rate from a mass restart.
 They seed at most 1,000 full reads across five seconds and give riders in
@@ -216,7 +246,7 @@ outages and rollback have separate [tests](../backend/test/telemetry.test.ts).
   `phones` doubles GPS frequency. `spread` distributes reports individually
   instead of 50 groups per ten seconds. These variants change one factor.
 - Raw JSON gives p50, p95, p99 and maximum in ms. Read latency includes
-  downloading the body; POST includes generating the fix and checking the
+  downloading the body; upload latency includes generating the fix and checking the
   acknowledgement. `firstSeenMs` measures the first completed read of each
   ETag, `sharedMs` the repeats. Concurrent arrivals can wait for the same
   rebuild. `warmupMs` includes the initial full fleets in the regular
@@ -229,7 +259,9 @@ outages and rollback have separate [tests](../backend/test/telemetry.test.ts).
 - `cpuPct`, `driverPct` and `proxyPct` are per-process CPU (100 = one core).
   `groupPct` is the whole cgroup during measurement. `warmupGroupPct`
   and `warmupThrottles` separate CPU pressure during the initial wave
-  in the latest driver. `rssKiB` is end-of-window server RSS;
+  in the latest driver. `rssKiB`, `driverRssKiB` and `proxyRssKiB` are
+  end-of-window RSS for the server, test client and proxy. Shared
+  pages can appear in several processes. Use the group measurement:
   `peakMiB` includes startup and all clients. `bodyMbps` counts response
   bodies for live reads and guest assets, in decimal megabits per second.
   `writeChars` is Linux `wchar`; `writeBytes` is kernel write accounting.
@@ -243,6 +275,7 @@ outages and rollback have separate [tests](../backend/test/telemetry.test.ts).
   Safety bounds: 250,000 riders (10,000 in `mixed` or `https-mixed`),
   10,000 devices (5,000 for `phones`, 50,000 for either `spread` profile), product
   ≤90 million. Both edit profiles allow up to 20,000 readers and 1–2,000
+  reporting devices. The mTLS and gRPC profiles allow 1–10,000
   reporting devices. These are test limits.
   The client aborts requests after four seconds. More than 100 ms of
   scheduling delay or a full pending queue counts as a miss.
@@ -868,6 +901,142 @@ server-only TLS. Before rollout test the actual modem's keepalive policy,
 individual device certificates, expiry, handover and mass reconnects
 alongside peak rider demand.
 
+### GPS over gRPC or JSON?
+
+**Use a long-lived `Track` stream when a native tracker can keep its
+connection open.** With the default Go flow control, a new gRPC call
+for every reading used slightly more data than JSON.
+On 2,000 open connections the default streaming client exchanged about
+**233 bytes per fix including its receipt**, down from 345 for JSON.
+It also took more memory. Both paths used a verified client certificate
+and an independent token per device. The original HTTPS endpoint stays
+available on the same GPS site. A [second trial](#flow-control-on-a-dedicated-tracker)
+reduced the stream to **142 bytes** by changing the client.
+
+To compare the three choices, start the [mTLS fixture](../tools/mtls-smoke.py)
+with `staging(True)` in a private temporary directory. Use the compiled
+server, Caddy 2.11.9, a Python supervisor and a Go 1.27.4 client in
+**one** four-CPU, 8 GiB group. Set `GOMAXPROCS=2` for Caddy and the client.
+Keep the 6 GiB high watermark and zero swap. Allow 16,384 descriptors
+per process. Use a new database, new processes and new short-lived keys
+for each protocol and size. No riders poll during these trials.
+
+1. Register `bus0` with `unit0`, `bus1` with `unit1`, and so on through
+   the admin API. Use the same stationary route points as the previous
+   test, a measured speed of zero, course 175.5° and accuracy 8.25 m.
+   Give each device its own TLS 1.3 connection, trusting only the temporary
+   server certificate. Present one fleet gateway certificate on all of them.
+2. Compare one Go `http.Transport` per device (`ForceAttemptHTTP2`,
+   no compression), one `grpc-go` v1.85.0 `ClientConn` per device
+   invoking `Report`, then one `Track` stream per device. Generate
+   messages from [telemetry.proto](../backend/src/telemetry.proto) with
+   `protoc-gen-go` v1.36.12. Disable retries. Send the bearer header on
+   every POST or RPC. For `Track`, the RPC lasts across all three fixes.
+3. Wrap the client's TCP connection **under TLS** and count actual
+   `Read` and `Write` bytes in both directions. Include headers, TLS,
+   acknowledgements and HTTP/2 control frames. Exclude TCP/IP framing
+   and closing the connection. Spread the devices evenly over ten
+   seconds, then repeat twice on those same sockets. Verify the
+   connection count, every `accepted` or `ACCEPTED` result, the echoed
+   millisecond timestamp for gRPC, all five stored numeric fields and
+   `PRAGMA quick_check` after each window. Half-close every stream and
+   require successful termination. Check the final public fleet size.
+
+Latency runs from generating the reading through decoding the reply.
+The first column of times includes connection setup. The next two are
+the p95 of each ten-second reuse window. Bytes are per reading averaged
+over the two reuse windows. Peak memory includes **both ends**.
+
+| Devices | Method | First p95 ms | Reuse p95 ms | Up / down bytes | Peak MiB |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 10 | JSON | 9.722 | 3.278 / 3.651 | 226.2 / 116 | 144 |
+| 10 | Report | 11.450 | 3.406 / 4.493 | 173.5 / 178 | 132 |
+| 10 | Track | 11.504 | 2.617 / 2.321 | 147.0 / 84 | 131 |
+| 100 | JSON | 8.940 | 3.201 / 3.003 | 227.2 / 116 | 127 |
+| 100 | Report | 10.327 | 3.804 / 3.860 | 174.5 / 178 | 129 |
+| 100 | Track | 10.293 | 2.216 / 2.272 | 147.9 / 84 | 130 |
+| 1,000 | JSON | 4.927 | 2.500 / 2.271 | 228.2 / 116 | 206 |
+| 1,000 | Report | 5.440 | 3.046 / 2.937 | 175.4 / 178 | 247 |
+| 1,000 | Track | 6.100 | 1.907 / 1.857 | 148.9 / 84 | 314 |
+| 2,000 | JSON | 3.975 | 1.950 / 2.069 | 228.7 / 116 | 338 |
+| 2,000 | Report | 4.202 | 1.792 / 1.978 | 175.9 / 178 | 432 |
+| 2,000 | Track | 5.215 | 1.524 / 1.462 | 149.4 / 84 | 556 |
+
+All **27,990 reports** across 36 windows matched SQLite, with no CPU
+throttling. At 2,000 devices, average warm Bun / Caddy / client CPU
+percentages were 7.85 / 13.65 / 8.55 for JSON, 8.70 / 13.75 / 7.30 for
+`Report` and 8.20 / 8.20 / 6.80 for `Track`. One hundred percent is one
+CPU equivalent. The streaming gain came mainly from the proxy.
+
+Average first-exchange totals were 5,022 / 4,850 / 4,795 bytes at that
+size. Reconnecting on every fix would erase most of the benefit.
+With reuse, streaming saved **32%** in both directions combined. At 200
+reports per second this saves about **0.18 Mbit/s** in total, including
+only **0.05 Mbit/s outbound**. That matters more to a tracker data plan
+than to the host's rider capacity. A continuously reporting unit would
+save about 29 MB over 30 days before packet overhead, radio retries or
+reconnects. The measurements do not establish battery life, WAN latency
+or an increase in the number of riders a given link can serve.
+
+### Flow control on a dedicated tracker
+
+The Go client normally estimates the bandwidth-delay product to size
+its receive windows. On a channel that only receives a nine-byte
+Protobuf receipt every ten seconds, the extra control traffic matters.
+Repeat with `grpc.WithStaticStreamWindowSize(65535)`. In grpc-go
+v1.85.0 this also selects a fixed connection window. Try 4 KiB read
+and write buffers as a separate change. Keep client authentication,
+server verification, precision and receipt checks identical.
+
+Both new stream settings passed at ten devices. Repeat the JSON and
+default streaming controls and both variants at 2,000 devices. All
+**24,060 reports** in the six trials matched SQLite. The latency
+columns show p95 for the two reuse windows. RSS is a final sample per
+process; peak is the whole cgroup, including the supervisor and cache.
+
+| 2,000 devices | Up / down bytes | Reuse p95 ms | Bun / Caddy / client RSS MiB | Peak MiB |
+| --- | ---: | ---: | ---: | ---: |
+| JSON | 228.7 / 116 | 1.972 / 1.954 | 72.6 / 185.2 / 138.0 | 346 |
+| Track, default | 149.4 / 84 | 1.279 / 1.334 | 85.9 / 317.4 / 205.7 | 564 |
+| Track, fixed | 97.4 / 45 | 1.520 / 1.447 | 87.5 / 298.5 / 204.5 | 541 |
+| Track, fixed + 4 KiB buffers | 97.4 / 45 | 1.393 / 1.516 | 87.3 / 303.4 / 173.1 | 514 |
+
+The fixed window saved another **91 bytes** per exchange. The difference
+fits one HTTP/2 window update and ping upstream and its acknowledgement
+downstream, including TLS record overhead. The byte counter cannot
+identify individual encrypted frames. The 45-byte reply fits a nine-byte
+receipt, five-byte gRPC envelope, nine-byte HTTP/2 frame header and 22
+bytes of TLS overhead. Smaller buffers saved about 31 MiB of client RSS
+in this test, with no further reduction in traffic. Neither change
+improved latency consistently.
+
+At 2,000 devices the average warm CPU split for Bun / Caddy / the Go
+generator was **7.70 / 13.50 / 8.70%** for JSON and **7.90 / 5.85 /
+5.75%** for the fixed window with smaller buffers. That puts the two
+server processes together at about 0.21 and 0.14 cores respectively
+for this GPS-only workload. With riders present, first measure how
+much work goes into serving the map.
+
+**Does this also help a single call?** Repeat `Report` with the same
+fixed window and default buffers at 10 and 2,000 devices. All 6,030
+additional readings matched. At 2,000, one RPC per reading now used
+123.9 bytes up and 139 down, about **263 bytes** in total compared
+with 354 by default. This beats the combined JSON total but uses a
+larger reply. Warm p95 was 1.925 / 2.268 ms and the group peaked at
+435 MiB. Use `Report` when the device can keep its channel open but
+cannot manage a bidirectional stream.
+
+For a dedicated Go tracker, trial the fixed window first. The [device
+guide](devices.md#grpc-for-a-native-tracker) gives the settings. At one
+report per ten seconds over 30 uninterrupted days, the sample would use
+**37 MB** with fixed windows, **61 MB** with defaults or **89 MB** with
+JSON. These estimates omit TCP/IP, later window updates, reconnects
+and radio overhead. They cover this stationary capture format and Go
+version. The [Bun gateway](../backend/src/gps-client.ts) uses grpc-js.
+Check other SDKs independently. The host saves only about 0.11 Mbit/s
+outbound at 2,000 devices with fixed windows, so keep the conservative
+JSON allowance in the [rider budget](#from-a-refresh-to-a-link-budget).
+
 ## Increasing riders and GPS together
 
 Repeat through the deployment proxy with browser encodings, 50 groups
@@ -929,6 +1098,191 @@ At 120,000, Bun used 25.62%, Caddy 181.13% and the driver 43.63% during
 the minute. At 20,000 the split was 13.60% / 64.40% / 23.65%. The oldest
 sampled fixes were 11.00 and 10.83 s old. Compact initial responses
 reduce the cost of entering and rejoining; the steady format is unchanged.
+
+### Riders and a streaming GPS gateway
+
+The [gateway](../backend/src/gps-client.ts) shared the test driver's
+budget with the riders. The compiled server, SQLite and Caddy were in
+the same four-CPU, 8 GiB group. Start one authenticated `Track` stream
+per moving vehicle, with up to 64 streams per gRPC client. Compare
+`https-mtls` (JSON using Bun `fetch`) and `https-grpc` (`Track`).
+Both use the two Caddy sites, one temporary client identity and a
+different token per device. In both, stagger individual devices over
+ten seconds. The earlier `https` tests used groups of uploads.
+
+Request a full live fleet per rider during the initial five seconds, then
+poll over shared HTTPS connections for 20 seconds. Report GPS latency
+through the reply, including checking its result. The CPU columns
+are percentages of **one core**. Peak memory covers the whole group.
+The drivers use different HTTP clients and connection pools, so use
+the [matched Go clients](#gps-over-grpc-or-json) for a wire comparison.
+
+| Riders | GPS | Upload | Read / GPS p95 ms | Bun / Caddy / driver CPU % | Peak MiB |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 10 | 300 | JSON | 5.25 / 2.87 | 2.60 / 3.05 / 1.85 | 138 |
+| 10 | 300 | Track | 6.12 / 2.29 | 2.80 / 2.00 / 2.75 | 130 |
+| 100 | 300 | JSON | 2.76 / 2.78 | 2.60 / 3.95 / 2.15 | 128 |
+| 100 | 300 | Track | 3.04 / 2.54 | 2.95 / 3.15 / 3.20 | 138 |
+| 1,000 | 300 | JSON | 1.72 / 2.33 | 4.25 / 13.40 / 5.25 | 130 |
+| 1,000 | 300 | Track | 1.87 / 2.10 | 5.05 / 15.20 / 7.65 | 144 |
+| 10,000 | 300 | Track | 0.99 / 1.40 | 9.35 / 37.80 / 14.20 | 168 |
+| 20,000 | 300 | Track | 0.91 / 1.37 | 12.35 / 61.30 / 19.20 | 182 |
+| 60,000 | 300 | Track | 0.93 / 1.41 | 19.85 / 111.89 / 30.65 | 212 |
+| 1,000 | 2,000 | JSON | 1.66 / 1.99 | 9.10 / 16.05 / 7.60 | 133 |
+| 1,000 | 2,000 | Track | 1.87 / 1.71 | 9.90 / 13.30 / 9.85 | 412 |
+| 6,000 | 2,000 | Track | 1.21 / 1.22 | 13.05 / 33.80 / 18.55 | 491 |
+| 20,000 | 2,000 | Track | 0.94 / 1.09 | 17.45 / 65.85 / 28.55 | 549 |
+
+Those 13 trials completed **480,880 incremental reads and 21,400
+reports**. There were no missed slots, failed requests or throttled
+periods. Every device moved forward in the public feed and each final
+timestamp matched SQLite. At 20,000 / 2,000 the timed rider bodies
+alone required 575.63 Mbit/s. The initial five seconds required
+1.47 Gbit/s. These are loopback throughput checks.
+
+**One minute with the larger fleet.** With `https-grpc-minute`,
+**20,000 rider feeds and 2,000 streams** completed all 240,000 incremental
+reads and 12,000 uploads. Read p95 / p99 was 0.97 / 1.84 ms and GPS p95 /
+p99 was 1.10 / 2.24 ms. Bun / Caddy / driver CPU was 17.67 / 69.08 /
+28.42%. The group peaked at 540 MiB without throttling. End-of-window
+RSS was 103 / 363 / 148 MiB respectively. Each device advanced, the
+oldest fix observed was 11.003 seconds old and every final capture
+matched SQLite. The rider bodies used 585.74 Mbit/s.
+
+The first **120,000 / 300** attempt stopped in the initial wave.
+The 512-job queue filled and 21 requests missed their slots. Just
+588 reads completed in 60.42 ms, with no HTTP errors or dispatch
+delays above 100 ms. At 24,000 requests per second, 21.3 ms with no
+completions can fill the queue. This failure came before steady polling.
+
+To separate connection setup, run `https-grpc-preconnect`, then try
+a smaller cold start. Each passing row still includes one full initial
+read per rider, followed by four updates. A dash means the client made
+no preparatory health requests. No rider traffic was rate-limited.
+
+| Riders / 300 GPS | Prepare TLS pool ms | Peak jobs, initial / timed | Read / GPS p95 ms | Timed body Mbit/s |
+| ---: | ---: | ---: | ---: | ---: |
+| 60,000 | 26.55 | 48 / 95 | 0.91 / 1.36 | 291.22 |
+| 100,000 | 21.74 | 163 / 247 | 1.01 / 1.58 | 489.68 |
+| 120,000 | 34.03 | 148 / 340 | 1.17 / 1.89 | 588.05 |
+| 80,000 | — | 445 / 136 | 0.89 / 1.44 | 389.72 |
+
+These four runs completed 1,440,000 updates and 2,400 uploads without
+misses or throttling. The **100,000** cold attempt filled the queue again:
+515 completed reads, 21 missed slots and no HTTP errors or late dispatches
+in 46.86 ms. Preparing the pool changed the startup outcome at both
+100,000 and 120,000. It cannot prepare a real rider's connection. The
+120,000 full fleets still used **1.50 Gbit/s** on loopback. Keep the
+[host targets](#sizing-a-service) based on measured link and recovery
+costs.
+
+**One-minute confirmation.** With `https-grpc-preconnect-minute`,
+the 96 health requests took 44.50 ms. The 120,000 full reads followed
+over five seconds, using 1.49 Gbit/s for bodies alone. During the next
+minute all **1,440,000 incremental reads and 1,800 receipts** passed.
+The read p95 / p99 was 1.40 / 6.45 ms and GPS p95 / p99 was 1.98 /
+4.41 ms. Rider bodies used 613.75 Mbit/s. The group peaked at 292 MiB
+and averaged 255.53% CPU during the minute. There was no throttling
+or missed work. All 300 capture times matched SQLite. This confirms
+the polling rate with prepared connections. The two failed cold starts
+above still matter for service restarts.
+
+### More GPS streams behind one gateway
+
+Hold the active rider population at 1,000. Use the same moving fleet
+and ten-second cadence. The capacity driver uses the gateway library
+directly; the standalone staging executable limits its input to 2,000
+devices. A stream remains open between reports, whereas JSON requests
+can reuse the same pool of sockets across vehicles.
+
+| GPS | Upload | Read / GPS p95 ms | Bun / Caddy / driver CPU % | End RSS MiB in that order | Peak MiB |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 5,000 | JSON | 1.32 / 1.46 | 13.70 / 20.05 / 10.90 | 98 / 54 / 107 | 175 |
+| 5,000 | Track | 1.43 / 1.18 | 15.45 / 15.55 / 12.20 | 134 / 544 / 201 | 787 |
+| 7,500 | Track | 1.83 / 1.42 | 20.20 / 19.25 / 14.30 | 209 / 671 / 269 | 1,065 |
+| 10,000 | Track | 1.79 / 1.44 | 22.85 / 20.90 / 15.75 | 213 / 895 / 312 | 1,328 |
+| 10,000 | JSON | 1.41 / 1.48 | 20.55 / 27.10 / 17.30 | 135 / 55 / 171 | 260.5 |
+
+At the **10,000-stream test limit**, 157 gRPC clients carried the
+device streams. The server acknowledged 20,000 fixes in 20 seconds
+while riders received 4,000 incremental replies. All 10,000 final
+timestamps matched SQLite. Read and GPS p99 rose to 12.24 and
+13.02 ms. Rider responses averaged 82,410 bytes per update and
+215,121 per initial read. For 1,000 riders entering over five seconds,
+the initial response bodies alone required 344 Mbit/s. Verify the
+intended handset can render that fleet before planning a deployment.
+
+All five rows passed **20,000 updates and 75,000 uploads** with no
+throttling. The largest memory difference was at the proxy. Caddy used
+895 MiB of RSS for 10,000 streams versus 55 MiB for pooled JSON. The
+GPS p95 difference was only 0.04 ms. For a gateway with cheap bandwidth
+and limited host memory, pooled JSON is a good choice. For a tracker
+with a metered radio,
+[bytes on a dedicated connection](#flow-control-on-a-dedicated-tracker)
+may be more important.
+
+### Individual connections for both riders and trackers
+
+To measure socket costs, combine the [Go HTTP/2 riders](#separate-http2-connections)
+and the [Go GPS client](#flow-control-on-a-dedicated-tracker) against
+one compiled live server and the two Caddy sites. Use fresh processes
+for each row. The server, proxy, both generators, Python supervisor
+and file cache all share the same four CPU equivalents and 8 GiB.
+Use two Go schedulers per Go process. Keep the 16,384 descriptor limit
+per process and stop a trial at 3,000 MiB of combined memory.
+
+1. Open one mTLS connection and one `Track` stream per device over ten
+   seconds. Use the fixed window and 4 KiB buffers. Keep reporting every
+   ten seconds with a new capture time. Each unit stays at a fixed point
+   along its route. Compare every receipt and every stored fix and run
+   SQLite `quick_check` after each ten-second window.
+2. After the first GPS window, introduce riders evenly over the stated
+   interval. Give each rider a separate TLS connection and require
+   HTTP/2, a compact full fleet and the expected vehicle count. Then
+   request gzip updates every five seconds on the original connection.
+   Verify each base cursor and reject any unexpected full replacement.
+3. Once all riders have connected, keep them polling for three more
+   cycles. Check for successful half-close of every GPS stream and
+   verify the final fleet size. The table gives p95 for the first GET
+   and those last three cycles, then the highest GPS p95 and highest
+   group CPU percentage in any ten-second window with riders. CPU is
+   relative to one core. Peak includes startup and client memory.
+
+| Riders | GPS | Rider ramp s | First GET ms | Update ms | GPS ms | CPU % | Peak MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 300 | 5 | 12.93 | 5.10 | 2.08 | 6.6 | 149 |
+| 100 | 300 | 5 | 6.88 | 2.35 | 1.96 | 11.1 | 164 |
+| 1,000 | 300 | 5 | 4.20 | 1.47 | 1.58 | 37.4 | 339 |
+| 1,000 | 2,000 | 5 | 2.98 | 1.47 | 1.32 | 44.9 | 853 |
+| 3,000 | 2,000 | 5 | 4.54 | 1.52 | 1.55 | 98.0 | 1,297 |
+| 6,000 | 2,000 | 5 | 3.48 | 1.08 | 1.14 | 120.6 | 1,896 |
+| 5,000 | 300 | 5 | 4.48 | 1.12 | 1.47 | 100.3 | 1,003 |
+| 10,000 | 300 | 15 | 3.59 | 1.10 | 1.39 | 110.9 | 1,818 |
+| 1,000 | 3,000 | 5 | 3.91 | 1.56 | 1.42 | 54.4 | 1,100 |
+| 1,000 | 5,000 | 5 | 4.96 | 1.73 | 1.45 | 71.9 | 1,636 |
+
+Across ten runs the clients verified **28,110 initial reads, 94,331
+updates and 46,800 GPS receipts**. There was no CPU throttling. At
+**5,000 trackers**, the first GPS window alone used 104% CPU for the
+group, with a 4.13 ms p95 for the first reading and its connection.
+The two subsequent windows with riders used 72% and 57%. Each warm
+exchange averaged 97.8 bytes up and 45 down.
+
+With **6,000 riders and 2,000 trackers**, all 18,000 timed updates
+reused their original HTTP/2 connections and all 6,000 fixes matched
+SQLite. The group peaked at 1,896 MiB. With **10,000 riders and 300
+trackers**, the slowest update took 102 ms despite the 1.10 ms p95.
+The first attempt at that size had a counting error in the test:
+during a 15-second ramp, 6,667 plus 3,334 returning readers made
+10,001 early requests. The test expected 10,000 and stopped before
+checking stream shutdown. The table uses a fresh run with the count
+derived from each request's scheduled time.
+
+These are individual loopback connections using one test gateway
+certificate and distinct device tokens. They omit cellular delays,
+changing route positions, cold page downloads, fleet edits and link
+shaping. Use the moving fleet and [recovery trials](#limiting-outbound-traffic)
+to size the link.
 
 ## Lossless feed experiments
 

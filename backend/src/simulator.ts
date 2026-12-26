@@ -128,16 +128,26 @@ export async function transmit(url: string, unit: Simulated, time = Date.now(), 
   if (response.status !== 202) throw new Error(`Telemetry rejected (${response.status})`);
 }
 
+export type Publish = (unit: Simulated, time: number) => Promise<void>;
+
 /** Warm the fleet once, then stagger requests. Drop missed ticks instead of queuing work. */
-export async function runSimulator(url: string, units: Simulated[], tls?: ClientTLS) {
+export async function runSimulator(
+  url: string,
+  units: Simulated[],
+  publish: Publish = (unit, time) => transmit(url, unit, time),
+) {
   const batchSize = 24;
   for (let i = 0; i < units.length; i += batchSize) {
-    await Promise.all(units.slice(i, i + batchSize).map((u) => transmit(url, u, Date.now(), tls)));
+    await Promise.all(units.slice(i, i + batchSize).map((u) => publish(u, Date.now())));
   }
-  return stagger(url, units, tls).stop;
+  return stagger(url, units, publish).stop;
 }
 
-export function stagger(url: string, units: Simulated[], tls?: ClientTLS) {
+export function stagger(
+  url: string,
+  units: Simulated[],
+  publish: Publish = (unit, time) => transmit(url, unit, time),
+) {
   const groups = 50;
   const buckets = Array.from({ length: groups }, () => [] as Simulated[]);
   function replace(next: Simulated[]) {
@@ -158,7 +168,7 @@ export function stagger(url: string, units: Simulated[], tls?: ClientTLS) {
       failed = 0;
     }
     const results = await Promise.allSettled(
-      due.filter((u) => !u.skip?.(time)).map((u) => transmit(url, u, time, tls)),
+      due.filter((u) => !u.skip?.(time)).map((u) => publish(u, time)),
     );
     failed += results.filter((result) => result.status === "rejected").length;
   };

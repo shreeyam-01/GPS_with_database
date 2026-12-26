@@ -256,6 +256,11 @@ authenticate the tracker and forward the original reading. The gateway
 must select a different token for each registered unit. A paired phone
 reports directly to the rider hostname with its temporary credential.
 
+Native driver apps and capable GPS units can use a [bidirectional gRPC
+stream](#grpc-for-a-native-tracker). Both transports use the same device
+IDs, motion and accuracy limits. A tracker that can send an ordinary
+HTTPS request can continue using the JSON format below.
+
 `POST /api/telemetry` over HTTPS with `Authorization: Bearer <token>` and
 `Content-Type: application/json`. Use the exact 43-character base64url token
 without padding. Verify TLS, refuse redirects and omit cookies. Send one
@@ -447,6 +452,73 @@ Check missing records on `404`, duplicate IDs or occupied vehicles on `409`,
 and validation or unknown routes on `422`. After an uncertain write, inspect
 the fleet before retrying, especially for one-time token responses.
 
+## gRPC for a native tracker
+
+Use this on the [client-authenticated GPS hostname](deployment.md#enable-grpc-for-trackers)
+only. Generate an HTTP/2 client from [telemetry.proto](../backend/src/telemetry.proto)
+using the gRPC tools for the device's language. Use the TLS library's
+normal server verification and present the client certificate and key.
+Do not use gRPC-Web. Keep the public rider map and [paired phone](tracker.md)
+on the original HTTPS API.
+
+1. Open `aayo.gps.v1.Telemetry/Track` once per device. Attach
+   `authorization: Bearer <device-token>` as call metadata. If the
+   assignment revision is known, also send `if-match: "<revision>"`.
+   Keep the quotes. A gateway can multiplex distinct streams with
+   different tokens on one connection.
+2. Send one `Fix` every ten seconds, starting at a random offset. Use
+   `device_id` and `recorded_at_ms` (Unix milliseconds at capture).
+   Set both `speed_kmph` and `heading_degrees` explicitly, **even at zero**.
+   `latitude`, `longitude`, speed, heading and optional `accuracy_m` are
+   double precision. Keep every message below 1,024 bytes.
+3. Read one `Receipt` for that timestamp before sending again. The
+   reply contains only `recorded_at_ms` and `result`. No route, rider
+   identity, map or credentials travel back on this stream.
+4. For a single reading, `aayo.gps.v1.Telemetry/Report` takes the same
+   message, metadata and certificate and returns one receipt. A
+   non-gRPC tracker can send the [equivalent JSON](#send-a-gps-fix) to
+   `POST /api/telemetry` on the same GPS hostname.
+
+| Receipt or terminal status | Driver app action |
+| --- | --- |
+| `ACCEPTED` | SQLite committed the report. Continue at the normal cadence. |
+| `DUPLICATE` | The identical fix was already stored. Discard the retry. |
+| `ACCURACY` or `JUMP` | The fix was rejected. Keep the stream and wait for a new reading. |
+| `INVALID_ARGUMENT` | Check the schema, units, capture clock and bounds before opening a new call. |
+| `UNAUTHENTICATED` | Stop. Have the operator check the token, pairing and enabled state. |
+| `FAILED_PRECONDITION` | Check assignment and timestamp order. Discard any old queue. |
+| `RESOURCE_EXHAUSTED` | Check message size and reduce the reporting rate. |
+| `UNAVAILABLE`, `INTERNAL`, timeout, lost stream or unknown result | Treat a missing receipt as unconfirmed. Reconnect with backoff and jitter. Retry the exact fix only while current, or send a newer one. |
+
+Use a per-reading deadline (four seconds in the staging worker). The
+server ends a stream after 45 seconds of inactivity. After a radio gap
+reconnect using the same trust policy. Never switch off TLS or try a
+hardware token on the public site after a refusal. The [compiled staging
+worker](service.md#standalone-gps-worker) and [independent Python
+client](../tools/mtls-smoke.py) exercise the two RPCs.
+
+**For a dedicated Go tracker:** with grpc-go v1.85.0, the following
+options on `grpc.NewClient` reduced [traffic and client memory](capacity.md#flow-control-on-a-dedicated-tracker).
+`deviceTLS` is a `*tls.Config` with the GPS hostname, trusted server
+roots and client key pair. Use `google.golang.org/grpc` and its
+`credentials` package.
+
+```go
+conn, err := grpc.NewClient("gps.example.org:443",
+    grpc.WithTransportCredentials(credentials.NewTLS(deviceTLS)),
+    grpc.WithDisableRetry(),
+    grpc.WithStaticStreamWindowSize(65535),
+    grpc.WithReadBufferSize(4096),
+    grpc.WithWriteBufferSize(4096),
+)
+```
+
+Handle `err`, keep the connection for the shift and close it on exit.
+Use the generated client with per-call metadata and `Track` as above.
+The window also affects other streams on that connection. Keep map
+downloads and bulk transfers on separate connections. Test on the
+actual device before selecting buffer sizes.
+
 ## Pairing protocol
 
 Use an enabled, assigned device. Give the authorized sender the **ten-digit
@@ -467,8 +539,9 @@ logs and browser storage. Responses use `Cache-Control: no-store`.
 
 When `/api/network` includes `pairingOnly: true`, the browser must use
 `/api/sender/pair`. Hardware verification on the rider site returns 403
-and hardware telemetry there returns 401. The GPS hostname accepts only
-the catalogue GET and hardware telemetry POST.
+and hardware telemetry there returns 401. The GPS hostname accepts
+the catalogue GET and hardware telemetry POST, plus the two optional
+[gRPC calls](#grpc-for-a-native-tracker) when enabled.
 
 An assignment includes `deviceId`, `revision`, `demo`, `vehicle` and `route`
 (code, mode and both endpoints). Confirm them before starting GPS. Send

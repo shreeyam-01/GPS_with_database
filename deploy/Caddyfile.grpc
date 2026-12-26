@@ -1,0 +1,10 @@
+# Import ONLY inside the client-authenticated GPS site. A stream carries
+# many messages; the gRPC listener enforces a separate limit on each fix.
+@telemetryRPC {
+	method POST
+	path /aayo.gps.v1.Telemetry/Report /aayo.gps.v1.Telemetry/Track
+	header Content-Type application/grpc*
+}
+handle @telemetryRPC {
+	reverse_proxy h2c://127.0.0.1:3002
+}

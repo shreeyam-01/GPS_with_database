@@ -4,6 +4,8 @@
   "type": "module",
   "dependencies": {
     "@aayo/transit": "workspace:*",
+    "@grpc/grpc-js": "1.14.7",
+    "@grpc/proto-loader": "0.8.1",
     "hono": "5.0.4",
     "zod": "4.6.7"
   }

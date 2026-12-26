@@ -1,17 +1,20 @@
 """Run the compiled GPS worker through both deployment templates on loopback."""
 
+import argparse
 import contextlib
 import datetime
 import http.client
 import json
 import os
 from pathlib import Path
+import queue
 import secrets
 import selectors
 import shutil
 import socket
 import ssl
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -25,9 +28,9 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-def ports():
+def ports(count):
     with contextlib.ExitStack() as stack:
-        sockets = [stack.enter_context(socket.socket()) for _ in range(4)]
+        sockets = [stack.enter_context(socket.socket()) for _ in range(count)]
         for sock in sockets:
             sock.bind((HOST, 0))
         return [sock.getsockname()[1] for sock in sockets]
@@ -74,6 +77,8 @@ def process(binary, env, args=(), data=None):
             child.wait()
             raise
         child.stdout.close()
+        if binary in (ROOT / "dist/aayo", ROOT / "dist/aayo-gps"):
+            check(child.returncode == 0, f"{binary.name} did not shut down cleanly")
 
 
 def ready(child, message):
@@ -82,11 +87,121 @@ def ready(child, message):
         check(selector.select(15) and message in child.stdout.readline(), "Startup failed")
 
 
+def worker_refused(config, env):
+    result = subprocess.run([ROOT / "dist/aayo-gps"], env=env, input=json.dumps(config).encode(),
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=12)
+    check(result.returncode == 1 and b"GPS worker startup failed" in result.stderr
+          and not result.stdout, "Expected the GPS worker to refuse this configuration")
+
+
+def client_context():
+    client = ssl.create_default_context(cafile="server.pem")
+    client.load_cert_chain("worker.pem", "worker.key")
+    return client
+
+
+def grpc_smoke(call, admin, ingest):
+    """Exercise the published schema from an independent, generated Python client."""
+    import grpc
+    from grpc_tools import protoc
+
+    source = ROOT / "backend/src"
+    result = protoc.main(["protoc", f"-I{source}", "--python_out=.", "--grpc_python_out=.",
+                          str(source / "telemetry.proto")])
+    check(result == 0, "Cannot compile telemetry.proto")
+    sys.path.insert(0, str(Path.cwd()))
+    import telemetry_pb2 as messages
+    from telemetry_pb2_grpc import TelemetryStub
+
+    def refused(code, action):
+        try:
+            action()
+        except grpc.RpcError as error:
+            check(error.code() == code, f"Expected {code}, got {error.code()}")
+            return
+        raise RuntimeError(f"Expected {code}, got success")
+
+    call("/api/admin/vehicles", 201, {"id": "bus2", "name": "Test 2", "routeId": "B1"}, admin)
+    _, unit = call("/api/admin/devices", 201, {"id": "gps2", "vehicleId": "bus2"}, admin)
+    auth = (("authorization", "Bearer " + unit["token"]),)
+    tls = grpc.ssl_channel_credentials(Path("server.pem").read_bytes(),
+                                       Path("worker.key").read_bytes(),
+                                       Path("worker.pem").read_bytes())
+    with grpc.secure_channel(ingest.removeprefix("https://"), tls,
+                             options=(("grpc.enable_http_proxy", 0),)) as channel:
+        stub = TelemetryStub(channel)
+        start = time.time_ns() // 1_000_000
+        data = dict(device_id="gps2", recorded_at_ms=start, latitude=27.70615,
+                    longitude=85.31622, speed_kmph=0, heading_degrees=0, accuracy_m=8.25)
+        fix = messages.Fix(**data)
+        receipt = messages.Receipt
+
+        def report(reading, headers=auth):
+            return stub.Report(reading, metadata=headers, timeout=4)
+
+        refused(grpc.StatusCode.UNAUTHENTICATED, lambda: report(fix, ()))
+        wrong = (("authorization", "Bearer " + secrets.token_urlsafe(32)),)
+        refused(grpc.StatusCode.UNAUTHENTICATED, lambda: report(fix, wrong))
+        stale = auth + (("if-match", '"old"'),)
+        refused(grpc.StatusCode.FAILED_PRECONDITION, lambda: report(fix, stale))
+        missing = messages.Fix(**data)
+        missing.ClearField("speed_kmph")
+        refused(grpc.StatusCode.INVALID_ARGUMENT, lambda: report(missing))
+        weak = messages.Fix(**{**data, "accuracy_m": 31})
+        check(report(weak).result == receipt.ACCURACY, "Weak reading accepted")
+        reply = report(fix)
+        check(reply.result == receipt.ACCEPTED and reply.recorded_at_ms == start, "Bad receipt")
+        same = dict(deviceId="gps2", latitude=data["latitude"], longitude=data["longitude"],
+                    speedKmph=0, headingDegrees=0, accuracyM=8.25,
+                    recordedAt=datetime.datetime.fromtimestamp(start / 1000, datetime.timezone.utc)
+                    .isoformat(timespec="milliseconds"))
+        retry = call("/api/telemetry", 202, same, {"Authorization": auth[0][1]}, client_context())
+        check(retry[1]["status"] == "duplicate", "JSON retry changed the latest reading")
+        time.sleep(0.26)  # Respect the shared four-fixes-per-second limit.
+        spike = messages.Fix(**{**data, "recorded_at_ms": start + 1, "latitude": 27.8})
+        next_fix = messages.Fix(**{**data, "recorded_at_ms": start + 2, "heading_degrees": 4.5})
+        replies = list(stub.Track(iter([fix, spike, next_fix]), metadata=auth, timeout=4))
+        check([(r.recorded_at_ms, r.result) for r in replies] == [
+            (start, receipt.DUPLICATE), (start + 1, receipt.JUMP), (start + 2, receipt.ACCEPTED),
+        ], "Incorrect stream order or missing final receipt")
+
+        # The JSON body cap must not end a long stream of individually small fixes.
+        # Replay one committed point so this also checks idempotence through Caddy.
+        count = 8192 // next_fix.ByteSize() + 1
+        retries = stub.Track((next_fix for _ in range(count)), metadata=auth, timeout=8)
+        check([(r.recorded_at_ms, r.result) for r in retries] ==
+              [(start + 2, receipt.DUPLICATE)] * count, "Long stream lost a receipt")
+
+        # Take over an existing stream after its first acknowledgement.
+        pending = queue.Queue()
+        pending.put(next_fix)
+        stream = stub.Track(iter(pending.get, None), metadata=auth, timeout=5)
+        try:
+            check(next(stream).result == receipt.DUPLICATE, "Stream retry changed a fix")
+            rows = call("/api/admin/fleet", headers=admin)[1]["devices"]
+            revision = next(d["revision"] for d in rows if d["id"] == "gps2")
+            headers = {**admin, "If-Match": f'"{revision}"'}
+            code = call("/api/admin/devices/gps2/pair", 200, {}, headers)[1]["code"]
+            phone = call("/api/sender/pair", 200, {"code": code})[1]
+            pending.put(next_fix)
+            refused(grpc.StatusCode.UNAUTHENTICATED, lambda: next(stream))
+            paired = (("authorization", "Bearer " + phone["token"]),)
+            refused(grpc.StatusCode.UNAUTHENTICATED, lambda: report(fix, paired))
+            same["recordedAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat(
+                timespec="milliseconds")
+            call("/api/telemetry", 202, same, {"Authorization": paired[0][1]})
+        finally:
+            pending.put(None)
+            stream.cancel()
+    print("gRPC passed: generated client, unary and streaming receipts, validation, "
+          "JSON retries, mid-stream phone handover and hardware isolation.")
+
+
 @contextlib.contextmanager
-def staging():
+def staging(use_grpc=False):
     caddy = shutil.which("caddy")
     check(caddy and shutil.which("openssl"), "Install Caddy and OpenSSL on PATH")
-    app, gps, public, private = ports()
+    app, gps, public, private, rpc = ports(5)
     origin = f"https://{HOST}:{public}"
     ingest = f"https://localhost:{private}"
     certificates()
@@ -100,12 +215,15 @@ def staging():
     ).replace("tls {", "tls server.pem server.key {").replace(
         "/etc/caddy/fleet-ca.pem", "fleet.pem"
     ).replace(f"{HOST}:3001", f"{HOST}:{gps}")
+    if use_grpc:
+        fleet = fleet.replace("# import Caddyfile.grpc", "import Caddyfile.grpc")
+        snippet = (ROOT / "deploy/Caddyfile.grpc").read_text()
+        Path("Caddyfile.grpc").write_text(snippet.replace(f"{HOST}:3002", f"{HOST}:{rpc}"))
     check(all(f"bind {HOST}" in block and "example.org" not in block for block in (site, fleet)),
           "Unexpected proxy template")
     Path("Caddyfile").write_text("{\n admin off\n auto_https off\n persist_config off\n}\n" + site + fleet)
     plain = ssl.create_default_context(cafile="server.pem")
-    client = ssl.create_default_context(cafile="server.pem")
-    client.load_cert_chain("worker.pem", "worker.key")
+    client = client_context()
     untrusted = ssl.create_default_context(cafile="server.pem")
     untrusted.load_cert_chain("untrusted.pem", "untrusted.key")
 
@@ -124,6 +242,8 @@ def staging():
     password = secrets.token_urlsafe(32)
     env = dict(HOST=HOST, PORT=str(app), GPS_MTLS_PORT=str(gps), APP_ORIGIN=origin,
                ADMIN_PASSWORD=password, WEB_ROOT=str(ROOT / "frontend/dist"), DB_PATH="test.sqlite")
+    if use_grpc:
+        env["GPS_GRPC_PORT"] = str(rpc)
     with contextlib.ExitStack() as stack:
         api = stack.enter_context(process(ROOT / "dist/aayo", env))
         ready(api, f"live GPS · {origin}".encode())
@@ -154,8 +274,8 @@ def staging():
         yield call, admin, network, ingest
 
 
-def smoke():
-    with staging() as (call, admin, network, ingest):
+def smoke(use_grpc):
+    with staging(use_grpc) as (call, admin, network, ingest):
         call("/api/admin/vehicles", 201, {"id": "bus1", "name": "Test 1", "routeId": "B1"}, admin)
         _, unit = call("/api/admin/devices", 201, {"id": "gps1", "vehicleId": "bus1"}, admin)
         auth = {"Authorization": "Bearer " + unit["token"]}
@@ -163,21 +283,42 @@ def smoke():
                    headingDegrees=175,
                    recordedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds"))
         call("/api/telemetry", 401, fix, auth)
+        wrong = {"Authorization": "Bearer " + secrets.token_urlsafe(32)}
+        call("/api/telemetry", 401, fix, wrong, tls=client_context())
         call("/api/sender/verify", 403, {"deviceId": "gps1"}, auth)
         config = dict(origin=ingest, version=network["version"],
                       devices=[dict(deviceId="gps1", routeId="B1", token=unit["token"])])
         keys = dict(GPS_CERT="worker.pem", GPS_KEY="worker.key", GPS_CA="server.pem")
+        worker_refused(config, {"GPS_TRANSPORT": "grpc"})
+        if not use_grpc:
+            # This site accepts JSON with exactly these credentials. A worker
+            # configured for gRPC must fail here instead of changing transports.
+            worker_refused(config, {**keys, "GPS_TRANSPORT": "grpc"})
         with process(ROOT / "dist/aayo-gps", keys, data=json.dumps(config).encode()) as worker:
             ready(worker, b"Reporting: 1 devices")
             rows = call("/api/live")[1]["vehicles"]
             check(len(rows) == 1 and rows[0]["id"] == "bus1", "Missing worker report")
         print("mTLS passed: public token refusal, fleet certificate and token required, "
               "compiled worker report visible to riders.")
+        if use_grpc:
+            keys["GPS_TRANSPORT"] = "grpc"
+            # Switch to a new identity so the worker may send its initial fix immediately.
+            call("/api/admin/vehicles", 201, {"id": "bus3", "name": "Test 3", "routeId": "B1"}, admin)
+            unit = call("/api/admin/devices", 201, {"id": "gps3", "vehicleId": "bus3"}, admin)[1]
+            config["devices"] = [dict(deviceId="gps3", routeId="B1", token=unit["token"])]
+            with process(ROOT / "dist/aayo-gps", keys, data=json.dumps(config).encode()) as worker:
+                ready(worker, b"Reporting: 1 devices")
+                rows = call("/api/live")[1]["vehicles"]
+                check(any(r["id"] == "bus3" for r in rows), "Missing gRPC worker report")
+            grpc_smoke(call, admin, ingest)
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--grpc", action="store_true", help="also check gRPC with grpcio-tools")
+    args = parser.parse_args()
     os.umask(0o077)
     parent = ROOT / ".artifacts" / "mtls" / datetime.date.today().isoformat()
     parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=parent) as work, contextlib.chdir(work):
-        smoke()
+        smoke(args.grpc)

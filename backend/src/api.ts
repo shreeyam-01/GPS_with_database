@@ -10,7 +10,7 @@ import type { FleetStore } from "./fleet";
 import type { PracticeWorker } from "./practice";
 import { jsonResource } from "./responses";
 import { suggestionRoutes } from "./suggestions";
-import { telemetryWriter } from "./telemetry";
+import { bearer, telemetryWriter } from "./telemetry";
 import {
   deviceFields,
   deviceInput,
@@ -22,12 +22,6 @@ import {
   vehicleFields,
   vehicleInput,
 } from "./validation";
-
-function bearer(header: string | undefined) {
-  const match = header?.match(/^Bearer ([A-Za-z0-9_-]{43})$/i);
-  if (!match) throw new Problem(401, "Device token required.");
-  return match[1];
-}
 
 function router(worker?: PracticeWorker) {
   const app = new Hono();
@@ -57,6 +51,7 @@ export function createApi(
   clock = Date.now,
   maintenanceReady = () => true,
   worker?: PracticeWorker,
+  write = telemetryWriter(store),
 ) {
   const app = router(worker);
   const gps = config.gpsPort ? router() : undefined;
@@ -95,7 +90,6 @@ export function createApi(
     return roster.send(c);
   });
   app.get("/api/live", liveFeed(store, clock));
-  const write = telemetryWriter(store);
   // Caddy verifies the fleet certificate before forwarding to the dedicated
   // listener. Only the listener selects the policy; no request header can.
   function mount(target: Hono, credential: "either" | "paired" | "hardware") {

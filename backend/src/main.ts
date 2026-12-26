@@ -27,7 +27,9 @@ async function main() {
     );
   }
   const config = await settings(process.env, args.includes("--demo"));
-  await start(config, args.includes("--api-only"));
+  // Keep the optional transport out of the portable demo and the web build.
+  const grpc = config.grpcPort ? (await import("./gps-rpc")).listen : undefined;
+  await start(config, args.includes("--api-only"), grpc);
 }
 
 main().catch((error) => {

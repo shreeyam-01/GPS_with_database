@@ -54,20 +54,24 @@ export async function isolated(
   }
 }
 
-export async function launch(dir: string, mode: "live" | "no-password" | "demo") {
+type GpsPorts = { json: number; rpc: number };
+
+export async function launch(dir: string, mode: "live" | "no-password" | "demo", gps?: GpsPorts) {
   check(!interrupted, "Interrupted.");
   // The CLI requires a nonzero port. Wait for the child's own listening message
   // before sending credentials in case another process claims the released port.
   const reservation = Bun.serve({ hostname: host, port: 0, fetch: () => new Response() });
   const port = String(reservation.port);
   const origin = `http://${host}:${port}`;
+  const appOrigin = gps ? `https://${host}` : origin;
   await reservation.stop(true);
   const child = Bun.spawn([executable, ...(mode === "demo" ? ["--demo"] : [])], {
     cwd: dir,
     env: {
       HOST: host,
       PORT: port,
-      APP_ORIGIN: origin,
+      APP_ORIGIN: appOrigin,
+      ...(gps && { GPS_MTLS_PORT: String(gps.json), GPS_GRPC_PORT: String(gps.rpc) }),
       WEB_ROOT: web,
       DB_PATH: join(dir, "live.sqlite"),
       SIM_FLEET: "0",
@@ -95,8 +99,8 @@ export async function launch(dir: string, mode: "live" | "no-password" | "demo")
       check(!done, "Live startup failed. Check the compiled server and frontend build.");
       banner += decoder.decode(value, { stream: true });
     }
-    check(banner.includes(`live GPS · ${origin}`), "Unexpected server mode or origin");
-    return { origin, child };
+    check(banner.includes(`live GPS · ${appOrigin}`), "Unexpected server mode or origin");
+    return { origin, appOrigin, child };
   } catch (error) {
     child.kill("SIGKILL");
     await child.exited;
@@ -106,7 +110,7 @@ export async function launch(dir: string, mode: "live" | "no-password" | "demo")
   }
 }
 
-function client(origin: string) {
+function client(origin: string, appOrigin: string) {
   return async function request(
     path: string,
     status = 200,
@@ -118,7 +122,7 @@ function client(origin: string) {
     const response = await fetch(origin + path, {
       method,
       body: body === undefined ? undefined : JSON.stringify(body),
-      headers: { Origin: origin, "Content-Type": "application/json", ...headers },
+      headers: { Origin: appOrigin, "Content-Type": "application/json", ...headers },
       redirect: "error",
       proxy: false,
       verbose: false,
@@ -135,12 +139,13 @@ export type RequestApi = ReturnType<typeof client>;
 export async function live<T>(
   dir: string,
   run: (request: RequestApi, network: Network, origin: string, pid: number) => Promise<T>,
+  gps?: GpsPorts,
 ) {
-  const server = await launch(dir, "live");
+  const server = await launch(dir, "live", gps);
   check(server, "Live process missing");
   const { child, origin } = server;
   try {
-    const request = client(origin);
+    const request = client(origin, server.appOrigin);
     const health = (await (await request("/healthz")).json()) as { status: string; mode: string };
     check(health.status === "ok" && health.mode === "live", "Expected healthy live server");
     check((await request("/")).headers.get("Content-Type")?.includes("text/html"), "Missing UI");

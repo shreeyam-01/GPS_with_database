@@ -32,6 +32,7 @@
     "test:pages": "playwright test --config tools/pages.config.ts",
     "smoke:live": "bun tools/live-smoke.ts",
     "smoke:mtls": "python3 tools/mtls-smoke.py",
+    "smoke:grpc": "python3 tools/mtls-smoke.py --grpc",
     "rehearse": "bun tools/rehearse.ts",
     "smoke:portable": "bun tools/portable-smoke.ts",
     "network:export": "bun backend/src/main.ts --export-network",

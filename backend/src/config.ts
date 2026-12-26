@@ -8,6 +8,7 @@ export type Settings = {
   host: string;
   port: number;
   gpsPort?: number;
+  grpcPort?: number;
   origin: string;
   database: string;
   webRoot: string;
@@ -57,6 +58,12 @@ export async function settings(
       "GPS_MTLS_PORT requires live mode, HOST=127.0.0.1, a separate port and an HTTPS APP_ORIGIN.",
     );
   }
+  const grpcPort =
+    env.GPS_GRPC_PORT === undefined
+      ? undefined
+      : integer(env.GPS_GRPC_PORT, "GPS_GRPC_PORT", 1, 65535);
+  if (grpcPort !== undefined && (!gpsPort || grpcPort === port || grpcPort === gpsPort))
+    throw new Error("GPS_GRPC_PORT requires GPS_MTLS_PORT and a third, distinct loopback port.");
   if (
     !demo &&
     (!env.ADMIN_PASSWORD ||
@@ -81,6 +88,7 @@ export async function settings(
     host,
     port,
     gpsPort,
+    grpcPort,
     origin: origin.origin,
     passwordHash,
     size: demo ? integer(env.SIM_FLEET ?? String(DEFAULT_DEMO_FLEET), "SIM_FLEET", 0, 2000) : 0,

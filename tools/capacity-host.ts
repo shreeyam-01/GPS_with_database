@@ -67,6 +67,7 @@ export function budget() {
     const fields = read(`/proc/${pid}/stat`).split(") ")[1].split(" ");
     return (Number(fields[11]) + Number(fields[12])) / ticks;
   }
+  const resident = (pid: number) => counter(`/proc/${pid}/status`, "VmRSS");
   return (pid: number, proxyPid?: number) => ({
     at: performance.now(),
     cpu: cpu(pid),
@@ -77,7 +78,9 @@ export function budget() {
     peakMiB: Number(read(join(group, "memory.peak"))) / 1048576,
     written: counter(`/proc/${pid}/io`, "wchar"),
     writeBytes: counter(`/proc/${pid}/io`, "write_bytes"),
-    rssKiB: counter(`/proc/${pid}/status`, "VmRSS"),
+    rssKiB: resident(pid),
+    driverRssKiB: resident(process.pid),
+    proxyRssKiB: proxyPid ? resident(proxyPid) : undefined,
   });
 }
 

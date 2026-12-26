@@ -3,9 +3,10 @@
 ## Local checks · 26 December 2026
 
 On Linux x64 with Bun 1.5.0, TypeScript, Biome, both catalogue checks and
-the offline geography checks passed. The unit and integration suite passed
-**224 tests with 93,431 assertions** across 29 files. The compiled live
-smoke test covered mode separation, operator setup, saved preferences,
+the offline geography checks passed. With the gRPC changes, the unit and
+integration suite passed **231 tests with 93,480 assertions** across
+30 files. The compiled live smoke test covered mode separation,
+operator setup, saved preferences,
 telemetry, restart and pairing.
 
 Before adding the optional GPS listener, **740 browser cases** passed: 185 each in
@@ -17,6 +18,17 @@ also passed. The reference runs below checked all ordered stop pairs
 again after narrowing the work done by single-stop departure boards.
 The largest schedule differences were 8.17 ms for the pilot and 8.76 ms
 for practice.
+
+[GitHub Actions on `6c1a633`](https://github.com/shreeyam-01/GPS_with_database/actions/runs/51964422661)
+then passed **748 browser cases** (187 per project, including pairing-only
+and offline coverage), two static preview checks and all 224 server and
+client tests at that revision. Both Windows builds matched and the Edge
+walkthrough passed. The [Pages build](https://github.com/shreyam1008/aayo/actions/runs/51964420616)
+published the rider files only. One initial download on the public site
+failed at 390 px; the cause was not isolated. A fresh download at both
+390 and 1280 px matched all 167 assets, the catalogue and manifest. The
+English and Nepali route links, moving markers, Ratna Park → Panauti
+saved trip and offline fare table worked at both widths.
 
 | Scheduled reference | Stops | Ordered pairs | Direct options | Departures |
 | --- | ---: | ---: | ---: | ---: |
@@ -124,6 +136,34 @@ recent readings in the right direction.
   tracker cases passed, including the eight tracker cases repeated here.
   [Separate TLS trials](capacity.md#mutual-tls-and-connection-reuse) verified
   10,230 uploads with up to 2,000 simultaneous GPS connections.
+- **Native GPS:** the [gRPC tests](../backend/test/gps-rpc.test.ts) checked
+  explicit zero speed and heading, invalid input, assignment revision,
+  token rotation during a stream, the shared 250 ms rate limit, oversized
+  messages, ordered receipts through half-close and recovery after a
+  terminal stream error. An active call originally waited until the
+  client's deadline on server shutdown. Draining the port before closing
+  the listener released it in the shutdown test. The sender refused
+  overlapping fixes and stopped uploading after losing authorization.
+  Against a JSON-only site the gRPC worker failed startup even though
+  the JSON worker could use the same certificate and token.
+  The [mTLS rehearsal with gRPC](deployment.md#enable-grpc-for-trackers)
+  also passed with the compiled worker and a generated Python client.
+  Through Caddy, it checked a stream longer than 8 KiB, a JSON retry of
+  a gRPC fix, accuracy and jump rejections and a phone taking over a
+  live stream. [Separate Go clients](capacity.md#gps-over-grpc-or-json)
+  compared encrypted traffic in both directions. These checks ran locally
+  with temporary certificates.
+  In a separate compiled-server check an idle stream expired at 45.014 s.
+  A new stream delivered the next fix to the map. Stopping the server
+  with a stream open took 0.12 s. The Python client saw `INTERNAL` through
+  the proxy when that connection was cut. The last acknowledged fix
+  survived and SQLite passed `quick_check`.
+- **Riders with gRPC trackers:** ten [individual connection tests](capacity.md#individual-connections-for-both-riders-and-trackers)
+  checked 46,800 receipts and 94,331 rider updates. The 5,000-tracker
+  test used one mTLS connection per device with 1,000 independent
+  rider connections. The separate [gateway trials](capacity.md#more-gps-streams-behind-one-gateway)
+  reached 10,000 streams sharing 157 gRPC clients. The latter used
+  moving vehicles and checked that each position advanced.
 - **Recovery:** an isolated practice server stayed available after its
   worker was killed. A replacement reported for all 306 devices within
   18 seconds. Pausing put every fix past the prediction window at 48 seconds.
@@ -167,8 +207,9 @@ recent readings in the right direction.
   certificate without its test trust root. The relay closed its listener
   on both success and an interrupted run.
 - **Packaging:** the Linux standalone demo verified 196 embedded files
-  and the Chromium walkthrough. Windows and physical handset checks remain
-  open. There was no field trial or operator feed.
+  and the Chromium walkthrough. Windows Edge passed on GitHub's hosted
+  runner. Physical Windows and handset checks remain open. There was
+  no field trial or operator feed.
 
 **42-route pilot, 22 December 2026.** The catalogue had 209 stops.
 The local unit run passed 197 tests, and the scheduled reference checked
@@ -276,6 +317,8 @@ still require a desktop test.
 | [Reference journeys](../tools/check-journeys.ts) | Compares the fastest trip for every ordered pair of pilot stops against a separate search over the [simulator schedules](simulation.md#check-the-journeys). Uses a fixed instant and calls the fleet store directly. |
 | [Live smoke test](../tools/live-smoke.ts) | Starts the compiled live server on loopback with a temporary file database, generated credentials and synthetic readings. Checks mode separation, role enforcement, authenticated HTTP ingestion, public positions, notices and persistence across a restart. Old sessions must expire. |
 | [Optional mutual TLS smoke test](../tools/mtls-smoke.py) | With Caddy, OpenSSL and the compiled worker available, `bun run smoke:mtls` checks the separate GPS site, refused credentials and delivery to the map. |
+| [Optional gRPC smoke test](deployment.md#enable-grpc-for-trackers) | With the same setup plus `grpcio-tools`, `bun run smoke:grpc` exercises the worker and a generated client through Caddy. A JSON retry must return `duplicate` for a committed gRPC fix. |
+| [Riders and a GPS gateway](capacity.md#riders-and-a-streaming-gps-gateway) | Compare `bun run capacity 10 300 https-mtls` and `bun run capacity 10 300 https-grpc` for moving devices on the same ten-second schedule. Both require a client certificate and an individual device token. |
 | [Live rehearsal](simulation.md#rehearse-the-compiled-live-server) | Registers 530 independent test devices on all 42 routes, sends reports over HTTP for six cycles and tests an online backup, restart and restore. The server's simulator is off. |
 | [Optional capacity trial](capacity.md) | On Linux with systemd user services, `bun run capacity 10 300` starts a disposable live server and measures independent rider refreshes and device uploads. The [driver](../tools/capacity.ts) checks freshness, final stored timestamps and SQLite integrity. `bun run capacity:replay` compares WAL with in-memory storage and checks lossless feed reconstruction. |
 | [Recovery with arrivals](capacity.md#fleet-edits-during-guest-arrivals) | With Caddy and OpenSSL installed, `bun run capacity 1000 300 https-recovery` checks that a rename reaches returning riders and new guests. It counts full responses, the extra page traffic and subsequent incremental reads through the proxy. |

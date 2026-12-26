@@ -133,6 +133,20 @@ describe("operator access", () => {
     await expect(settings({ GPS_MTLS_PORT: "3001" }, true)).rejects.toThrow("GPS_MTLS_PORT");
   });
 
+  test("gRPC is opt-in and requires both isolated hardware and application ports", async () => {
+    const env = { ADMIN_PASSWORD: passphrase, APP_ORIGIN: live.origin, GPS_GRPC_PORT: "3002" };
+    expect(live.grpcPort).toBeUndefined();
+    await expect(settings(env, false)).rejects.toThrow("GPS_GRPC_PORT");
+    const gps = { ...env, GPS_MTLS_PORT: "3001" };
+    expect((await settings(gps, false)).grpcPort).toBe(3002);
+    for (const value of ["", "3000", "3001", "-1", "0", "65536"]) {
+      await expect(settings({ ...gps, GPS_GRPC_PORT: value }, false)).rejects.toThrow(
+        "GPS_GRPC_PORT",
+      );
+    }
+    await expect(settings({ GPS_GRPC_PORT: "3002" }, true)).rejects.toThrow("GPS_GRPC_PORT");
+  });
+
   test("requires a secure deployment configuration and separate demo state", async () => {
     expect(settings({}, false)).rejects.toThrow("ADMIN_PASSWORD");
     expect(settings({ HOST: "0.0.0.0" }, true)).rejects.toThrow("local only");

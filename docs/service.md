@@ -149,14 +149,14 @@ Use the bare origin without a trailing slash. A device must already belong
 to the indicated route. The receiver matches its assigned vehicle and route
 independently. The worker checks the catalogue version before reporting,
 refuses redirects and requires HTTPS except at `http://127.0.0.1:PORT`.
-It sends one authenticated `POST /api/telemetry` per device every ten seconds
+By default it sends one authenticated `POST /api/telemetry` per device every ten seconds
 in staggered groups. Slow requests time out after four seconds; missed
 readings are dropped. The next report uses its own capture timestamp.
 Stop with Ctrl+C and disable the staging devices after the run.
 
 For [mutual TLS](deployment.md#mutual-tls-for-gps-hardware), enable the
 separate GPS listener and point the worker at its certificate-protected
-HTTPS hostname. The proxy allows only `GET /api/network` and
+HTTPS hostname. The base proxy allows `GET /api/network` and
 `POST /api/telemetry` there. On the worker host, set `GPS_CERT` and
 `GPS_KEY` to paths to the worker's PEM certificate chain and private key.
 Set `GPS_CA` for a private server CA. Restrict file access to the worker
@@ -164,6 +164,18 @@ account and rotate the client certificate separately from device tokens.
 One worker certificate identifies that gateway; each report still needs its
 own bearer token. The [foreground phone](tracker.md) uses the public HTTPS
 origin and short-lived pairing credentials.
+
+For a native sender rehearsal, [enable gRPC](deployment.md#enable-grpc-for-trackers)
+and set `GPS_TRANSPORT=grpc` on the **standalone worker**. Keep the
+certificate settings and HTTPS origin above. The worker still reads
+the catalogue over HTTPS, then opens one `Track` stream per device,
+grouping up to 64 streams per gRPC client. It waits for a matching
+receipt, discards missed readings and opens a fresh stream on a later
+tick if the connection drops. It never downgrades to JSON on error.
+An authentication refusal stops that device's uploads. Verify its
+assignment and restart the worker with the current credential.
+Use `GPS_TRANSPORT=json` or omit the setting for HTTP senders. Local
+practice, demo and the browser tracker continue to use JSON.
 
 ## Public web preview
 

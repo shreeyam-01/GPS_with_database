@@ -14,7 +14,7 @@ import {
 } from "../packages/transit/src";
 import { bounded, budget, httpConcurrency, round, summary } from "./capacity-host";
 import { type Link, withLink } from "./capacity-link";
-import { type Endpoint, withProxy } from "./capacity-tls";
+import { type Endpoint, gpsPorts, withProxy } from "./capacity-tls";
 import { check, isolated, live, type RequestApi, signIn } from "./live-server";
 
 const input = process.env.AAYO_CAPACITY ?? (Bun.argv.slice(2).join(":") || "10:100");
@@ -28,6 +28,8 @@ const mixed = edit || profile === "mixed" || profile === "https-mixed";
 const cadence = profile === "phones" ? 5000 : 10000;
 const https = profile.startsWith("https");
 const resident = profile.startsWith("https-resident");
+const grpc = profile.startsWith("https-grpc");
+const mutual = grpc || profile.startsWith("https-mtls");
 const spread = profile.startsWith("spread");
 const encoding = profile === "browser" || https ? "gzip, deflate, br, zstd" : "gzip";
 // Limit bursts to 200 simultaneous reports. Only individually staggered
@@ -46,6 +48,12 @@ const profiles = [
   "https",
   "https-mixed",
   "https-minute",
+  "https-mtls",
+  "https-mtls-minute",
+  "https-grpc",
+  "https-grpc-minute",
+  "https-grpc-preconnect",
+  "https-grpc-preconnect-minute",
   "https-preconnect",
   "https-recovery",
   "https-offload",
@@ -61,12 +69,12 @@ if (
   riders < 1 ||
   riders > riderLimit ||
   !Number.isInteger(gps) ||
-  gps < (edit ? 1 : 0) ||
+  gps < (edit || mutual ? 1 : 0) ||
   gps > gpsLimit ||
   riders * gps > 90_000_000
 ) {
   console.error(
-    `Usage: bun run capacity RIDERS GPS [${profiles.join("|")}] (1–${riderLimit} riders, ${edit ? 1 : 0}–${gpsLimit} GPS, product ≤ 90000000). Only https-recovery and https-offload accept a final link rate of 500 or 1000 Mbit/s.`,
+    `Usage: bun run capacity RIDERS GPS [${profiles.join("|")}] (1–${riderLimit} riders, ${edit || mutual ? 1 : 0}–${gpsLimit} GPS, product ≤ 90000000). Only https-recovery and https-offload accept a final link rate of 500 or 1000 Mbit/s.`,
   );
   process.exit(1);
 }
@@ -165,11 +173,20 @@ async function measure(
   usage: ReturnType<typeof budget>,
   request: RequestApi,
   network: Network,
-  { origin, ca, proxyPid }: Endpoint,
+  { origin, ca, proxyPid, hardware }: Endpoint,
   pid: number,
   link?: Link,
 ) {
   const { senders, headers } = await register(request, network);
+  check(!!hardware === mutual && !!network.pairingOnly === mutual, "Wrong GPS policy.");
+  using gateway =
+    grpc && hardware
+      ? (await import("../backend/src/gps-client")).gateway(
+          new URL(hardware.origin),
+          hardware.tls,
+          senders,
+        )
+      : undefined;
   const rename = edit && (await prepareEdit(request, headers));
   const poll: number[] = [];
   const warmup: number[] = [];
@@ -245,18 +262,23 @@ async function measure(
     const unit = senders[i];
     const fix = unit.reading?.(Date.now());
     check(fix, "Missing simulated reading.");
-    const body = JSON.stringify(fix);
-    const res = await fetch(`${origin}/api/telemetry`, {
-      ...common,
-      method: "POST",
-      body,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${unit.token}` },
-      signal: AbortSignal.timeout(4000),
-    });
-    check(res.status === 202 && (await res.json()).status === "accepted", "GPS write failed.");
+    if (gateway) {
+      check((await gateway.report(unit, fix)) === "ACCEPTED", "gRPC write failed.");
+    } else {
+      const body = JSON.stringify(fix);
+      const res = await fetch(`${hardware?.origin ?? origin}/api/telemetry`, {
+        ...common,
+        tls: hardware?.tls ?? common.tls,
+        method: "POST",
+        body,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${unit.token}` },
+        signal: AbortSignal.timeout(4000),
+      });
+      check(res.status === 202 && (await res.json()).status === "accepted", "GPS write failed.");
+      if (measured) posted += body.length;
+    }
     if (measured) {
       uploads.push(now() - start);
-      posted += body.length;
       accepted.set(unit.deviceId, Date.parse(fix.recordedAt));
     }
   }
@@ -367,7 +389,7 @@ async function measure(
     }
     // Maintain the phase of each sender across the warmup boundary, even
     // when an odd number of devices report at evenly spaced intervals.
-    const groups = spread ? Math.max(1, gps) : cadence / 200;
+    const groups = spread || mutual ? Math.max(1, gps) : cadence / 200;
     const offset = measured ? period : 0;
     let group = Math.ceil((offset * groups) / cadence);
     const endGroup = Math.ceil(((ms + offset) * groups) / cadence);
@@ -405,7 +427,7 @@ async function measure(
   // Exercise the client's TLS pool without ever requesting a live frame.
   // Every rider still needs its own full GET during the initial wave.
   let preconnectMs: number | undefined;
-  if (profile === "https-preconnect") {
+  if (profile.includes("-preconnect")) {
     const start = now();
     await Promise.all(
       Array.from({ length: httpConcurrency }, async () => {
@@ -470,7 +492,7 @@ async function measure(
     uploadMs: summary(uploads),
     dispatchLagMs: summary(lag),
     bytesPerPoll: round(bytes / poll.length),
-    bytesPerUpload: uploads.length ? round(posted / uploads.length) : null,
+    bytesPerUpload: !grpc && uploads.length ? round(posted / uploads.length) : null,
     arrivals: mixed
       ? {
           extraReads,
@@ -505,6 +527,8 @@ async function measure(
     groupPct: round((after.groupUs - before.groupUs) / (10 * elapsed)),
     throttles: after.throttles - before.throttles,
     rssKiB: after.rssKiB,
+    driverRssKiB: after.driverRssKiB,
+    proxyRssKiB: after.proxyRssKiB,
     peakMiB: round(after.peakMiB),
     database: {
       ...database,
@@ -533,12 +557,20 @@ async function measure(
 
 await isolated("capacity", async (dir) => {
   const usage = budget();
-  await live(dir, (request, network, origin, pid) => {
-    const run = (endpoint: Endpoint, link?: Link) =>
-      measure(dir, usage, request, network, endpoint, pid, link);
-    if (!https) return run({ origin });
-    return withProxy(dir, origin, (endpoint) =>
-      mbps ? withLink(endpoint, mbps, run) : run(endpoint),
-    );
-  });
+  const ports = mutual ? await gpsPorts() : undefined;
+  await live(
+    dir,
+    (request, network, origin, pid) => {
+      const run = (endpoint: Endpoint, link?: Link) =>
+        measure(dir, usage, request, network, endpoint, pid, link);
+      if (!https) return run({ origin });
+      return withProxy(
+        dir,
+        origin,
+        (endpoint) => (mbps ? withLink(endpoint, mbps, run) : run(endpoint)),
+        ports,
+      );
+    },
+    ports,
+  );
 });

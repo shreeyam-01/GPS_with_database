@@ -16,7 +16,7 @@ flowchart TB
   Device["Managed GPS unit or gateway"] -->|Client certificate + device token| GPS
   subgraph Host["Linux host"]
     TLS["Caddy · HTTPS"] -->|Loopback| API["Bun AOT · Hono"]
-    GPS["Caddy · GPS hostname"] -->|Private GPS port| API
+    GPS["Caddy · GPS hostname"] -->|JSON or optional gRPC on separate loopback ports| API
     Web["Vite build<br/>UI, fonts and street layers"] -->|Load at boot| API
     Routes["Bundled pilot or NETWORK_PATH"] -->|Validate and index| API
     API <-->|Transactions| DB[("SQLite + WAL")]
@@ -29,7 +29,14 @@ The optional GPS port and the main port share the same validator, writer
 and database. Caddy verifies the fleet certificate; the hardware port
 accepts only device tokens and the rider port only paired sender tokens
 for GPS uploads. Without `GPS_MTLS_PORT`, both credentials work on the
-main HTTPS site.
+main HTTPS site. The optional [gRPC listener](../backend/src/gps-rpc.ts)
+requires the hardware port. It decodes [Protobuf](../backend/src/telemetry.proto)
+and converts the capture timestamp to the same UTC form used by JSON.
+Both use [one writer](../backend/src/telemetry.ts); a stream retains
+credentials but never caches the assignment. Every fix checks the current
+token and device state under the SQLite write lock. The server sends a
+receipt only after a result is available. Rejected accuracy and jump
+readings return a reason without moving the map.
 
 The [local demo](simulation.md)
 uses plain HTTP on loopback, a separate database and an in-process simulator
@@ -57,6 +64,11 @@ The Bun workspace contains three packages:
   over HTTP so an operator can replace the pilot without a client rebuild.
 
 ## One GPS report
+
+The diagram follows [JSON over HTTPS](devices.md#send-a-gps-fix).
+A [native tracker](devices.md#grpc-for-a-native-tracker) can instead send
+a Protobuf `Fix` on `Track` and receive a timestamped `Receipt`. The
+storage and rider steps are identical.
 
 ```mermaid
 sequenceDiagram
@@ -101,9 +113,9 @@ sequenceDiagram
   end
 ```
 
-The [device protocol](devices.md#send-a-gps-fix) uses ISO 8601 capture time
-and separate latitude and longitude fields. Responses use Unix milliseconds
-and WGS84 `[longitude, latitude]`. Speeds are km/h, headings are degrees
+The JSON upload uses ISO 8601 capture time. gRPC uses Unix milliseconds.
+Both have separate latitude and longitude fields. Rider snapshots use
+Unix milliseconds and WGS84 `[longitude, latitude]`. Speeds are km/h, headings are degrees
 clockwise from north, and distances are metres. The interface displays Nepal
 time (`Asia/Kathmandu`, UTC+05:45).
 

@@ -9,6 +9,7 @@ import { PracticeWorker } from "./practice";
 import { mountWeb } from "./responses";
 import { roadService } from "./road-service";
 import { runSimulator } from "./simulator";
+import { telemetryWriter } from "./telemetry";
 import { website } from "./website";
 
 export function finish(code: number) {
@@ -18,7 +19,11 @@ export function finish(code: number) {
   process.exitCode = code;
 }
 
-export async function start(config: Settings, apiOnly = false) {
+export async function start(
+  config: Settings,
+  apiOnly = false,
+  grpc?: typeof import("./gps-rpc").listen,
+) {
   if (
     config.practice &&
     (config.host !== "127.0.0.1" ||
@@ -65,14 +70,17 @@ export async function start(config: Settings, apiOnly = false) {
     let stopSimulator: (() => void) | undefined;
     let worker: PracticeWorker | undefined;
     let ingest: Bun.Server<unknown> | undefined;
+    let stopGrpc: (() => Promise<void>) | undefined;
     try {
       if (config.practice) worker = new PracticeWorker(store, origin, config.practice);
+      const write = telemetryWriter(store);
       const api = createApi(
         store,
         { ...config, origin },
         Date.now,
         () => initialized && cleanup.ready(),
         worker,
+        write,
       );
       await website(api, network, origin);
       if (!apiOnly) {
@@ -94,6 +102,10 @@ export async function start(config: Settings, apiOnly = false) {
           fetch: api.gps.fetch,
         });
       }
+      if (config.grpcPort) {
+        if (!ingest || !grpc) throw new Error("GPS gRPC requires the private GPS listener.");
+        stopGrpc = (await grpc(config.grpcPort, write)).stop;
+      }
       app = api;
       worker?.sync();
       if (config.demo) {
@@ -102,7 +114,7 @@ export async function start(config: Settings, apiOnly = false) {
       }
     } catch (error) {
       worker?.stop();
-      await Promise.all([server.stop(true), ingest?.stop(true)]);
+      await Promise.all([server.stop(true), ingest?.stop(true), stopGrpc?.()]);
       throw error;
     }
     initialized = true;
@@ -114,7 +126,7 @@ export async function start(config: Settings, apiOnly = false) {
       worker?.stop();
       let code = 0;
       try {
-        await Promise.all([server.stop(), ingest?.stop()]);
+        await Promise.all([server.stop(), ingest?.stop(), stopGrpc?.()]);
       } catch {
         console.error("Server shutdown failed.");
         code = 1;

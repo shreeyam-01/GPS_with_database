@@ -2,7 +2,15 @@ import { createInterface } from "node:readline";
 import { z } from "zod";
 import { validateCatalogue } from "./catalogue";
 import { driver, receiver } from "./road-service";
-import { type ClientTLS, runSimulator, type Simulated, schedule, stagger } from "./simulator";
+import {
+  type ClientTLS,
+  runSimulator,
+  type Simulated,
+  sample,
+  schedule,
+  stagger,
+  transmit,
+} from "./simulator";
 import { identifier } from "./validation";
 
 // Run against a dedicated test fleet. The worker never receives admin access.
@@ -53,7 +61,8 @@ async function start() {
   )
     throw new Error();
   if (managed && url.hostname !== "127.0.0.1") throw new Error();
-  const { GPS_CERT, GPS_KEY, GPS_CA } = process.env;
+  const { GPS_CERT, GPS_KEY, GPS_CA, GPS_TRANSPORT = "json" } = process.env;
+  if (GPS_TRANSPORT !== "json" && GPS_TRANSPORT !== "grpc") throw new Error();
   let tls: ClientTLS | undefined;
   if (GPS_CERT || GPS_KEY || GPS_CA) {
     if (!GPS_CERT || !GPS_KEY || url.protocol !== "https:") throw new Error();
@@ -63,6 +72,7 @@ async function start() {
       ca: GPS_CA ? await Bun.file(GPS_CA).text() : undefined,
     };
   }
+  if (GPS_TRANSPORT === "grpc" && (managed || !tls)) throw new Error();
   const response = await fetch(`${origin}/api/network`, {
     redirect: "error",
     proxy: false,
@@ -129,7 +139,23 @@ async function start() {
     }
     return;
   }
-  const stop = await runSimulator(origin, units, tls);
+  if (GPS_TRANSPORT === "grpc" && data.pairingOnly !== true) throw new Error();
+  const gateway =
+    GPS_TRANSPORT === "grpc" && tls
+      ? (await import("./gps-client")).gateway(url, tls, units)
+      : undefined;
+  const halt = await runSimulator(origin, units, async (unit, time) => {
+    if (!gateway) return transmit(origin, unit, time, tls);
+    const fix = unit.reading ? unit.reading(time) : sample(unit, time);
+    await gateway.report(unit, fix);
+  }).catch((error) => {
+    gateway?.close();
+    throw error;
+  });
+  const stop = () => {
+    halt();
+    gateway?.close();
+  };
   console.log(`Reporting: ${units.length} devices`);
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
