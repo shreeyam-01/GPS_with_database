@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="483" viewBox="0 0 880 483">
+<title id="title">Read only the changed GPS rows</title>
+<desc id="desc">Median ms per frame · one update per second · 10% of vehicles moved. Same ordered fleet, coordinates, traffic and times · 155 comparisons. 300 · full fallback, Full SQL query: 0.23. 300 · full fallback, Live query: 0.22. 2,000, Full SQL query: 1.32. 2,000, Live query: 0.57. 10,000, Full SQL query: 6.02. 10,000, Live query: 1.95. 40,000, Full SQL query: 26.61. 40,000, Live query: 9.80. 50,000, Full SQL query: 33.63. 50,000, Live query: 12.35. Both columns use the same scale. Timing excludes encoding, HTTP and the equality check.</desc>
+<rect width="880" height="483" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   FLEET ASSEMBLY</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">27 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">Read only the changed GPS rows</text>
+<text x="32" y="113" fill="#465b60" font-size="19">Median ms per frame · one update per second · 10% of vehicles moved</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="248" y="164" fill="#465b60" font-size="18" font-weight="bold">Full SQL query</text>
+<text x="548" y="164" fill="#465b60" font-size="18" font-weight="bold">Live query</text>
+<rect x="22" y="178" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="201" fill="#145942" font-size="18" font-weight="bold">Same ordered fleet, coordinates, traffic and times · 155 comparisons</text>
+<text x="32" y="241" fill="#152439" font-size="19">300 · full fallback</text>
+<rect x="248" y="229" width="1.380" height="12" fill="#145942"/>
+<text x="532" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.23</text>
+<rect x="548" y="229" width="1.320" height="12" fill="#0b777b"/>
+<text x="832" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.22</text>
+<text x="32" y="281" fill="#152439" font-size="19">2,000</text>
+<rect x="248" y="269" width="7.920" height="12" fill="#145942"/>
+<text x="532" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1.32</text>
+<rect x="548" y="269" width="3.420" height="12" fill="#0b777b"/>
+<text x="832" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.57</text>
+<text x="32" y="321" fill="#152439" font-size="19">10,000</text>
+<rect x="248" y="309" width="36.120" height="12" fill="#145942"/>
+<text x="532" y="321" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">6.02</text>
+<rect x="548" y="309" width="11.700" height="12" fill="#0b777b"/>
+<text x="832" y="321" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1.95</text>
+<text x="32" y="361" fill="#152439" font-size="19">40,000</text>
+<rect x="248" y="349" width="159.660" height="12" fill="#145942"/>
+<text x="532" y="361" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">26.61</text>
+<rect x="548" y="349" width="58.800" height="12" fill="#0b777b"/>
+<text x="832" y="361" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">9.80</text>
+<text x="32" y="401" fill="#152439" font-size="19">50,000</text>
+<rect x="248" y="389" width="201.780" height="12" fill="#145942"/>
+<text x="532" y="401" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">33.63</text>
+<rect x="548" y="389" width="74.100" height="12" fill="#0b777b"/>
+<text x="832" y="401" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">12.35</text>
+<rect x="32" y="429" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="459" fill="#465b60" font-size="18">Both columns use the same scale. Timing excludes encoding, HTTP and the equality check.</text>
+</g>
+</svg>

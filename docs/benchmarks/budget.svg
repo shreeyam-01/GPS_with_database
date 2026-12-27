@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="623" viewBox="0 0 880 623">
+<title id="title">Leave enough room for a full refresh</title>
+<desc id="desc">Riders / GPS · mature Brotli · HTTP/2 · 2% new guests · Mbit/s · 30% of link reserved. 500 Mbit/s · 350 budget · all files from origin. 10,000 / 300, Warm: 228.2. 10,000 / 300, Full refresh: 328.1. 10,000 / 300, Spare in budget: 21.9. 3,000 / 2,000, Warm: 142.3. 3,000 / 2,000, Full refresh: 291.1. 3,000 / 2,000, Spare in budget: 58.9. 500 Mbit/s · 350 budget · 90% of immutable bytes served elsewhere. 18,000 / 300, Warm: 151.4. 18,000 / 300, Full refresh: 331.3. 18,000 / 300, Spare in budget: 18.7. 4,000 / 2,000, Warm: 132.1. 4,000 / 2,000, Full refresh: 330.4. 4,000 / 2,000, Spare in budget: 19.6. 1 Gbit/s · 700 budget · all files from origin. 20,000 / 300, Warm: 456.4. 20,000 / 300, Full refresh: 656.3. 20,000 / 300, Spare in budget: 43.7. 6,000 / 2,000, Warm: 284.5. 6,000 / 2,000, Full refresh: 582.0. 6,000 / 2,000, Spare in budget: 118.0. Warm and full share a scale. Spare = budget minus full. Offline downloads are extra.</desc>
+<rect width="880" height="623" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   MODEL · ORIGIN EGRESS</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">27 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">Leave enough room for a full refresh</text>
+<text x="32" y="113" fill="#465b60" font-size="19">Riders / GPS · mature Brotli · HTTP/2 · 2% new guests · Mbit/s · 30% of link reserved</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="248" y="164" fill="#465b60" font-size="18" font-weight="bold">Warm</text>
+<text x="448" y="164" fill="#465b60" font-size="18" font-weight="bold">Full refresh</text>
+<text x="648" y="164" fill="#465b60" font-size="18" font-weight="bold">Spare in budget</text>
+<rect x="22" y="178" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="201" fill="#145942" font-size="18" font-weight="bold">500 Mbit/s · 350 budget · all files from origin</text>
+<text x="32" y="241" fill="#152439" font-size="19">10,000 / 300</text>
+<rect x="248" y="229" width="33.907" height="12" fill="#145942"/>
+<text x="432" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">228.2</text>
+<rect x="448" y="229" width="48.754" height="12" fill="#0b777b"/>
+<text x="632" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">328.1</text>
+<rect x="648" y="229" width="18.179" height="12" fill="#984c0b"/>
+<text x="832" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">21.9</text>
+<text x="32" y="281" fill="#152439" font-size="19">3,000 / 2,000</text>
+<rect x="248" y="269" width="21.146" height="12" fill="#145942"/>
+<text x="432" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">142.3</text>
+<rect x="448" y="269" width="43.249" height="12" fill="#0b777b"/>
+<text x="632" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">291.1</text>
+<rect x="648" y="269" width="49.005" height="12" fill="#984c0b"/>
+<text x="832" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">58.9</text>
+<rect x="22" y="308" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="331" fill="#145942" font-size="18" font-weight="bold">500 Mbit/s · 350 budget · 90% of immutable bytes served elsewhere</text>
+<text x="32" y="371" fill="#152439" font-size="19">18,000 / 300</text>
+<rect x="248" y="359" width="22.501" height="12" fill="#145942"/>
+<text x="432" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">151.4</text>
+<rect x="448" y="359" width="49.223" height="12" fill="#0b777b"/>
+<text x="632" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">331.3</text>
+<rect x="648" y="359" width="15.550" height="12" fill="#984c0b"/>
+<text x="832" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">18.7</text>
+<text x="32" y="411" fill="#152439" font-size="19">4,000 / 2,000</text>
+<rect x="248" y="399" width="19.622" height="12" fill="#145942"/>
+<text x="432" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">132.1</text>
+<rect x="448" y="399" width="49.094" height="12" fill="#0b777b"/>
+<text x="632" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">330.4</text>
+<rect x="648" y="399" width="16.274" height="12" fill="#984c0b"/>
+<text x="832" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">19.6</text>
+<rect x="22" y="438" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="461" fill="#145942" font-size="18" font-weight="bold">1 Gbit/s · 700 budget · all files from origin</text>
+<text x="32" y="501" fill="#152439" font-size="19">20,000 / 300</text>
+<rect x="248" y="489" width="67.809" height="12" fill="#145942"/>
+<text x="432" y="501" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">456.4</text>
+<rect x="448" y="489" width="97.501" height="12" fill="#0b777b"/>
+<text x="632" y="501" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">656.3</text>
+<rect x="648" y="489" width="36.392" height="12" fill="#984c0b"/>
+<text x="832" y="501" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">43.7</text>
+<text x="32" y="541" fill="#152439" font-size="19">6,000 / 2,000</text>
+<rect x="248" y="529" width="42.263" height="12" fill="#145942"/>
+<text x="432" y="541" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">284.5</text>
+<rect x="448" y="529" width="86.469" height="12" fill="#0b777b"/>
+<text x="632" y="541" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">582.0</text>
+<rect x="648" y="529" width="98.176" height="12" fill="#984c0b"/>
+<text x="832" y="541" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">118.0</text>
+<rect x="32" y="569" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="599" fill="#465b60" font-size="18">Warm and full share a scale. Spare = budget minus full. Offline downloads are extra.</text>
+</g>
+</svg>

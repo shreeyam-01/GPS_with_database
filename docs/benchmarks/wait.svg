@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="493" viewBox="0 0 880 493">
+<title id="title">A cache hit could still take half a second</title>
+<desc id="desc">20,000 riders · 300 GPS · 80 new guests/s · 500 Mbit/s link · fresh cache per run. Cache lock timeout · first pair. A · Default, Guest p95 · ms: 4.46. A · Default, Slowest hit · ms: 500.94. A · Default, Slowest guest · ms: 504.45. B · 25 ms, Guest p95 · ms: 4.69. B · 25 ms, Slowest hit · ms: 26.31. B · 25 ms, Slowest guest · ms: 33.49. Repeat in reverse order. C · 25 ms, Guest p95 · ms: 3.55. C · 25 ms, Slowest hit · ms: 25.43. C · 25 ms, Slowest guest · ms: 29.77. D · Default, Guest p95 · ms: 3.48. D · Default, Slowest hit · ms: 499.84. D · Default, Slowest guest · ms: 503.46. Each run: 1,600 guests, 11,193 hits and seven fills. Each guest made eleven extra requests.</desc>
+<rect width="880" height="493" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   NGINX · COLD CACHE</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">27 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">A cache hit could still take half a second</text>
+<text x="32" y="113" fill="#465b60" font-size="19">20,000 riders · 300 GPS · 80 new guests/s · 500 Mbit/s link · fresh cache per run</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="248" y="164" fill="#465b60" font-size="18" font-weight="bold">Guest p95 · ms</text>
+<text x="448" y="164" fill="#465b60" font-size="18" font-weight="bold">Slowest hit · ms</text>
+<text x="648" y="164" fill="#465b60" font-size="18" font-weight="bold">Slowest guest · ms</text>
+<rect x="22" y="178" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="201" fill="#145942" font-size="18" font-weight="bold">Cache lock timeout · first pair</text>
+<text x="32" y="241" fill="#152439" font-size="19">A · Default</text>
+<rect x="248" y="229" width="92.768" height="12" fill="#145942"/>
+<text x="432" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">4.46</text>
+<rect x="448" y="229" width="102.152" height="12" fill="#0b777b"/>
+<text x="632" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">500.94</text>
+<rect x="648" y="229" width="102.868" height="12" fill="#984c0b"/>
+<text x="832" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">504.45</text>
+<text x="32" y="281" fill="#152439" font-size="19">B · 25 ms</text>
+<rect x="248" y="269" width="97.552" height="12" fill="#145942"/>
+<text x="432" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">4.69</text>
+<rect x="448" y="269" width="5.365" height="12" fill="#0b777b"/>
+<text x="632" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">26.31</text>
+<rect x="648" y="269" width="6.829" height="12" fill="#984c0b"/>
+<text x="832" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">33.49</text>
+<rect x="22" y="308" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="331" fill="#145942" font-size="18" font-weight="bold">Repeat in reverse order</text>
+<text x="32" y="371" fill="#152439" font-size="19">C · 25 ms</text>
+<rect x="248" y="359" width="73.840" height="12" fill="#145942"/>
+<text x="432" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">3.55</text>
+<rect x="448" y="359" width="5.186" height="12" fill="#0b777b"/>
+<text x="632" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">25.43</text>
+<rect x="648" y="359" width="6.071" height="12" fill="#984c0b"/>
+<text x="832" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">29.77</text>
+<text x="32" y="411" fill="#152439" font-size="19">D · Default</text>
+<rect x="248" y="399" width="72.384" height="12" fill="#145942"/>
+<text x="432" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">3.48</text>
+<rect x="448" y="399" width="101.928" height="12" fill="#0b777b"/>
+<text x="632" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">499.84</text>
+<rect x="648" y="399" width="102.666" height="12" fill="#984c0b"/>
+<text x="832" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">503.46</text>
+<rect x="32" y="439" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="469" fill="#465b60" font-size="18">Each run: 1,600 guests, 11,193 hits and seven fills. Each guest made eleven extra requests.</text>
+</g>
+</svg>

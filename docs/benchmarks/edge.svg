@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="804" viewBox="0 0 880 804">
+<title id="title">An empty cache and a full guest download</title>
+<desc id="desc">One nginx cache · 500 Mbit/s origin link · 300 GPS · same seven public files per guest. 1,000 riders · 200 reads/s · 4 new guests/s. Bypass: first five seconds 30.52 Mbit/s, overall 25.01 Mbit/s, 0.00% of immutable bytes cached, guest p95 21.49 ms, 0 missed slots. Cached: first five seconds 15.17 Mbit/s, overall 9.01 Mbit/s, 98.75% of immutable bytes cached, guest p95 10.07 ms, 0 missed slots. Cached + rename: first five seconds 7.84 Mbit/s, overall 7.18 Mbit/s, 98.75% of immutable bytes cached, guest p95 12.84 ms, 0 missed slots. 15,000 riders · 3,000 reads/s · 60 new guests/s. Bypass: first five seconds 456.14 Mbit/s, overall 373.06 Mbit/s, 0.00% of immutable bytes cached, guest p95 15.76 ms, 0 missed slots. Cached: first five seconds 214.41 Mbit/s, overall 130.71 Mbit/s, 99.92% of immutable bytes cached, guest p95 4.88 ms, 0 missed slots. Cached + rename: first five seconds 101.93 Mbit/s, overall 102.11 Mbit/s, 99.92% of immutable bytes cached, guest p95 4.76 ms, 0 missed slots. 20,000 riders · 4,000 reads/s · 80 new guests/s. Bypass: Stopped at 3.68 s, overall 499.55 Mbit/s, 0.00% of immutable bytes cached, guest p95 1403.44 ms, 21 missed slots. Cached: first five seconds 284.24 Mbit/s, overall 173.56 Mbit/s, 99.94% of immutable bytes cached, guest p95 4.54 ms, 0 missed slots. Cached + rename: first five seconds 136.87 Mbit/s, overall 136.96 Mbit/s, 99.94% of immutable bytes cached, guest p95 4.46 ms, 0 missed slots. All = origin rate over elapsed time. Each trial starts cold. Only the last mode sends name updates.</desc>
+<rect width="880" height="804" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   LOCAL ASSET CACHE</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">27 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">An empty cache and a full guest download</text>
+<text x="32" y="113" fill="#465b60" font-size="19">One nginx cache · 500 Mbit/s origin link · 300 GPS · same seven public files per guest</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="32" y="164" fill="#465b60" font-size="17" font-weight="bold">Guest files</text>
+<text x="402" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">First 5 s · Mbit/s</text>
+<text x="522" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">All · Mbit/s</text>
+<text x="624" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Hits</text>
+<text x="747" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Guest p95</text>
+<text x="848" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Missed</text>
+<rect x="22" y="179" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="202" fill="#145942" font-size="18" font-weight="bold">1,000 riders · 200 reads/s · 4 new guests/s</text>
+<text x="32" y="244" fill="#152439" font-size="18">Bypass</text>
+<rect x="197" y="232" width="130.000" height="12" fill="#dfe6e1"/>
+<rect x="197" y="232" width="7.935" height="12" fill="#152439"/>
+<text x="402" y="244" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">30.52</text>
+<text x="522" y="244" fill="#152439" font-size="18" text-anchor="end">25.01</text>
+<text x="624" y="244" fill="#152439" font-size="18" text-anchor="end">0.00%</text>
+<text x="747" y="244" fill="#152439" font-size="18" text-anchor="end">21.49</text>
+<text x="848" y="244" fill="#152439" font-size="18" text-anchor="end">0</text>
+<text x="32" y="286" fill="#145942" font-size="18">Cached</text>
+<rect x="197" y="274" width="130.000" height="12" fill="#dfe6e1"/>
+<rect x="197" y="274" width="3.944" height="12" fill="#145942"/>
+<text x="402" y="286" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">15.17</text>
+<text x="522" y="286" fill="#145942" font-size="18" text-anchor="end">9.01</text>
+<text x="624" y="286" fill="#145942" font-size="18" text-anchor="end">98.75%</text>
+<text x="747" y="286" fill="#145942" font-size="18" text-anchor="end">10.07</text>
+<text x="848" y="286" fill="#145942" font-size="18" text-anchor="end">0</text>
+<text x="32" y="328" fill="#145942" font-size="18">Cached + rename</text>
+<rect x="197" y="316" width="130.000" height="12" fill="#dfe6e1"/>
+<rect x="197" y="316" width="2.038" height="12" fill="#145942"/>
+<text x="402" y="328" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">7.84</text>
+<text x="522" y="328" fill="#145942" font-size="18" text-anchor="end">7.18</text>
+<text x="624" y="328" fill="#145942" font-size="18" text-anchor="end">98.75%</text>
+<text x="747" y="328" fill="#145942" font-size="18" text-anchor="end">12.84</text>
+<text x="848" y="328" fill="#145942" font-size="18" text-anchor="end">0</text>
+<rect x="22" y="355" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="378" fill="#145942" font-size="18" font-weight="bold">15,000 riders · 3,000 reads/s · 60 new guests/s</text>
+<text x="32" y="420" fill="#152439" font-size="18">Bypass</text>
+<rect x="197" y="408" width="130.000" height="12" fill="#dfe6e1"/>
+<rect x="197" y="408" width="118.596" height="12" fill="#152439"/>
+<text x="402" y="420" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">456.14</text>
+<text x="522" y="420" fill="#152439" font-size="18" text-anchor="end">373.06</text>
+<text x="624" y="420" fill="#152439" font-size="18" text-anchor="end">0.00%</text>
+<text x="747" y="420" fill="#152439" font-size="18" text-anchor="end">15.76</text>
+<text x="848" y="420" fill="#152439" font-size="18" text-anchor="end">0</text>
+<text x="32" y="462" fill="#145942" font-size="18">Cached</text>
+<rect x="197" y="450" width="130.000" height="12" fill="#dfe6e1"/>
+<rect x="197" y="450" width="55.747" height="12" fill="#145942"/>
+<text x="402" y="462" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">214.41</text>
+<text x="522" y="462" fill="#145942" font-size="18" text-anchor="end">130.71</text>
+<text x="624" y="462" fill="#145942" font-size="18" text-anchor="end">99.92%</text>
+<text x="747" y="462" fill="#145942" font-size="18" text-anchor="end">4.88</text>
+<text x="848" y="462" fill="#145942" font-size="18" text-anchor="end">0</text>
+<text x="32" y="504" fill="#145942" font-size="18">Cached + rename</text>
+<rect x="197" y="492" width="130.000" height="12" fill="#dfe6e1"/>
+<rect x="197" y="492" width="26.502" height="12" fill="#145942"/>
+<text x="402" y="504" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">101.93</text>
+<text x="522" y="504" fill="#145942" font-size="18" text-anchor="end">102.11</text>
+<text x="624" y="504" fill="#145942" font-size="18" text-anchor="end">99.92%</text>
+<text x="747" y="504" fill="#145942" font-size="18" text-anchor="end">4.76</text>
+<text x="848" y="504" fill="#145942" font-size="18" text-anchor="end">0</text>
+<rect x="22" y="531" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="554" fill="#145942" font-size="18" font-weight="bold">20,000 riders · 4,000 reads/s · 80 new guests/s</text>
+<text x="32" y="596" fill="#a03521" font-size="18">Bypass</text>
+<text x="402" y="596" fill="#a03521" font-size="18" font-weight="bold" text-anchor="end">Stopped at 3.68 s</text>
+<text x="522" y="596" fill="#a03521" font-size="18" text-anchor="end">499.55</text>
+<text x="624" y="596" fill="#a03521" font-size="18" text-anchor="end">0.00%</text>
+<text x="747" y="596" fill="#a03521" font-size="18" text-anchor="end">1403.44</text>
+<text x="848" y="596" fill="#a03521" font-size="18" text-anchor="end">21</text>
+<text x="32" y="638" fill="#145942" font-size="18">Cached</text>
+<rect x="197" y="626" width="130.000" height="12" fill="#dfe6e1"/>
+<rect x="197" y="626" width="73.902" height="12" fill="#145942"/>
+<text x="402" y="638" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">284.24</text>
+<text x="522" y="638" fill="#145942" font-size="18" text-anchor="end">173.56</text>
+<text x="624" y="638" fill="#145942" font-size="18" text-anchor="end">99.94%</text>
+<text x="747" y="638" fill="#145942" font-size="18" text-anchor="end">4.54</text>
+<text x="848" y="638" fill="#145942" font-size="18" text-anchor="end">0</text>
+<text x="32" y="680" fill="#145942" font-size="18">Cached + rename</text>
+<rect x="197" y="668" width="130.000" height="12" fill="#dfe6e1"/>
+<rect x="197" y="668" width="35.586" height="12" fill="#145942"/>
+<text x="402" y="680" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">136.87</text>
+<text x="522" y="680" fill="#145942" font-size="18" text-anchor="end">136.96</text>
+<text x="624" y="680" fill="#145942" font-size="18" text-anchor="end">99.94%</text>
+<text x="747" y="680" fill="#145942" font-size="18" text-anchor="end">4.46</text>
+<text x="848" y="680" fill="#145942" font-size="18" text-anchor="end">0</text>
+<text x="32" y="730" fill="#465b60" font-size="18">Hits = share of immutable bytes served from cache. Guest p95 = 11 extra requests in ms.</text>
+<rect x="32" y="750" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="780" fill="#465b60" font-size="18">All = origin rate over elapsed time. Each trial starts cold. Only the last mode sends name updates.</text>
+</g>
+</svg>

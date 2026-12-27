@@ -6,6 +6,9 @@ process accepts device reports, maintains the fleet and serves the website.
 The same [transit package](../packages/transit/src) defines geometry and units
 on both sides.
 
+See [web and API decisions](web-decisions.md) for the choice of SPA,
+pre-rendered guides, TanStack Query, GPS transport and cross-language types.
+
 ## Where Go fits
 
 **Keep the React web app and the Bun AOT server.** Go is an option for
@@ -36,7 +39,7 @@ flowchart TB
   Phone["Mounted phone"] -->|Paired sender token| TLS
   Device["Managed GPS unit or gateway"] -->|Client certificate + device token| GPS
   subgraph Host["Linux host"]
-    TLS["Caddy · HTTPS"] -->|Loopback| API["Bun AOT · Hono"]
+    TLS["nginx · rider HTTPS"] -->|Loopback| API["Bun AOT · Hono"]
     GPS["Caddy · GPS hostname"] -->|JSON or optional gRPC on separate loopback ports| API
     Web["Vite build<br/>UI, fonts and street layers"] -->|Load at boot| API
     Routes["Bundled pilot or NETWORK_PATH"] -->|Validate and index| API
@@ -46,6 +49,9 @@ flowchart TB
 ```
 
 The diagram shows [live mode with hardware mTLS](deployment.md#mutual-tls-for-gps-hardware).
+The [rider proxy comparison](benchmarks/iterations.md#rider-https) led to
+[nginx for busy rider sites](deployment.md#nginx-for-riders). Caddy can
+still serve both sites if automatic certificate management is preferable.
 The optional GPS port and the main port share the same validator, writer
 and database. Caddy verifies the fleet certificate; the hardware port
 accepts only device tokens and the rider port only paired sender tokens
@@ -594,18 +600,29 @@ current vehicle on the map.
   It sends plain bytes when neither is enabled. Each resource caches its
   encoded bodies separately and sets `Vary: Accept-Encoding`. The main
   app scripts and styles and Valley overview use Brotli quality 11 at
-  startup. Other Brotli bodies use quality 5 on demand, including the live
-  feed. Gzip uses level 4 on demand.
+  startup. Other Brotli bodies start at quality 5 on demand. After eight
+  Brotli reads of the same compact fleet or delta, the server tries quality
+  11 in the background. Only a smaller result can replace the encoding
+  for that exact body. At most two jobs can run, each with at most 256 KiB
+  of uncompressed input. Gzip stays at level 4.
 - The [live feed](../backend/src/feed.ts) shares a snapshot for up to one
   second. `GET /api/live` returns a complete JSON fleet by default. A rider
   may echo the last `Aayo-Cursor` in `Aayo-Base`. All readers of the same
   snapshot share the cursor. Past public frames in RAM can serve as bases
-  for eight seconds, independent of how many riders poll. The server
+  for eight seconds (at most eight bases), independent of how many riders poll. The server
   drops older bases on each rebuild. An idle timer releases the entire
-  cache eight seconds after the last rebuild. The server encodes each
+  cache eight seconds after the last rebuild. The server constructs each
   requested update once per base per snapshot. There is no per-rider
   subscription or database table of public frames. Live, session,
   admin and health responses use `no-store`.
+- With at least 1,000 visible vehicles, [the single writer](../backend/src/fleet.ts)
+  records which vehicle IDs may have changed. The next frame reads those
+  rows from SQLite, so a failed batch can trigger a reread but can never
+  publish a rolled-back fix. Every frame still checks expiry and recomputes
+  traffic. A different base, edit, clock reversal, membership change,
+  more than 8,192 changed IDs or more than a quarter of the fleet changing
+  forces a full query. Use `bun run capacity:replay --refresh` to compare
+  each frame against the full query.
 - A reader can request `Aayo-Full: columns-v1` on every live GET, including
   the first. This preference is independent of the base. On a full read,
   `columns` holds parallel arrays in public vehicle order. For vehicle `i`,
@@ -642,9 +659,18 @@ current vehicle on the map.
   previous frame can share it.
   [Restore the fleet](../packages/transit/src/feed.ts) before applying
   freshness rules. No GPS coordinates or times lose precision. New devices,
-  withdrawals, expired rows, fleet edits, a server restart, a clock rollback
+  withdrawals, expired rows, assignment changes, a server restart, a clock rollback
   or an unknown cursor cause a full response. A missing header also works
   with older clients, servers and proxies.
+- Send `Aayo-Delta: names-v1` with the base to accept a `names` object.
+  Its keys are absolute row indices, independent of movement. Copy each
+  affected row before replacing its public name. A single same-route
+  vehicle edit between frames can take this path, with an immediate
+  committed reread and the same membership checks. A reader without this
+  capability gets a full fleet across that edit. Two edits between server
+  frames or any other revision change invalidate every base. A rider
+  can miss intermediate frames if each edit was observed by the server
+  and the rider's base is still retained.
 - A native reader can start with ordinary JSON. To adopt the web protocol,
   keep the last successful response's cursor and reconstructed fleet together
   in memory. Never send a base unless that exact fleet is available. Replace

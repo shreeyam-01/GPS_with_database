@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="573" viewBox="0 0 880 573">
+<title id="title">How long did the rider wait for a response?</title>
+<desc id="desc">4× CPU slowdown · 100 ms latency · 250 kB/s down · 200 background reads/s. 300 vehicles · one initial read and the median of three updates. Earlier build, Initial GET · ms: 231. Earlier build, Update · ms: 149. Earlier build, Update bytes: 10,120. Incremental, Initial GET · ms: 210. Incremental, Update · ms: 119. Incremental, Update bytes: 3,011. Repeat, Initial GET · ms: 211. Repeat, Update · ms: 119. Repeat, Update bytes: 3,008. 2,000 vehicles · same server binary, independent movements. Earlier build, Initial GET · ms: 806. Earlier build, Update · ms: 367. Earlier build, Update bytes: 66,155. Incremental, Initial GET · ms: 599. Incremental, Update · ms: 179. Incremental, Update bytes: 18,362. Repeat, Initial GET · ms: 590. Repeat, Update · ms: 179. Repeat, Update bytes: 18,324. Response times include simulated network delay. Drawing the updated map takes additional time.</desc>
+<rect width="880" height="573" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   CHROMIUM · MAP REFRESH</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">26 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">How long did the rider wait for a response?</text>
+<text x="32" y="113" fill="#465b60" font-size="19">4× CPU slowdown · 100 ms latency · 250 kB/s down · 200 background reads/s</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="248" y="164" fill="#465b60" font-size="18" font-weight="bold">Initial GET · ms</text>
+<text x="448" y="164" fill="#465b60" font-size="18" font-weight="bold">Update · ms</text>
+<text x="648" y="164" fill="#465b60" font-size="18" font-weight="bold">Update bytes</text>
+<rect x="22" y="178" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="201" fill="#145942" font-size="18" font-weight="bold">300 vehicles · one initial read and the median of three updates</text>
+<text x="32" y="241" fill="#152439" font-size="19">Earlier build</text>
+<rect x="248" y="229" width="28.264" height="12" fill="#145942"/>
+<text x="432" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">231</text>
+<rect x="448" y="229" width="38.740" height="12" fill="#0b777b"/>
+<text x="632" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">149</text>
+<rect x="648" y="229" width="15.035" height="12" fill="#984c0b"/>
+<text x="832" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">10,120</text>
+<text x="32" y="281" fill="#152439" font-size="19">Incremental</text>
+<rect x="248" y="269" width="25.694" height="12" fill="#145942"/>
+<text x="432" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">210</text>
+<rect x="448" y="269" width="30.940" height="12" fill="#0b777b"/>
+<text x="632" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">119</text>
+<rect x="648" y="269" width="4.473" height="12" fill="#984c0b"/>
+<text x="832" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">3,011</text>
+<text x="32" y="321" fill="#152439" font-size="19">Repeat</text>
+<rect x="248" y="309" width="25.816" height="12" fill="#145942"/>
+<text x="432" y="321" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">211</text>
+<rect x="448" y="309" width="30.940" height="12" fill="#0b777b"/>
+<text x="632" y="321" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">119</text>
+<rect x="648" y="309" width="4.469" height="12" fill="#984c0b"/>
+<text x="832" y="321" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">3,008</text>
+<rect x="22" y="348" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="371" fill="#145942" font-size="18" font-weight="bold">2,000 vehicles · same server binary, independent movements</text>
+<text x="32" y="411" fill="#152439" font-size="19">Earlier build</text>
+<rect x="248" y="399" width="98.616" height="12" fill="#145942"/>
+<text x="432" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">806</text>
+<rect x="448" y="399" width="95.420" height="12" fill="#0b777b"/>
+<text x="632" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">367</text>
+<rect x="648" y="399" width="98.287" height="12" fill="#984c0b"/>
+<text x="832" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">66,155</text>
+<text x="32" y="451" fill="#152439" font-size="19">Incremental</text>
+<rect x="248" y="439" width="73.289" height="12" fill="#145942"/>
+<text x="432" y="451" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">599</text>
+<rect x="448" y="439" width="46.540" height="12" fill="#0b777b"/>
+<text x="632" y="451" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">179</text>
+<rect x="648" y="439" width="27.281" height="12" fill="#984c0b"/>
+<text x="832" y="451" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">18,362</text>
+<text x="32" y="491" fill="#152439" font-size="19">Repeat</text>
+<rect x="248" y="479" width="72.188" height="12" fill="#145942"/>
+<text x="432" y="491" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">590</text>
+<rect x="448" y="479" width="46.540" height="12" fill="#0b777b"/>
+<text x="632" y="491" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">179</text>
+<rect x="648" y="479" width="27.224" height="12" fill="#984c0b"/>
+<text x="832" y="491" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">18,324</text>
+<rect x="32" y="519" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="549" fill="#465b60" font-size="18">Response times include simulated network delay. Drawing the updated map takes additional time.</text>
+</g>
+</svg>

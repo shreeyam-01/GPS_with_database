@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="573" viewBox="0 0 880 573">
+<title id="title">Where CPU and memory went</title>
+<desc id="desc">Two different one-minute workloads · shared rider connections · moving GPS streams. 120,000 riders + 300 GPS · prepared rider pool · 24,000 GET/s. Bun + SQLite, Mean CPU · % of one core: 29.23. Bun + SQLite, Final RSS · MiB: 88.8. Caddy, Mean CPU · % of one core: 178.30. Caddy, Final RSS · MiB: 109.2. Load generator, Mean CPU · % of one core: 48.00. Load generator, Final RSS · MiB: 173.1. 20,000 riders + 2,000 GPS · cold rider pool · 4,000 GET/s. Bun + SQLite, Mean CPU · % of one core: 17.67. Bun + SQLite, Final RSS · MiB: 103.3. Caddy, Mean CPU · % of one core: 69.08. Caddy, Final RSS · MiB: 363.1. Load generator, Mean CPU · % of one core: 28.42. Load generator, Final RSS · MiB: 147.6. RSS can count shared pages twice. Group peaks were 292 and 540 MiB respectively.</desc>
+<rect width="880" height="573" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   PROCESS COSTS</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">26 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">Where CPU and memory went</text>
+<text x="32" y="113" fill="#465b60" font-size="19">Two different one-minute workloads · shared rider connections · moving GPS streams</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="248" y="164" fill="#465b60" font-size="18" font-weight="bold">Mean CPU · % of one core</text>
+<text x="548" y="164" fill="#465b60" font-size="18" font-weight="bold">Final RSS · MiB</text>
+<rect x="22" y="178" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="201" fill="#145942" font-size="18" font-weight="bold">120,000 riders + 300 GPS · prepared rider pool · 24,000 GET/s</text>
+<text x="32" y="241" fill="#152439" font-size="19">Bun + SQLite</text>
+<rect x="248" y="229" width="29.815" height="12" fill="#145942"/>
+<text x="532" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">29.23</text>
+<rect x="548" y="229" width="45.288" height="12" fill="#0b777b"/>
+<text x="832" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">88.8</text>
+<text x="32" y="281" fill="#152439" font-size="19">Caddy</text>
+<rect x="248" y="269" width="181.866" height="12" fill="#145942"/>
+<text x="532" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">178.30</text>
+<rect x="548" y="269" width="55.692" height="12" fill="#0b777b"/>
+<text x="832" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">109.2</text>
+<text x="32" y="321" fill="#152439" font-size="19">Load generator</text>
+<rect x="248" y="309" width="48.960" height="12" fill="#145942"/>
+<text x="532" y="321" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">48.00</text>
+<rect x="548" y="309" width="88.281" height="12" fill="#0b777b"/>
+<text x="832" y="321" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">173.1</text>
+<rect x="22" y="348" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="371" fill="#145942" font-size="18" font-weight="bold">20,000 riders + 2,000 GPS · cold rider pool · 4,000 GET/s</text>
+<text x="32" y="411" fill="#152439" font-size="19">Bun + SQLite</text>
+<rect x="248" y="399" width="18.023" height="12" fill="#145942"/>
+<text x="532" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">17.67</text>
+<rect x="548" y="399" width="52.683" height="12" fill="#0b777b"/>
+<text x="832" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">103.3</text>
+<text x="32" y="451" fill="#152439" font-size="19">Caddy</text>
+<rect x="248" y="439" width="70.462" height="12" fill="#145942"/>
+<text x="532" y="451" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">69.08</text>
+<rect x="548" y="439" width="185.181" height="12" fill="#0b777b"/>
+<text x="832" y="451" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">363.1</text>
+<text x="32" y="491" fill="#152439" font-size="19">Load generator</text>
+<rect x="248" y="479" width="28.988" height="12" fill="#145942"/>
+<text x="532" y="491" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">28.42</text>
+<rect x="548" y="479" width="75.276" height="12" fill="#0b777b"/>
+<text x="832" y="491" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">147.6</text>
+<rect x="32" y="519" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="549" fill="#465b60" font-size="18">RSS can count shared pages twice. Group peaks were 292 and 540 MiB respectively.</text>
+</g>
+</svg>

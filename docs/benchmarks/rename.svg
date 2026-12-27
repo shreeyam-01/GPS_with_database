@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="638" viewBox="0 0 880 638">
+<title id="title">A rename can travel with the next fix</title>
+<desc id="desc">First 5 seconds at the origin · 2% new guests · encrypted bytes plus 6% · nginx. 500 Mbit/s · all guest requests at origin. 10,000 riders / 300 GPS: 304.46 to 229.50 Mbit/s. 3,000 riders / 2,000 GPS: 273.68 to 139.43 Mbit/s. 500 Mbit/s · 90% of immutable requests served elsewhere. 18,000 riders / 300 GPS: 281.69 to 150.20 Mbit/s. 4,000 riders / 2,000 GPS: 305.33 to 126.11 Mbit/s. 1,000 Mbit/s · all guest requests at origin. 20,000 riders / 300 GPS: 608.52 to 458.82 Mbit/s. 6,000 riders / 2,000 GPS: 546.85 to 275.17 Mbit/s. Rates in Mbit/s. Older clients, expired cursors and new arrivals still get the full fleet.</desc>
+<rect width="880" height="638" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   BANDWIDTH · OPERATOR EDIT</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">27 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">A rename can travel with the next fix</text>
+<text x="32" y="113" fill="#465b60" font-size="19">First 5 seconds at the origin · 2% new guests · encrypted bytes plus 6% · nginx</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="147" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Riders</text>
+<text x="236" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">GPS</text>
+<text x="411" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Full fleet</text>
+<text x="595" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Name update</text>
+<text x="731" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Saved</text>
+<text x="848" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Patches</text>
+<rect x="22" y="179" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="202" fill="#145942" font-size="18" font-weight="bold">500 Mbit/s · all guest requests at origin</text>
+<text x="147" y="244" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">10,000</text>
+<text x="236" y="244" fill="#152439" font-size="19" text-anchor="end">300</text>
+<rect x="261" y="232" width="80.000" height="12" fill="#dfe6e1"/>
+<rect x="261" y="232" width="34.795" height="12" fill="#152439"/>
+<text x="411" y="244" fill="#152439" font-size="18" text-anchor="end">304.46</text>
+<rect x="445" y="232" width="80.000" height="12" fill="#dfe6e1"/>
+<rect x="445" y="232" width="26.229" height="12" fill="#145942"/>
+<text x="595" y="244" fill="#145942" font-size="18" text-anchor="end">229.50</text>
+<text x="731" y="244" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">24.6%</text>
+<text x="848" y="244" fill="#152439" font-size="18" text-anchor="end">9,800</text>
+<text x="147" y="286" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">3,000</text>
+<text x="236" y="286" fill="#152439" font-size="19" text-anchor="end">2,000</text>
+<rect x="261" y="274" width="80.000" height="12" fill="#dfe6e1"/>
+<rect x="261" y="274" width="31.278" height="12" fill="#152439"/>
+<text x="411" y="286" fill="#152439" font-size="18" text-anchor="end">273.68</text>
+<rect x="445" y="274" width="80.000" height="12" fill="#dfe6e1"/>
+<rect x="445" y="274" width="15.935" height="12" fill="#145942"/>
+<text x="595" y="286" fill="#145942" font-size="18" text-anchor="end">139.43</text>
+<text x="731" y="286" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">49.1%</text>
+<text x="848" y="286" fill="#152439" font-size="18" text-anchor="end">2,940</text>
+<rect x="22" y="313" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="336" fill="#145942" font-size="18" font-weight="bold">500 Mbit/s · 90% of immutable requests served elsewhere</text>
+<text x="147" y="378" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">18,000</text>
+<text x="236" y="378" fill="#152439" font-size="19" text-anchor="end">300</text>
+<rect x="261" y="366" width="80.000" height="12" fill="#dfe6e1"/>
+<rect x="261" y="366" width="32.193" height="12" fill="#152439"/>
+<text x="411" y="378" fill="#152439" font-size="18" text-anchor="end">281.69</text>
+<rect x="445" y="366" width="80.000" height="12" fill="#dfe6e1"/>
+<rect x="445" y="366" width="17.166" height="12" fill="#145942"/>
+<text x="595" y="378" fill="#145942" font-size="18" text-anchor="end">150.20</text>
+<text x="731" y="378" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">46.7%</text>
+<text x="848" y="378" fill="#152439" font-size="18" text-anchor="end">17,640</text>
+<text x="147" y="420" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">4,000</text>
+<text x="236" y="420" fill="#152439" font-size="19" text-anchor="end">2,000</text>
+<rect x="261" y="408" width="80.000" height="12" fill="#dfe6e1"/>
+<rect x="261" y="408" width="34.895" height="12" fill="#152439"/>
+<text x="411" y="420" fill="#152439" font-size="18" text-anchor="end">305.33</text>
+<rect x="445" y="408" width="80.000" height="12" fill="#dfe6e1"/>
+<rect x="445" y="408" width="14.413" height="12" fill="#145942"/>
+<text x="595" y="420" fill="#145942" font-size="18" text-anchor="end">126.11</text>
+<text x="731" y="420" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">58.7%</text>
+<text x="848" y="420" fill="#152439" font-size="18" text-anchor="end">3,920</text>
+<rect x="22" y="447" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="470" fill="#145942" font-size="18" font-weight="bold">1,000 Mbit/s · all guest requests at origin</text>
+<text x="147" y="512" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">20,000</text>
+<text x="236" y="512" fill="#152439" font-size="19" text-anchor="end">300</text>
+<rect x="261" y="500" width="80.000" height="12" fill="#dfe6e1"/>
+<rect x="261" y="500" width="69.545" height="12" fill="#152439"/>
+<text x="411" y="512" fill="#152439" font-size="18" text-anchor="end">608.52</text>
+<rect x="445" y="500" width="80.000" height="12" fill="#dfe6e1"/>
+<rect x="445" y="500" width="52.437" height="12" fill="#145942"/>
+<text x="595" y="512" fill="#145942" font-size="18" text-anchor="end">458.82</text>
+<text x="731" y="512" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">24.6%</text>
+<text x="848" y="512" fill="#152439" font-size="18" text-anchor="end">19,600</text>
+<text x="147" y="554" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">6,000</text>
+<text x="236" y="554" fill="#152439" font-size="19" text-anchor="end">2,000</text>
+<rect x="261" y="542" width="80.000" height="12" fill="#dfe6e1"/>
+<rect x="261" y="542" width="62.497" height="12" fill="#152439"/>
+<text x="411" y="554" fill="#152439" font-size="18" text-anchor="end">546.85</text>
+<rect x="445" y="542" width="80.000" height="12" fill="#dfe6e1"/>
+<rect x="445" y="542" width="31.448" height="12" fill="#145942"/>
+<text x="595" y="554" fill="#145942" font-size="18" text-anchor="end">275.17</text>
+<text x="731" y="554" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">49.7%</text>
+<text x="848" y="554" fill="#152439" font-size="18" text-anchor="end">5,880</text>
+<rect x="32" y="584" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="614" fill="#465b60" font-size="18">Rates in Mbit/s. Older clients, expired cursors and new arrivals still get the full fleet.</text>
+</g>
+</svg>

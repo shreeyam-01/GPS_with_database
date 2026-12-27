@@ -1,8 +1,12 @@
 # Run Aayo on Linux
 
-Use one live server on a systemd host with local persistent storage. Caddy
-terminates HTTPS and forwards the whole site to `127.0.0.1:3000`. Keep that
-port private. Never proxy the demo or share its database with live mode.
+Use one live server on a systemd host with local persistent storage.
+For a busy rider site, put **[nginx on rider HTTPS](#nginx-for-riders)**
+and use Caddy only for [managed GPS](#mutual-tls-for-gps-hardware). A
+[Caddy-only installation](#caddy-for-both-sites) is simpler when the host
+needs automatic certificates. Choose one owner of TCP 443. Forward the
+rider site only to `127.0.0.1:3000`. Keep that port private.
+Never proxy the demo or share its database with live mode.
 SQLite and process-local sessions make this a single-host deployment with
 downtime on restart. It provides no automatic failover.
 
@@ -40,9 +44,8 @@ sudo chmod -R u=rwX,go=rX "$release/web"
 
 ## First installation
 
-These commands assume a dedicated host with Caddy 2.10+ installed as a
-systemd service. Reserve TCP 80 and 443 for Caddy, point your hostname's
-DNS records at the host and allow certificate issuance and renewal. Keep
+Use a dedicated host. Point the selected DNS names at the host and plan
+certificate issuance and renewal before enabling the proxy. Keep
 administrative access restricted. Enable NTP and check `timedatectl status`;
 sync tracker clocks too. Fixes over 90 seconds old or over 10 seconds ahead
 are rejected.
@@ -77,8 +80,69 @@ curl -fsS http://127.0.0.1:3000/healthz
 
 Systemd creates `/var/lib/aayo` with mode `0700`. Keep the SQLite database
 and its sidecars there. Expect `{"status":"ok","mode":"live"}` before
-opening the proxy. Merge [deploy/Caddyfile](../deploy/Caddyfile) into the
-host configuration, replacing `transit.example.org` with your hostname:
+opening the proxy.
+
+### nginx for riders
+
+Use nginx 1.25.1+ with TLS and HTTP/2 support (tested with 1.28.3).
+At 24,000 reads/s the [matched proxy trial](benchmarks/iterations.md#rider-https)
+saved about 1.45 CPU cores in the two proxies combined. Keep the existing
+hardware ingress: its certificate checks and long-lived streams serve a
+different load.
+
+1. On a dedicated nginx host, remove any conflicting default HTTPS site.
+   Include [deploy/nginx.conf](../deploy/nginx.conf) **inside `http`**,
+   for example as `/etc/nginx/conf.d/aayo.conf`. Replace both occurrences
+   of `transit.example.org` with the hostname from `APP_ORIGIN`. The example
+   listens on IPv4. Add an equivalent IPv6 listener before publishing AAAA.
+2. Use the host's certificate manager to provision the full chain and
+   private key paths in the example. Keep the key readable only by the
+   privileged master process. On renewal, replace both files using new
+   inodes, run `nginx -t`, reload gracefully and check the certificate
+   actually served after old workers drain. Recent nginx can inherit SSL
+   objects when the file identity and modification time look unchanged.
+   Automate renewal and alert on expiry and renewal failures. Use DNS
+   validation or a dedicated challenge endpoint. The snippet serves HTTPS
+   only; keep credentials and location queries off plain HTTP.
+3. Keep `/var/log/nginx/aayo.log` restricted and rotated. It contains only
+   status, duration and body size. Per-site error logging is disabled because
+   nginx can include private URLs in errors. Monitor upstream health and
+   5xx rates separately. Review global logs and any inherited directives.
+   Do not enable shared proxy caching, request tracing or body logging.
+   Set worker file and connection limits for clients **and** upstream sockets.
+4. For installed hardware on the same IP, run Caddy 2.10+ on a separate
+   TLS port such as **8443**. In its dedicated Caddyfile set the global
+   option `auto_https off`, use `https://gps.example.org:8443` in
+   [Caddyfile.gps](../deploy/Caddyfile.gps), and replace `tls {` with
+   `tls /etc/caddy/gps-fullchain.pem /etc/caddy/gps-key.pem {`.
+   Provision and renew that server certificate separately. Retain the
+   entire `client_auth` block and the dedicated fleet CA. Allow TCP 8443
+   for the fleet, include the port in the device origin and verify the
+   carrier allows it. If devices require 443, use a separate address
+   with explicit binds or the Caddy-only configuration. Never run both
+   proxies on the same address and port.
+
+```sh
+sudo nginx -t
+sudo systemctl enable --now nginx
+sudo systemctl reload nginx
+curl -fsS --http2 https://transit.example.org/healthz
+```
+
+First validate privately with `bun run smoke:mtls --nginx` and
+`bun run smoke:grpc --nginx` using the [test prerequisites](#enable-grpc-for-trackers).
+Both exercise the rider and GPS templates on temporary loopback ports.
+Repeat with the actual certificates on staging. Check `/admin`, paired
+phones, live positions, offline downloads, certificate rotation and reload
+during polling. To roll back, restore the previous configuration and
+certificate paths, validate, then reload. When changing proxy software,
+release the old listener first and keep GPS reporting available separately.
+
+### Caddy for both sites
+
+Reserve TCP 80 and 443 for Caddy 2.10+ installed as a systemd service.
+Merge [deploy/Caddyfile](../deploy/Caddyfile) into the host configuration,
+replacing `transit.example.org` with your hostname:
 
 ```sh
 sudoedit /etc/caddy/Caddyfile
@@ -118,8 +182,10 @@ continues to accept both kinds of tokens over the usual HTTPS site.
    administrators. Keep the signing key offline. Issue a separate
    client-auth certificate per tracker or approved gateway. Generate and
    store the private key on the device, ideally in a secure element.
-2. Add [Caddyfile.gps](../deploy/Caddyfile.gps) alongside the
-   [public site](../deploy/Caddyfile). Replace both hostnames. The GPS
+2. Add [Caddyfile.gps](../deploy/Caddyfile.gps) to Caddy, using the
+   [separate GPS listener](#nginx-for-riders) with nginx or adding it
+   alongside the [public site](../deploy/Caddyfile) with Caddy alone.
+   Replace the example hostnames. The GPS
    base site requires a verified certificate and forwards `GET /api/network`
    and `POST /api/telemetry` to **127.0.0.1:3001**. The public site continues
    to forward to **127.0.0.1:3000**. Validate the combined configuration
@@ -159,8 +225,8 @@ Browsers, accounts, the operator portal and the rider feed need no change.
 
 1. Complete the two-site setup above. In the live service environment
    set both `GPS_MTLS_PORT=3001` and `GPS_GRPC_PORT=3002`. All three
-   application ports must be different. Only Caddy should have network
-   access from outside the host.
+   application ports must be different. Only the TLS proxies should have
+   network access from outside the host.
 2. Copy [Caddyfile.grpc](../deploy/Caddyfile.grpc) next to the GPS site
    file and uncomment `import Caddyfile.grpc` **inside** the
    [GPS site](../deploy/Caddyfile.gps). Do not import it in the rider
@@ -199,6 +265,41 @@ delivery. On reconnection, [retry only the latest valid reading](devices.md#grpc
 with the same timestamp and values. Stagger reconnects. Independently
 monitor the age of the last accepted reading for each assigned tracker.
 
+## Caching public assets
+
+Use an edge cache only if it meets your privacy and operating requirements.
+For [Cloudflare or another CDN](capacity.md#hosting-assumptions), start with
+shared caching disabled. Keep the managed GPS site on its separate mTLS
+listener. If the rider hostname terminates TLS at a provider, that provider
+can see rider requests, including private ones. Review logging, retention,
+access controls and origin certificate verification before enabling it.
+
+1. Allow shared caching only for successful public `GET` and `HEAD`
+   responses for fingerprinted `/assets/` files with the origin's
+   `public, immutable` policy. Bypass authorization, cookies that affect
+   responses, `Set-Cookie`, errors and redirects. Keep account, operator,
+   telemetry and all other `/api/` traffic out of the cache. Preserve the
+   feed headers and never override `no-store`.
+2. Keep URLs on the rider origin. Serve the original decoded content,
+   correct MIME types and matching encodings. Disable script and HTML
+   rewrites. Revalidate the offline manifest and worker. Keep previous
+   hashed assets available during rollouts so an open tab can load them.
+3. On staging, compare origin byte counts for a first visit and a repeat
+   after clearing the browser cache. Confirm a new GPS fix and a withdrawal
+   reach the next eligible poll. Save a trip and the map, disconnect and
+   open the saved trip in a fresh tab. Repeat across a release.
+4. Measure the fraction of **immutable bytes** served by the edge,
+   including cold releases. Compare it with the [minimum for your link](benchmarks/iterations.md#budget-for-a-restart).
+   Use the lower uncached target if that hit rate cannot be sustained.
+
+The [two-nginx trial](benchmarks/iterations.md#an-empty-nginx-cache)
+places the asset cache on the guest side of a simulated bottleneck. For
+the same egress saving on a host, the cache must serve hits from outside
+the host's constrained link. A disk cache on that host cannot do this.
+Check guest tail latency too. An apparent hit can include time spent
+[waiting for another request to populate the cache](benchmarks/iterations.md#waiting-for-a-cache-fill).
+An aggressive timeout may send multiple fills over the same constrained link.
+
 ## Routine operations
 
 - Probe HTTPS `/healthz` for HTTP 200 and both JSON values. It checks the
@@ -207,7 +308,7 @@ monitor the age of the last accepted reading for each assigned tracker.
   expected vehicles, high latency, 5xx responses, restarts, certificate
   expiry, disk or WAL growth and missed backups.
 - Check outbound traffic with the expected [rider and device counts](capacity.md).
-  Preserve `Aayo-Base` and `Aayo-Full` on requests and `Aayo-Cursor` on
+  Preserve `Aayo-Base`, `Aayo-Full` and `Aayo-Delta` on requests and `Aayo-Cursor` on
   responses. With an active fleet, verify a visible rider gets a full
   `/api/live` response followed by smaller updates. Respect `no-store`
   on live data. Fingerprinted assets can be cached independently. Repeat the
@@ -215,7 +316,7 @@ monitor the age of the last accepted reading for each assigned tracker.
   the proxy or feed version. Measure sustainable egress and sync latency
   on the actual host before committing to a rider count.
 - Track [open connections](capacity.md#separate-http2-connections) separately
-  from requests per second. Allow file descriptors and memory for Caddy,
+  from requests per second. Allow file descriptors and memory for each proxy,
   listen queues, upstream sockets and reconnects. Test a rolling browser
   refresh and a fleet edit. A mass return to full snapshots can saturate
   the [outbound link](capacity.md#from-a-refresh-to-a-link-budget) even
@@ -232,7 +333,7 @@ monitor the age of the last accepted reading for each assigned tracker.
   would exceed 4,096. Include operators in that limit. A restart clears
   those sessions. Test login rates, account changes and operator access
   separately from public feed capacity.
-- Inspect `sudo journalctl -u aayo -u caddy --since today`. The proxy caps
+- Inspect `sudo journalctl -u aayo -u nginx -u caddy --since today`. The rider proxy caps
   bodies at 8192 bytes like the server and drops request and response
   headers and URLs from access logs. Keep credential logging and debug
   tracing off. Restrict journal access and retention; review error logs

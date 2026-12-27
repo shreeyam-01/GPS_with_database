@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="510" viewBox="0 0 880 510">
+<title id="title">Which change saves more bandwidth?</title>
+<desc id="desc">15,000 riders · 300 moving GPS · 60 new guests/s · encrypted traffic plus 6%. Every page request reaches the origin. Full fleet: 455.76 Mbit/s. Name update: 344.37 Mbit/s. 90% of immutable assets served elsewhere. Full fleet: 237.56 Mbit/s. Name update: 124.04 Mbit/s. Red mark = 70% of the link. Offload is simulated. Every rider still receives live data.</desc>
+<rect width="880" height="510" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   500 MBIT/S · MEASURED</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">27 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">Which change saves more bandwidth?</text>
+<text x="32" y="113" fill="#465b60" font-size="19">15,000 riders · 300 moving GPS · 60 new guests/s · encrypted traffic plus 6%</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="32" y="166" fill="#465b60" font-size="18" font-weight="bold">First five seconds after a rename</text>
+<text x="714" y="166" fill="#a03521" font-size="17" font-weight="bold" text-anchor="end">350 budget</text>
+<text x="848" y="166" fill="#465b60" font-size="18" font-weight="bold" text-anchor="end">Mbit/s</text>
+<rect x="22" y="181" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="204" fill="#145942" font-size="18" font-weight="bold">Every page request reaches the origin</text>
+<text x="32" y="247" fill="#152439" font-size="19">Full fleet</text>
+<rect x="212" y="235" width="520.000" height="12" fill="#dfe6e1"/>
+<rect x="212" y="235" width="473.990" height="12" fill="#152439"/>
+<rect x="575" y="228" width="2.000" height="26" fill="#a03521"/>
+<text x="848" y="247" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">455.76</text>
+<text x="32" y="290" fill="#152439" font-size="19">Name update</text>
+<rect x="212" y="278" width="520.000" height="12" fill="#dfe6e1"/>
+<rect x="212" y="278" width="358.145" height="12" fill="#145942"/>
+<rect x="575" y="271" width="2.000" height="26" fill="#a03521"/>
+<text x="848" y="290" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">344.37</text>
+<rect x="22" y="317" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="340" fill="#145942" font-size="18" font-weight="bold">90% of immutable assets served elsewhere</text>
+<text x="32" y="383" fill="#152439" font-size="19">Full fleet</text>
+<rect x="212" y="371" width="520.000" height="12" fill="#dfe6e1"/>
+<rect x="212" y="371" width="247.062" height="12" fill="#152439"/>
+<rect x="575" y="364" width="2.000" height="26" fill="#a03521"/>
+<text x="848" y="383" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">237.56</text>
+<text x="32" y="426" fill="#152439" font-size="19">Name update</text>
+<rect x="212" y="414" width="520.000" height="12" fill="#dfe6e1"/>
+<rect x="212" y="414" width="129.002" height="12" fill="#145942"/>
+<rect x="575" y="407" width="2.000" height="26" fill="#a03521"/>
+<text x="848" y="426" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">124.04</text>
+<rect x="32" y="456" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="486" fill="#465b60" font-size="18">Red mark = 70% of the link. Offload is simulated. Every rider still receives live data.</text>
+</g>
+</svg>

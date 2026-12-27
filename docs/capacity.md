@@ -4,6 +4,8 @@
 The [first round](performance.md#riders-and-gps-devices) covers connection
 reuse, SSE, page sizes, map frames and the original incremental format.
 
+[**Charts and worked examples**](benchmarks/README.md) ·
+[Latest comparisons](benchmarks/iterations.md) ·
 [Run a trial](#reproduce-the-experiment) ·
 [Latency](#where-each-millisecond-went) ·
 [More devices](#increasing-gps-independently) ·
@@ -25,7 +27,8 @@ reuse, SSE, page sizes, map frames and the original incremental format.
 
 ## Sizing a service
 
-Start with one compiled service, Caddy and one local SQLite file. Keep
+Start with one compiled service, [nginx for riders](deployment.md#nginx-for-riders),
+Caddy for managed GPS and one local SQLite file. Keep
 five-second visible-tab refreshes and individually staggered ten-second
 GPS reports. Four CPU equivalents and 8 GiB sufficed for the following
 local checks. The link budget uses measured payloads, a 2% new guest
@@ -34,12 +37,14 @@ exercised each proposed target. No traffic was sent to a cloud instance.
 
 | Question | Result | What to allow for |
 | --- | --- | --- |
-| How much polling could the service sustain for [one minute](#a-minute-of-uninterrupted-updates)? | 24,000 GET/s with 300 GPS; 4,000 GET/s with 2,000 GPS | Clients shared connections. Each rider requested an update every five seconds. |
+| Which process used the most CPU? | At 24,000 GET/s with 300 moving GPS streams, [changing the rider TLS endpoint](benchmarks/iterations.md#what-if-bun-terminates-tls) cut group use from 2.52 cores with Caddy to 1.03 with nginx and 0.72 with direct Bun TLS. | All three runs include the generator. Direct TLS lacks the proxy's rider logs and reload procedure. |
+| How much polling could the service sustain for [one minute](benchmarks/iterations.md#did-tls-connections-get-reused)? | 32,000 GET/s with 300 GPS twice; [4,000 GET/s with 2,000 GPS](benchmarks/iterations.md#the-gps-writer-and-the-map) | Clients shared connections. Each rider requested an update every five seconds. |
+| What was the [highest short polling rate](benchmarks/iterations.md#did-tls-connections-get-reused)? | 40,000 GET/s and 30 GPS reports/s for 20 seconds with 64 rider connections | Only three of 512 queue slots remained at peak. Initial fleet bodies needed 2.31 Gbit/s. |
 | How many separate HTTP/2 connections were exercised during a [fleet edit](#an-edit-with-riders-connected)? | 20,000 with 300 GPS and 6,000 with 2,000 GPS on four CPU equivalents | Includes client memory and CPU. After brief throttling, a five-core comparison reached 25,000 connections with 300 GPS. |
 | What if [every rider and tracker has its own connection](#individual-connections-for-both-riders-and-trackers)? | 10,000 riders with 300 gRPC trackers; 6,000 with 2,000; 1,000 with 5,000 | Three update cycles after arrival. Each tracker reported a stationary position with a new capture time. |
 | What consumes the link? | [Warm HTTP/2](#from-a-refresh-to-a-link-budget) needs about 5.67 or 29.42 Mbit/s per 1,000 riders at those fleet sizes. | Include new guests, telemetry acknowledgements, headers, retransmits, offline downloads and full responses. |
-| What happens when a fleet is edited or the service restarts? | [Full reads](#allow-for-a-full-refresh) can briefly need almost three times as much bandwidth in the current web app. | Size for the required recovery time and test mass reconnects. |
-| How much can one writer handle? | [5,000 accepted fixes/s](#retest-with-compact-full-fleets) with 1,000 readers for 20 seconds after a full warmup | Close to the client queue limit. Building the public fleet stalls other requests. Check sync latency on the actual disk. |
+| What happens when a fleet is edited or the service restarts? | [Full reads](#allow-for-a-full-refresh) can briefly need almost three times as much bandwidth. Returning clients can now [apply a same-route rename](benchmarks/iterations.md#when-a-vehicle-changes-its-name) incrementally. | Size for the required recovery time and test mass reconnects. |
+| How much can one writer handle? | [5,000 accepted fixes/s](benchmarks/iterations.md#the-gps-writer-and-the-map) with 1,000 readers for 20 seconds after a full warmup. Incremental frame assembly cut GPS p95 from 39.72 to 14.38 ms. | The first fleet still costs a full query. Check sync latency on the actual disk. |
 | What does the tracker exchange? | [142 bytes per fix and receipt](#flow-control-on-a-dedicated-tracker) with a fixed window in Go, 233 on the default gRPC stream, 345 for JSON | Reused TLS connections. Streaming cost more memory. Check the modem and client library. |
 | Should the server move to Go? | [Keep the Bun server](architecture.md#where-go-fits). The 59% saving compares two ways to send a reading **from Go**. | [The sender comparison](#bun-and-go-gps-senders) varies the client. The server, SQLite writer and proxy stayed the same. |
 | What about rendering? | [Emulated phone](#refreshing-a-visible-map) median refresh at 2,000 devices: 367 → 179 ms. [Stop boards](performance.md#visible-map-updates) avoid unrelated forecasts. | Measure real phones on the intended network. A large server-side stress fleet can overwhelm a handset. |
@@ -62,10 +67,14 @@ Public browsing needs no login. The separate [signed-in session
 limit](#what-writes-to-sqlite) is 4,096, including operators.
 
 The first place to increase capacity is the static file path. At 500 Mbit/s
-with 15,000 riders and 300 devices, [modelling 90% cache hits](#serving-immutable-assets-elsewhere)
-on immutable files cut measured recovery traffic at the origin from
-472 to 254 Mbit/s. The rider still downloads the same page. Measure
-cache hits by bytes and test a cold rollout before raising the target.
+with 15,000 riders and 300 devices, [modelling 90% cache hits](benchmarks/iterations.md#what-buys-the-most-headroom)
+on immutable files cut first-cycle origin traffic from 456 to 238 Mbit/s
+with nginx. Sending the rename as an update brought it to 124 Mbit/s.
+In a [separate trial with an empty nginx cache](benchmarks/iterations.md#an-empty-nginx-cache),
+each guest fetched the full page. Seven fills served all 1,200 guests,
+giving 99.92% immutable byte hits. The same three rates were **456, 214
+and 102 Mbit/s**. This is a best case for repeated identical assets.
+Measure cache hits by bytes and test a cold rollout before raising the target.
 If the cache sustains 90% hits by immutable bytes, try **18,000 riders
 with 300 devices** or **4,000 with 2,000 devices** at 500 Mbit/s. Both
 passed twice locally. One additional full offline save per second can
@@ -78,7 +87,7 @@ The [test driver](../tools/capacity.ts) generated the movements, sent each
 fix by authenticated `POST /api/telemetry` or, in the gRPC profiles,
 over `Track`, scheduled the rider GETs and checked the replies.
 All of that client work shared the limit
-with the server, SQLite, the file cache and, for HTTPS, Caddy. The
+with the server, SQLite, the file cache and any [TLS proxies](benchmarks/iterations.md#rider-https). The
 separate `aayo-gps` executable is used in [practice](simulation.md#shared-local-service)
 and the [worker load test](service.md#standalone-gps-worker).
 
@@ -87,13 +96,29 @@ and the [streaming GPS gateway](#riders-and-a-streaming-gps-gateway)
 with compact initial fleets. Each CPU column is the average number
 of cores during the timed minute. The last column includes startup.
 
-| Rider feeds / GPS | GPS method | Bun + SQLite | Caddy | Test driver | Whole group, peak MiB |
+| Rider feeds / GPS | GPS method | Bun + SQLite | Proxies | Test driver | Whole group, peak MiB |
 | --- | --- | ---: | ---: | ---: | ---: |
 | 120,000 / 300 | JSON | 0.26 | 1.81 | 0.44 | 214 |
 | 120,000 / 300 | Track, rider pool prepared | 0.29 | 1.78 | 0.48 | 292 |
+| 60,000 / 300 | [Track, prepared pool, nginx for riders](benchmarks/iterations.md#the-generator-queue) | 0.17 | 0.19 | 0.22 | 208 |
+| 120,000 / 300 | [Track, prepared pool, nginx for riders](benchmarks/iterations.md#the-generator-queue) | 0.27 | 0.33 | 0.42 | 272 |
+| 120,000 / 300 | [Track, nginx, 64 active requests in the generator](benchmarks/iterations.md#did-tls-connections-get-reused) | 0.25 | 0.31 | 0.39 | 257 |
+| 160,000 / 300 | [Track, nginx, 64 active requests in the generator](benchmarks/iterations.md#did-tls-connections-get-reused) | 0.33 | 0.40 | 0.51 | 305 |
+| 120,000 / 300 | [Track, prepared pool, direct Bun TLS for riders](benchmarks/iterations.md#the-generator-queue) | 0.34 | 0.01 | 0.42 | 247 |
+| 160,000 / 300 | [Track, prepared pool, direct Bun TLS for riders](benchmarks/iterations.md#did-tls-connections-get-reused) | 0.43 | 0.01 | 0.53 | 287 |
 | 20,000 / 2,000 | JSON | 0.14 | 0.64 | 0.24 | 145 |
 | 20,000 / 2,000 | Track | 0.18 | 0.69 | 0.28 | 540 |
+| 20,000 / 2,000 | [Track, prepared pool, nginx for riders](benchmarks/iterations.md#the-gps-writer-and-the-map) | 0.16 | 0.22 | 0.22 | 383 |
 
+The other rows used Caddy for both sites. The table shows completed
+minutes. With the usual 96-request limit, direct Bun TLS passed twice
+at 120,000 / 300 and once at 160,000 / 300. An nginx repeat at 120,000
+reached 512 jobs after 18.38 s and missed 21 slots. Both nginx minutes
+at 60,000 / 300 passed.
+With the generator limited to 64 active HTTP requests, two nginx minutes
+passed at each of 120,000 / 300 and 160,000 / 300. Their timed bodies
+needed 552–564 and 744–745 Mbit/s respectively. The table shows the
+first successful run for each configuration.
 For example, the service and proxy used **2.07 cores** in the first
 case. The driver's 0.44 cores include both readers and senders. There is
 no separate measurement of GPS generation alone. On a live VM the
@@ -132,6 +157,8 @@ bun run capacity 100 300
 bun run capacity:replay
 bun run capacity:replay --receivers
 bun run capacity:replay --checkpoints
+bun run capacity:replay --refresh
+node tools/benchmarks/search.mjs
 bun run capacity 1000 300
 bun run capacity 1000 300 browser
 bun run capacity 1000 300 mixed
@@ -139,6 +166,17 @@ bun run capacity 1000 300 phones
 bun run capacity 1000 300 full
 bun run capacity 1000 300 minute
 ```
+
+`--refresh` advances one tenth of each fleet per second and compares
+the public frame with the full ordered SQL query. It alternates execution
+order and excludes the first five frames from timings. The default replay
+and `--receivers` also encode each mature compact fleet and delta at
+Brotli quality 11, verify the decoded bytes and report job submission
+and completion times (`*EnqueueUs` and `*Us`). These are isolated timings.
+The Node 24 command tests bilingual ranking separately from browser layout.
+To repeat a complete series, start with `python3 tools/benchmarks/run.py together --list`.
+The [series runner](benchmarks/iterations.md#how-to-read-the-evidence)
+can check the counts and limits after each step and keep a local CSV.
 
 To repeat through HTTPS put Caddy and OpenSSL on `PATH` (these trials
 used Caddy 2.11.9). Add `https` or `https-minute` as the profile:
@@ -151,16 +189,23 @@ bun run capacity 1000 300 https-mixed
 bun run capacity 1000 300 https-minute
 bun run capacity 10 300 https-mtls
 bun run capacity 10 300 https-grpc
+bun run capacity 10 300 https-grpc-preconnect
+bun run capacity 10 300 https-grpc-preconnect --nginx
 bun run capacity 1000 300 https-preconnect
 bun run capacity 1000 300 https-recovery
 bun run capacity 1000 300 https-recovery 500
+bun run capacity 1000 300 https-rename 500 --nginx
+bun run capacity 1000 300 https-rename-offload 500 --nginx
+bun run capacity 1000 300 https-edge-bypass 500 --nginx
+bun run capacity 1000 300 https-edge 500 --nginx
+bun run capacity 1000 300 https-rename-edge 500 --nginx
 bun run capacity 1000 300 https-recovery 1000
 bun run capacity 1000 300 https-offload 500
 bun run capacity 2500 300 https-resident
 bun run capacity 2500 300 https-resident-minute
 ```
 
-The [proxy fixture](../tools/capacity-tls.ts) uses the repository's
+By default the [proxy fixture](../tools/capacity-tls.ts) uses the repository's
 [Caddyfile](../deploy/Caddyfile), replacing the site and upstream with
 ephemeral loopback ports. It disables the admin API, persistent config
 and automatic certificate management. A temporary certificate covers
@@ -168,6 +213,44 @@ and automatic certificate management. A temporary certificate covers
 disposable server; timed requests and warmup go through Caddy. These
 profiles use the browser encoding list. Access logs are formatted and
 discarded. Allow for production log collection separately.
+
+The optional final `--nginx` flag requires nginx with HTTP/2 on `PATH`
+(tested with 1.28.3). It replaces only the rider site with a
+[single-process loopback proxy](../tools/capacity-nginx.ts). The hardware
+profiles still use Caddy for mTLS, so `proxyPct` and `proxyRssKiB` sum both
+processes in that configuration. This isolates the cost of the two proxy
+configurations, including their logging and connection policies. Neither
+fixture provisions production certificates. See the [matched controls](benchmarks/iterations.md#rider-https).
+
+To count rider connections, prefix an nginx trial with `AAYO_NGINX_POOL=96`
+or `AAYO_NGINX_POOL=64`. This selects the generator's HTTP concurrency
+limit (`httpLimit`). The [connection test](benchmarks/iterations.md#did-tls-connections-get-reused)
+counts the first request on each connection (`newConnections`), including
+startup. It writes one digit per connection to a disposable local log.
+The 512-job limit, deadlines, GPS gateway and 96 preparatory health requests
+in `preconnect` stay the same. Without the variable the limit is 96 and
+the extra logging is off.
+
+The [asset cache comparison](benchmarks/iterations.md#an-empty-nginx-cache)
+requires `--nginx` and a link limit. It starts a second local nginx process
+for the guest's public immutable files. `https-edge-bypass` forwards every
+asset request over the limited link. `https-edge` uses an initially empty
+cache. `https-rename-edge` adds the name update for returning riders.
+`https-edge-25ms` changes only the [wait for a cache fill](benchmarks/iterations.md#waiting-for-a-cache-fill)
+relative to `https-edge`.
+`proxyPct` and `proxyRssKiB` include both nginx processes. The 90% hit
+scenario (`https-offload`) remains a separate model.
+
+For a direct TLS control, compile the [loopback-only test entry point](../tools/capacity-direct.ts)
+from the same checkout. It reuses the application startup code and serves
+the rider site with a disposable verified certificate. The normal CLI
+does not expose this option. GPS traffic still goes through Caddy in
+hardware profiles. `proxyPct` then measures just the GPS site.
+
+```sh
+bun compile tools/capacity-direct.ts --outfile dist/aayo-direct
+bun run capacity 10 300 https-grpc-preconnect --direct
+```
 
 `https-mtls` and `https-grpc` add the hardware site. Both use a separate
 temporary gateway certificate, an individual token for each device and
@@ -191,7 +274,7 @@ which downloads one full initial fleet **per rider** in those five seconds.
 The gap between the two shows the cost of concentrated arrivals. Neither
 of these workloads includes all the page assets. Use `mixed` for that.
 To keep the entire initial wave but exercise the TLS pool first, use
-`https-preconnect`. It times 96 concurrent verified `/healthz` requests
+`https-preconnect`. It issues 96 verified `/healthz` requests together
 as `preconnectMs`, before any live GET. These requests do not necessarily
 create 96 sockets. See the [independent HTTP/2 test](#separate-http2-connections)
 for a connection count.
@@ -235,7 +318,7 @@ outages and rollback have separate [tests](../backend/test/telemetry.test.ts).
   and browser encodings for both the live feed and the assets.
   `arrivals.extraBytes` excludes the live GET; `immutableBytes` is the
   subset served with an immutable cache policy.
-  `https-recovery` adds an authenticated vehicle rename immediately after
+  `https-recovery` uses the legacy headers and adds an authenticated vehicle rename immediately after
   warmup, before the timer starts. It checks for the new name in every
   distinct full response in the first cycle and requires updates for
   returning readers in the other three. `recovery.bytes` includes the
@@ -243,8 +326,14 @@ outages and rollback have separate [tests](../backend/test/telemetry.test.ts).
   seconds, including any that finish after that interval.
   `https-offload` repeats the edit with nine of every ten arriving guests
   getting immutable assets elsewhere. It measures only requests reaching
-  the origin. An optional final `500` or `1000` on either edit profile enables a
+  the origin. `https-rename` and `https-rename-offload` repeat the same
+  tests with `Aayo-Delta: names-v1`. The driver requires the new name in
+  every distinct first-cycle response, a delta for each returning rider
+  and a compact full fleet for each new guest. `recovery.namePatches`
+  counts the returning readers in the first cycle. A `500` or `1000`
+  before the proxy flag on any edit profile enables a
   [shared outbound limit](#limiting-outbound-traffic) in Mbit/s.
+  This is required for the separate asset proxy and optional otherwise.
   `phones` doubles GPS frequency. `spread` distributes reports individually
   instead of 50 groups per ten seconds. These variants change one factor.
 - Raw JSON gives p50, p95, p99 and maximum in ms. Read latency includes
@@ -253,11 +342,19 @@ outages and rollback have separate [tests](../backend/test/telemetry.test.ts).
   ETag, `sharedMs` the repeats. Concurrent arrivals can wait for the same
   rebuild. `warmupMs` includes the initial full fleets in the regular
   profiles; `bytesPerWarmupRead` is their average compressed size.
+  The sampler preallocates timing arrays for polls, shared reads and
+  dispatch. It sorts only the measured samples. `brotli.saved` counts
+  body bytes avoided on smaller responses after the client has seen
+  **both** sizes for the same weak ETag. It verifies the second size
+  against the tag after decompression. `brotli.reads` counts those
+  smaller responses. `warmupSaved` and `warmupReads` cover startup only.
   `dispatchLagMs` measures lateness **before** issue. It is separate
   from response time. `deltas` counts responses with a usable base.
   With an active stable fleet expect `deltas` to equal `pollMs.count`
-  minus new arrivals, or zero for `full`. In both edit profiles, subtract
-  all first-cycle readers plus later arrivals. Check this before comparing sizes.
+  minus new arrivals, or zero for `full`. In `https-recovery` and
+  `https-offload`, subtract all first-cycle readers plus later arrivals.
+  The two `https-rename` variants subtract just the new arrivals.
+  Check this before comparing sizes.
 - `cpuPct`, `driverPct` and `proxyPct` are per-process CPU (100 = one core).
   `groupPct` is the whole cgroup during measurement. `warmupGroupPct`
   and `warmupThrottles` separate CPU pressure during the initial wave
@@ -276,7 +373,7 @@ outages and rollback have separate [tests](../backend/test/telemetry.test.ts).
   during steady traffic; also check the warmup counters on new runs.
   Safety bounds: 250,000 riders (10,000 in `mixed` or `https-mixed`),
   10,000 devices (5,000 for `phones`, 50,000 for either `spread` profile), product
-  ≤90 million. Both edit profiles allow up to 20,000 readers and 1–2,000
+  ≤90 million. All edit profiles allow up to 20,000 readers and 1–2,000
   reporting devices. The mTLS and gRPC profiles allow 1–10,000
   reporting devices. These are test limits.
   The client aborts requests after four seconds. More than 100 ms of
@@ -469,11 +566,12 @@ This comparison includes forwarding, logging and a second HTTP hop, and
 does not isolate their individual costs. First loads at this rate already
 required ~986 Mbit/s in five seconds through the proxy, before framing.
 
-Keep Caddy for a single public VM: the intended link and recovery budgets
-leave CPU for managed certificates, body limits and filtered access logs.
-If a managed edge already provides these functions, benchmark a protected
-origin with the same safeguards and real connection reuse before adding a
-second proxy. The direct fixture does not test a public TLS deployment.
+This first comparison kept Caddy for managed certificates, request limits
+and filtered access logs. The [next comparison](benchmarks/iterations.md#rider-https)
+added nginx for the rider site and retained Caddy for managed GPS.
+If a managed edge already supplies these functions, benchmark a protected
+origin with the same safeguards and real connection reuse. The direct
+fixture does not test a public TLS deployment.
 
 ### Retesting the initial wave
 
@@ -1396,6 +1494,10 @@ changing route positions, cold page downloads, fleet edits and link
 shaping. Use the moving fleet and [recovery trials](#limiting-outbound-traffic)
 to size the link.
 
+The [nginx and Caddy repeat](benchmarks/iterations.md#one-connection-per-rider-and-tracker)
+also passed at 10,000 / 300 and 6,000 / 2,000. Each used a 15-second
+rider ramp. The group peaked at 1,375 and 1,349 MiB respectively.
+
 ## Lossless feed experiments
 
 [Replay](../tools/capacity-replay.ts) starts from 22 December 2026 at
@@ -1455,7 +1557,8 @@ Each encoding is built once for a shared response.
 Keep gzip 4 and Brotli 5 on demand. Zstandard 3 reduced CPU but increased
 size and would require another negotiated cache entry. Brotli 11 saved
 about 8–9% but delayed the first response and other work on the same
-event loop. Reserve expensive compression for reusable startup assets.
+event loop. The [follow-up](benchmarks/iterations.md#shared-compression)
+tested background compression after the first readers had their responses.
 
 A single changed road section previously resent every observed speed for
 its route and direction. Sending just that section brought gzip to
@@ -1927,6 +2030,12 @@ Measure cache misses immediately after a release. Cold asset caches
 and a server restart can coincide. Never cache a live response at the
 edge to achieve these rates.
 
+The [updated calculator](benchmarks/iterations.md#budget-for-a-restart)
+uses the same formula and the latest guest page sample (494,623 bytes,
+471,930 immutable). At 10,000 riders and 300 GPS devices it estimates
+228.22 Mbit/s warm and 328.15 Mbit/s during a full refresh. To vary
+arrivals, use `python3 tools/benchmarks/bandwidth.py 10000 300 500 --guests 2`.
+
 ### Allow for a full refresh
 
 At 50,000 riders / 300 devices and 10,000 riders / 2,000 devices, the
@@ -2224,8 +2333,9 @@ while the hit fraction is unknown or a release can empty the cache.
 
 ## Hosting assumptions
 
-A concrete comparison is one Linux x86-64 **c7i.xlarge**, Caddy in front
-of a single Bun AOT process and an encrypted gp3 volume for SQLite.
+A concrete comparison is one Linux x86-64 **c7i.xlarge**, nginx for rider
+HTTPS, Caddy for hardware mTLS, a single Bun AOT process and an encrypted
+gp3 volume for SQLite.
 [AWS lists](https://docs.aws.amazon.com/ec2/latest/instancetypes/co.html)
 four vCPUs, 8 GiB and network baseline/burst of 1.562/12.5 Gbit/s. vCPUs
 on that instance share two physical cores. Verify the region and instance

@@ -6,8 +6,10 @@
 
 [Open Aayo](https://shreyam1008.github.io/aayo/) · [नेपाली](https://shreyam1008.github.io/aayo/ne.html) · [Plan a trip](https://shreyam1008.github.io/aayo/app.html#/plan)
 
-[**120,000 rider feeds and 300 GPS devices for one minute on local HTTPS**](#how-many-riders-and-gps-devices) ·
-[**50,000 GPS devices at 5,000 reports/s in a separate HTTP test**](docs/capacity.md#retest-with-compact-full-fleets) ·
+[**27 benchmark charts**](docs/benchmarks/README.md) · [115 timed trials, including failures](docs/benchmarks/iterations.md#how-to-read-the-evidence) · [Web and API decisions](docs/web-decisions.md)
+
+[**Hosting targets for 500 Mbit/s and 1 Gbit/s**](#how-many-riders-and-gps-devices) ·
+[**50,000 GPS devices at 5,000 reports/s in a separate HTTP test**](docs/benchmarks/iterations.md#the-gps-writer-and-the-map) ·
 [**32–59% fewer bytes per fix and reply with streaming gRPC in Go**](docs/capacity.md#flow-control-on-a-dedicated-tracker)
 
 In **Plan trip**, pin your starting point and destination. Search near a stop
@@ -41,38 +43,11 @@ the system for travel.
 
 ## How many riders and GPS devices?
 
-With **120,000 rider feeds and 300 GPS devices**, both JSON and streaming
-gRPC completed **1.44 million live reads and 1,800 authenticated GPS
-reports** in separate one-minute tests. The gRPC run needed the rider
-connection pool ready before everyone joined. The compiled
-Bun server, SQLite, Caddy and load generator shared **four CPU equivalents
-and an 8 GiB limit**.
-
-| Workload | Rider feeds | Reporting devices | Measured result |
-| --- | ---: | ---: | --- |
-| [HTTPS JSON, 60 s](docs/capacity.md#a-minute-of-uninterrupted-updates) | 120,000 | 300 | 24,000 reads/s · 1.18 ms read p95 |
-| [Streaming GPS gateway, 60 s](docs/capacity.md#riders-and-a-streaming-gps-gateway) | 120,000 | 300 | Prepared rider connections · 1.40 ms read and 1.98 ms GPS p95 |
-| [HTTPS JSON, 60 s](docs/capacity.md#a-minute-of-uninterrupted-updates) | 20,000 | 2,000 | 4,000 reads/s · 1.00 ms read p95 |
-| [Streaming GPS gateway, 60 s](docs/capacity.md#riders-and-a-streaming-gps-gateway) | 20,000 | 2,000 | 240,000 HTTPS reads · 12,000 gRPC receipts · 1.10 ms GPS p95 |
-| [Returning readers, 20 s](docs/capacity.md#retesting-the-initial-wave) | 130,000 | 300 | 26,000 reads/s with shared initial cursors · cold start filled the queue |
-| [Larger fleet, 20 s](docs/capacity.md#increasing-riders-and-gps-together) | 30,000 | 2,000 | 6,000 reads/s · response bodies alone used 874 Mbit/s |
-| [Moving GPS streams, 20 s](docs/capacity.md#more-gps-streams-behind-one-gateway) | 1,000 | 10,000 | 1,000 gRPC receipts/s through a gateway · 1.44 ms GPS p95 |
-| [GPS write test, 20 s](docs/capacity.md#retest-with-compact-full-fleets) | 1,000 | 50,000 | 5,000 reports/s over loopback HTTP · all 50,000 final timestamps verified |
-
-Each row is a separate local test. Riders refreshed every five seconds over
-shared connections. GPS devices reported every ten seconds. A [separate
-HTTP/2 test](docs/capacity.md#an-edit-with-riders-connected) delivered a
-fleet change to **20,000 open connections** with 300 devices on four CPU
-equivalents. With [one TLS connection per rider and per tracker](docs/capacity.md#individual-connections-for-both-riders-and-trackers),
-**10,000 riders and 300 gRPC trackers** ran together. Separate runs passed
-with **6,000 riders and 2,000 trackers** and **1,000 riders and 5,000
-trackers**. These socket tests used stationary GPS points. Public riders
-need no account. Signed-in sessions are capped at 4,096, including operators.
-
 **What to test on a real host.** Allow room for new visitors and a full
-refresh after an operator edits the fleet. These targets passed local
-[bandwidth-limited trials](docs/capacity.md#limiting-outbound-traffic)
-and leave 30% of the link in reserve in the sizing model.
+refresh after a restart or reassignment. These targets passed local
+[bandwidth-limited trials](docs/benchmarks/iterations.md#when-a-vehicle-changes-its-name)
+and leave 30% of the link in reserve in the sizing model. They assume
+one new guest per 50 polls. A cloud deployment still needs a busy-hour test.
 
 | Sustained outbound link | Riders with 300 GPS | Riders with 2,000 GPS |
 | --- | ---: | ---: |
@@ -80,12 +55,65 @@ and leave 30% of the link in reserve in the sizing model.
 | 500 Mbit/s, [90% of immutable bytes served by a cache](docs/capacity.md#serving-immutable-assets-elsewhere) | 18,000 | 4,000 |
 | 1 Gbit/s, all files from the server | 20,000 | 6,000 |
 
-**What made the difference:** the server shares a snapshot across readers
-and sends only changes when possible. With 2,000 vehicles, a [five-second
-update](docs/capacity.md#a-smaller-full-fleet) averaged **17,131 bytes**
-versus **65,131** for ordinary full JSON, both with Brotli. Median map
+Try the [bandwidth calculator](docs/benchmarks/iterations.md#budget-for-a-restart)
+with your guest traffic and cache hit rate. A [name-only change](docs/benchmarks/iterations.md#when-a-vehicle-changes-its-name)
+cut first-cycle traffic from 274 to 139 Mbit/s at 3,000 riders and 2,000 GPS devices.
+At 15,000 riders and 300 devices, a [separate local nginx cache](docs/benchmarks/iterations.md#an-empty-nginx-cache)
+cut first-cycle origin traffic from **456 to 214 Mbit/s**. Adding name
+updates brought it to **102 Mbit/s**. All 1,200 guests requested the same
+seven immutable files. The table uses a more conservative 90% hit model.
+Measure actual CDN hits before raising capacity. Keep live and private
+responses uncached.
+
+**How fast was local polling?** At **160,000 rider feeds and 300 moving
+GPS devices**, two separate one-minute tests each delivered **1.92 million
+live updates and 1,800 authenticated GPS receipts**. The rider generator
+used 64 shared connections. Initial fleets needed 1.84 Gbit/s and updates
+about 745 Mbit/s for bodies alone. The compiled Bun server, SQLite, proxies
+and load generator shared **four CPU equivalents and an 8 GiB limit**.
+Compare [CPU, memory and missed requests at each rate](docs/benchmarks/pressure.svg)
+and [which trials lasted the full minute](docs/benchmarks/minutes.svg).
+
+| Workload | Rider feeds | Reporting devices | Measured result |
+| --- | ---: | ---: | --- |
+| [nginx + streaming GPS, 60 s](docs/benchmarks/iterations.md#did-tls-connections-get-reused) | 160,000 | 300 | Two passes · 32,000 reads/s · 0.64–0.68 ms read and 1.26–1.33 ms GPS p95 · 285–305 MiB group peak |
+| [nginx + streaming GPS, 60 s](docs/benchmarks/iterations.md#did-tls-connections-get-reused) | 120,000 | 300 | Two passes at a client limit of 64 · 0.55–0.58 ms read and 1.07–1.19 ms GPS p95 · one run at 96 missed 21 slots |
+| [nginx + streaming GPS, 20 s](docs/benchmarks/iterations.md#did-tls-connections-get-reused) | 200,000 | 300 | 40,000 reads/s over 64 shared connections · 509 of 512 jobs pending at peak · 2.31 Gbit/s for initial bodies |
+| [Direct Bun TLS + streaming GPS, 60 s](docs/benchmarks/iterations.md#the-generator-queue) | 120,000 | 300 | Two passes · 0.45–0.52 ms read and 1.12–1.37 ms GPS p95 · 247–249 MiB group peak |
+| [Direct Bun TLS + streaming GPS, 60 s](docs/benchmarks/iterations.md#did-tls-connections-get-reused) | 160,000 | 300 | One pass · 0.70 ms read and 1.60 ms GPS p95 · 287 MiB group peak |
+| [Direct Bun TLS + streaming GPS, 20 s](docs/benchmarks/iterations.md#the-generator-queue) | 180,000 | 300 | 36,000 reads/s · 2.08 Gbit/s for startup bodies · 21 misses at 200,000 riders |
+| [HTTPS JSON, 60 s](docs/capacity.md#a-minute-of-uninterrupted-updates) | 120,000 | 300 | 24,000 reads/s · 1.18 ms read p95 |
+| [Streaming GPS gateway, 60 s](docs/capacity.md#riders-and-a-streaming-gps-gateway) | 120,000 | 300 | Prepared rider connections · 1.40 ms read and 1.98 ms GPS p95 |
+| [HTTPS JSON, 60 s](docs/capacity.md#a-minute-of-uninterrupted-updates) | 20,000 | 2,000 | 4,000 reads/s · 1.00 ms read p95 |
+| [nginx + streaming GPS, 60 s](docs/benchmarks/iterations.md#the-gps-writer-and-the-map) | 20,000 | 2,000 | 240,000 HTTPS reads · 12,000 gRPC receipts · 0.86 ms read and 0.94 ms GPS p95 |
+| [Returning readers, 20 s](docs/capacity.md#retesting-the-initial-wave) | 130,000 | 300 | 26,000 reads/s with shared initial cursors · cold start filled the queue |
+| [Larger fleet, 20 s](docs/capacity.md#increasing-riders-and-gps-together) | 30,000 | 2,000 | 6,000 reads/s · response bodies alone used 874 Mbit/s |
+| [Moving GPS streams, 20 s](docs/benchmarks/iterations.md#the-gps-writer-and-the-map) | 1,000 | 10,000 | 1,000 gRPC receipts/s through a gateway · 1.19 ms GPS p95 |
+| [GPS write test, 20 s](docs/benchmarks/iterations.md#the-gps-writer-and-the-map) | 1,000 | 50,000 | 5,000 reports/s over loopback HTTP · GPS p95 39.72 → 14.38 ms · all final timestamps verified |
+
+Each row is a separate local test. Riders refreshed every five seconds over
+shared connections. GPS devices reported every ten seconds. A [separate
+HTTP/2 test](docs/capacity.md#an-edit-with-riders-connected) delivered a
+fleet change to **20,000 open connections** with 300 devices on four CPU
+equivalents. With [one TLS connection per rider and per tracker](docs/benchmarks/iterations.md#one-connection-per-rider-and-tracker),
+**10,000 riders and 300 gRPC trackers** ran together. Separate runs passed
+with **6,000 riders and 2,000 trackers** and [**1,000 riders and 5,000
+trackers**](docs/capacity.md#individual-connections-for-both-riders-and-trackers).
+These socket tests used stationary GPS points. Public riders
+need no account. Signed-in sessions are capped at 4,096, including operators.
+
+**What made the difference:** with 2,000 vehicles, a [five-second
+update](docs/benchmarks/iterations.md#shared-compression) averaged **17,131 bytes**
+with immediate Brotli and **15,772** after background compression,
+versus **65,131** for ordinary full JSON. Median map
 refresh on [throttled Chromium](docs/capacity.md#refreshing-a-visible-map)
 fell from **367 to 179 ms**.
+
+**Which HTTPS server?** At 24,000 reads/s, [Caddy, nginx and direct Bun
+TLS](docs/benchmarks/iterations.md#what-if-bun-terminates-tls) used **2.52,
+1.03 and 0.72 cores** respectively including the generator. Use nginx for
+a busy rider site and Caddy for hardware mTLS. The direct control has
+no rider access logging or deployment certificate rotation.
 
 The tests used synthetic traffic on Linux. The [full report](docs/capacity.md)
 includes the limits reached, unsuccessful experiments, hosting costs and
@@ -322,6 +350,8 @@ The [local test](tools/mtls-smoke.py) creates disposable certificates and sends
 the worker's report through the [GPS proxy](deploy/Caddyfile.gps).
 For [gRPC](docs/deployment.md#enable-grpc-for-trackers), install
 `grpcio-tools` in the test Python environment and run `bun run smoke:grpc`.
+Append `--nginx` to either smoke command to test the [split deployment](docs/deployment.md#nginx-for-riders)
+with nginx on `PATH`.
 
 ### Try a private suggestion
 
@@ -373,7 +403,8 @@ proxies API requests to the watched demo on port 3000. If another app uses
 
 **Before opening live service**, obtain permission to publish positions,
 verify the catalogue and test the actual device. Follow the [Linux deployment
-guide](docs/deployment.md) for a non-root systemd service behind Caddy,
+guide](docs/deployment.md) for a non-root systemd service, nginx for
+rider HTTPS, Caddy for managed GPS,
 private configuration, HTTPS and rollback. The compiled process reads
 environment variables; supply them through the service manager. Use one
 server per local SQLite database. Check [readiness and retention](docs/maintenance.md)
@@ -397,7 +428,8 @@ on Linux with systemd and cgroup v2 for an isolated [rider and GPS trial](docs/c
 With Caddy and OpenSSL, `bun run capacity 10 300 https-recovery 500`
 adds new guests and a fleet edit on a [simulated 500 Mbit/s link](docs/capacity.md#limiting-outbound-traffic).
 `bun run capacity 10 300 https-grpc` tests [HTTPS riders and streaming GPS](docs/capacity.md#riders-and-a-streaming-gps-gateway)
-together over loopback.
+together over loopback. Add `--nginx` to change the rider proxy. See
+[the three HTTPS controls](docs/benchmarks/iterations.md#rider-https) for `--direct`.
 `bun run capacity:replay` checks both web formats against the complete
 fleet and compares SQLite writes in memory and on disk. The
 [600-device benchmark](docs/performance.md#repeat-the-backend-benchmark)

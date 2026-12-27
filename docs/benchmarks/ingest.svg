@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="623" viewBox="0 0 880 623">
+<title id="title">Shorter stalls at 5,000 reports/s</title>
+<desc id="desc">1,000 riders · 200 GET/s · direct HTTP with gzip · staggered GPS reports · 20 seconds. 10,000 GPS · 1,000 POST/s. Full query, GET p95 · ms: 0.55. Full query, GPS p95 · ms: 0.51. Full query, GPS p99 · ms: 13.91. Changed rows, GET p95 · ms: 0.72. Changed rows, GPS p95 · ms: 0.75. Changed rows, GPS p99 · ms: 7.55. 40,000 GPS · 4,000 POST/s. Full query, GET p95 · ms: 19.89. Full query, GPS p95 · ms: 21.08. Full query, GPS p99 · ms: 58.30. Changed rows, GET p95 · ms: 5.50. Changed rows, GPS p95 · ms: 8.15. Changed rows, GPS p99 · ms: 28.00. 50,000 GPS · 5,000 POST/s. Full query, GET p95 · ms: 41.51. Full query, GPS p95 · ms: 39.72. Full query, GPS p99 · ms: 75.13. Changed rows, GET p95 · ms: 9.22. Changed rows, GPS p95 · ms: 14.38. Changed rows, GPS p99 · ms: 37.00. All six completed. The small 10,000-device p95 increased while the longer tail fell.</desc>
+<rect width="880" height="623" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   GPS + MAP</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">27 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">Shorter stalls at 5,000 reports/s</text>
+<text x="32" y="113" fill="#465b60" font-size="19">1,000 riders · 200 GET/s · direct HTTP with gzip · staggered GPS reports · 20 seconds</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="248" y="164" fill="#465b60" font-size="18" font-weight="bold">GET p95 · ms</text>
+<text x="448" y="164" fill="#465b60" font-size="18" font-weight="bold">GPS p95 · ms</text>
+<text x="648" y="164" fill="#465b60" font-size="18" font-weight="bold">GPS p99 · ms</text>
+<rect x="22" y="178" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="201" fill="#145942" font-size="18" font-weight="bold">10,000 GPS · 1,000 POST/s</text>
+<text x="32" y="241" fill="#152439" font-size="19">Full query</text>
+<rect x="248" y="229" width="1.271" height="12" fill="#145942"/>
+<text x="432" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.55</text>
+<rect x="448" y="229" width="1.179" height="12" fill="#0b777b"/>
+<text x="632" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.51</text>
+<rect x="648" y="229" width="18.083" height="12" fill="#984c0b"/>
+<text x="832" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">13.91</text>
+<text x="32" y="281" fill="#152439" font-size="19">Changed rows</text>
+<rect x="248" y="269" width="1.664" height="12" fill="#145942"/>
+<text x="432" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.72</text>
+<rect x="448" y="269" width="1.733" height="12" fill="#0b777b"/>
+<text x="632" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.75</text>
+<rect x="648" y="269" width="9.815" height="12" fill="#984c0b"/>
+<text x="832" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">7.55</text>
+<rect x="22" y="308" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="331" fill="#145942" font-size="18" font-weight="bold">40,000 GPS · 4,000 POST/s</text>
+<text x="32" y="371" fill="#152439" font-size="19">Full query</text>
+<rect x="248" y="359" width="45.968" height="12" fill="#145942"/>
+<text x="432" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">19.89</text>
+<rect x="448" y="359" width="48.718" height="12" fill="#0b777b"/>
+<text x="632" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">21.08</text>
+<rect x="648" y="359" width="75.790" height="12" fill="#984c0b"/>
+<text x="832" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">58.30</text>
+<text x="32" y="411" fill="#152439" font-size="19">Changed rows</text>
+<rect x="248" y="399" width="12.711" height="12" fill="#145942"/>
+<text x="432" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">5.50</text>
+<rect x="448" y="399" width="18.836" height="12" fill="#0b777b"/>
+<text x="632" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">8.15</text>
+<rect x="648" y="399" width="36.400" height="12" fill="#984c0b"/>
+<text x="832" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">28.00</text>
+<rect x="22" y="438" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="461" fill="#145942" font-size="18" font-weight="bold">50,000 GPS · 5,000 POST/s</text>
+<text x="32" y="501" fill="#152439" font-size="19">Full query</text>
+<rect x="248" y="489" width="95.934" height="12" fill="#145942"/>
+<text x="432" y="501" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">41.51</text>
+<rect x="448" y="489" width="91.797" height="12" fill="#0b777b"/>
+<text x="632" y="501" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">39.72</text>
+<rect x="648" y="489" width="97.669" height="12" fill="#984c0b"/>
+<text x="832" y="501" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">75.13</text>
+<text x="32" y="541" fill="#152439" font-size="19">Changed rows</text>
+<rect x="248" y="529" width="21.308" height="12" fill="#145942"/>
+<text x="432" y="541" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">9.22</text>
+<rect x="448" y="529" width="33.234" height="12" fill="#0b777b"/>
+<text x="632" y="541" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">14.38</text>
+<rect x="648" y="529" width="48.100" height="12" fill="#984c0b"/>
+<text x="832" y="541" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">37.00</text>
+<rect x="32" y="569" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="599" fill="#465b60" font-size="18">All six completed. The small 10,000-device p95 increased while the longer tail fell.</text>
+</g>
+</svg>

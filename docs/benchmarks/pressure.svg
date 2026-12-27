@@ -1,0 +1,222 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="1230" viewBox="0 0 880 1230">
+<title id="title">Good p95, but the queue still filled</title>
+<desc id="desc">Prepared rider connections · 512 pending jobs maximum · 20 s scheduled. nginx · original server and driver · first ramp. 120,000 riders: 247 pending jobs, 0 missed, 0 failed. 140,000 riders: 312 pending jobs, 0 missed, 0 failed. 160,000 riders: 438 pending jobs, 0 missed, 0 failed. 180,000 riders: 410 pending jobs, 0 missed, 0 failed. 200,000 riders: 512 pending jobs, 20 missed, 0 failed. nginx · preallocated timings · original server · first attempt and repeat. 120,000 riders: 512 pending jobs, 21 missed, 0 failed. 120,000 riders: 244 pending jobs, 0 missed, 0 failed. nginx · background compression · 96 active HTTP requests allowed. 60,000 riders: 74 pending jobs, 0 missed, 0 failed. 120,000 riders: 314 pending jobs, 0 missed, 0 failed. 160,000 riders: 419 pending jobs, 0 missed, 0 failed. 180,000 riders: 512 pending jobs, 21 missed, 0 failed. Direct Bun TLS · background compression · 96 active HTTP requests allowed. 60,000 riders: 93 pending jobs, 0 missed, 0 failed. 120,000 riders: 215 pending jobs, 0 missed, 0 failed. 160,000 riders: 332 pending jobs, 0 missed, 0 failed. 180,000 riders: 450 pending jobs, 0 missed, 0 failed. 200,000 riders: 512 pending jobs, 21 missed, 0 failed. nginx · background compression · 64 active HTTP requests allowed. 60,000 riders: 103 pending jobs, 0 missed, 0 failed. 120,000 riders: 171 pending jobs, 0 missed, 0 failed. 160,000 riders: 292 pending jobs, 0 missed, 0 failed. 180,000 riders: 392 pending jobs, 0 missed, 0 failed. 200,000 riders: 509 pending jobs, 0 missed, 0 failed. Zero HTTP failures throughout. A missed slot fails a trial even if the server never saw it.</desc>
+<rect width="880" height="1230" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   LIMIT · 300 GPS</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">27 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">Good p95, but the queue still filled</text>
+<text x="32" y="113" fill="#465b60" font-size="19">Prepared rider connections · 512 pending jobs maximum · 20 s scheduled</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="110" y="166" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Riders</text>
+<text x="216" y="166" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">GET/s¹</text>
+<text x="310" y="166" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">CPU %</text>
+<text x="428" y="166" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Peak MiB</text>
+<text x="544" y="166" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">p95 ms</text>
+<text x="736" y="166" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Timed peak</text>
+<text x="848" y="166" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Missed</text>
+<rect x="22" y="179" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="202" fill="#145942" font-size="18" font-weight="bold">nginx · original server and driver · first ramp</text>
+<text x="110" y="236" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">120,000</text>
+<text x="216" y="236" fill="#152439" font-size="18" text-anchor="end">24,000</text>
+<text x="310" y="236" fill="#152439" font-size="18" text-anchor="end">99.25</text>
+<text x="428" y="236" fill="#152439" font-size="18" text-anchor="end">211.69</text>
+<text x="544" y="236" fill="#152439" font-size="18" text-anchor="end">0.65</text>
+<text x="736" y="236" fill="#145942" font-size="18" text-anchor="end">247</text>
+<text x="848" y="236" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="224" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="224" width="55.479" height="12" fill="#145942"/>
+<text x="110" y="270" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">140,000</text>
+<text x="216" y="270" fill="#152439" font-size="18" text-anchor="end">28,000</text>
+<text x="310" y="270" fill="#152439" font-size="18" text-anchor="end">110.91</text>
+<text x="428" y="270" fill="#152439" font-size="18" text-anchor="end">223.35</text>
+<text x="544" y="270" fill="#152439" font-size="18" text-anchor="end">0.6</text>
+<text x="736" y="270" fill="#145942" font-size="18" text-anchor="end">312</text>
+<text x="848" y="270" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="258" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="258" width="70.078" height="12" fill="#145942"/>
+<text x="110" y="304" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">160,000</text>
+<text x="216" y="304" fill="#152439" font-size="18" text-anchor="end">32,000</text>
+<text x="310" y="304" fill="#152439" font-size="18" text-anchor="end">126.15</text>
+<text x="428" y="304" fill="#152439" font-size="18" text-anchor="end">226.19</text>
+<text x="544" y="304" fill="#152439" font-size="18" text-anchor="end">0.94</text>
+<text x="736" y="304" fill="#145942" font-size="18" text-anchor="end">438</text>
+<text x="848" y="304" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="292" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="292" width="98.379" height="12" fill="#145942"/>
+<text x="110" y="338" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">180,000</text>
+<text x="216" y="338" fill="#152439" font-size="18" text-anchor="end">36,000</text>
+<text x="310" y="338" fill="#152439" font-size="18" text-anchor="end">140.59</text>
+<text x="428" y="338" fill="#152439" font-size="18" text-anchor="end">244.43</text>
+<text x="544" y="338" fill="#152439" font-size="18" text-anchor="end">1.67</text>
+<text x="736" y="338" fill="#145942" font-size="18" text-anchor="end">410</text>
+<text x="848" y="338" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="326" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="326" width="92.090" height="12" fill="#145942"/>
+<text x="110" y="372" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">200,000</text>
+<text x="216" y="372" fill="#152439" font-size="18" text-anchor="end">40,000</text>
+<text x="310" y="372" fill="#152439" font-size="18" text-anchor="end">151.7</text>
+<text x="428" y="372" fill="#152439" font-size="18" text-anchor="end">264.61</text>
+<text x="544" y="372" fill="#152439" font-size="18" text-anchor="end">2.69</text>
+<text x="736" y="372" fill="#a03521" font-size="18" text-anchor="end">512</text>
+<text x="848" y="372" fill="#a03521" font-size="18" font-weight="bold" text-anchor="end">20</text>
+<rect x="568" y="360" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="360" width="115.000" height="12" fill="#a03521"/>
+<rect x="22" y="397" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="420" fill="#145942" font-size="18" font-weight="bold">nginx · preallocated timings · original server · first attempt and repeat</text>
+<text x="110" y="454" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">120,000</text>
+<text x="216" y="454" fill="#152439" font-size="18" text-anchor="end">24,000</text>
+<text x="310" y="454" fill="#152439" font-size="18" text-anchor="end">106.42</text>
+<text x="428" y="454" fill="#152439" font-size="18" text-anchor="end">200.08</text>
+<text x="544" y="454" fill="#152439" font-size="18" text-anchor="end">0.86</text>
+<text x="736" y="454" fill="#a03521" font-size="18" text-anchor="end">512</text>
+<text x="848" y="454" fill="#a03521" font-size="18" font-weight="bold" text-anchor="end">21</text>
+<rect x="568" y="442" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="442" width="115.000" height="12" fill="#a03521"/>
+<text x="110" y="488" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">120,000</text>
+<text x="216" y="488" fill="#152439" font-size="18" text-anchor="end">24,000</text>
+<text x="310" y="488" fill="#152439" font-size="18" text-anchor="end">100.34</text>
+<text x="428" y="488" fill="#152439" font-size="18" text-anchor="end">207.72</text>
+<text x="544" y="488" fill="#152439" font-size="18" text-anchor="end">0.64</text>
+<text x="736" y="488" fill="#145942" font-size="18" text-anchor="end">244</text>
+<text x="848" y="488" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="476" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="476" width="54.805" height="12" fill="#145942"/>
+<rect x="22" y="513" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="536" fill="#145942" font-size="18" font-weight="bold">nginx · background compression · 96 active HTTP requests allowed</text>
+<text x="110" y="570" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">60,000</text>
+<text x="216" y="570" fill="#152439" font-size="18" text-anchor="end">12,000</text>
+<text x="310" y="570" fill="#152439" font-size="18" text-anchor="end">58.58</text>
+<text x="428" y="570" fill="#152439" font-size="18" text-anchor="end">177.86</text>
+<text x="544" y="570" fill="#152439" font-size="18" text-anchor="end">0.57</text>
+<text x="736" y="570" fill="#145942" font-size="18" text-anchor="end">74</text>
+<text x="848" y="570" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="558" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="558" width="16.621" height="12" fill="#145942"/>
+<text x="110" y="604" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">120,000</text>
+<text x="216" y="604" fill="#152439" font-size="18" text-anchor="end">24,000</text>
+<text x="310" y="604" fill="#152439" font-size="18" text-anchor="end">98.35</text>
+<text x="428" y="604" fill="#152439" font-size="18" text-anchor="end">210.51</text>
+<text x="544" y="604" fill="#152439" font-size="18" text-anchor="end">0.64</text>
+<text x="736" y="604" fill="#145942" font-size="18" text-anchor="end">314</text>
+<text x="848" y="604" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="592" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="592" width="70.527" height="12" fill="#145942"/>
+<text x="110" y="638" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">160,000</text>
+<text x="216" y="638" fill="#152439" font-size="18" text-anchor="end">32,000</text>
+<text x="310" y="638" fill="#152439" font-size="18" text-anchor="end">135.74</text>
+<text x="428" y="638" fill="#152439" font-size="18" text-anchor="end">224.22</text>
+<text x="544" y="638" fill="#152439" font-size="18" text-anchor="end">1.43</text>
+<text x="736" y="638" fill="#145942" font-size="18" text-anchor="end">419</text>
+<text x="848" y="638" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="626" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="626" width="94.111" height="12" fill="#145942"/>
+<text x="110" y="672" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">180,000</text>
+<text x="216" y="672" fill="#152439" font-size="18" text-anchor="end">36,000</text>
+<text x="310" y="672" fill="#152439" font-size="18" text-anchor="end">146.56</text>
+<text x="428" y="672" fill="#152439" font-size="18" text-anchor="end">236.11</text>
+<text x="544" y="672" fill="#152439" font-size="18" text-anchor="end">2.53</text>
+<text x="736" y="672" fill="#a03521" font-size="18" text-anchor="end">512</text>
+<text x="848" y="672" fill="#a03521" font-size="18" font-weight="bold" text-anchor="end">21</text>
+<rect x="568" y="660" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="660" width="115.000" height="12" fill="#a03521"/>
+<rect x="22" y="697" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="720" fill="#145942" font-size="18" font-weight="bold">Direct Bun TLS · background compression · 96 active HTTP requests allowed</text>
+<text x="110" y="754" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">60,000</text>
+<text x="216" y="754" fill="#152439" font-size="18" text-anchor="end">12,000</text>
+<text x="310" y="754" fill="#152439" font-size="18" text-anchor="end">46.91</text>
+<text x="428" y="754" fill="#152439" font-size="18" text-anchor="end">190.02</text>
+<text x="544" y="754" fill="#152439" font-size="18" text-anchor="end">0.48</text>
+<text x="736" y="754" fill="#145942" font-size="18" text-anchor="end">93</text>
+<text x="848" y="754" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="742" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="742" width="20.889" height="12" fill="#145942"/>
+<text x="110" y="788" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">120,000</text>
+<text x="216" y="788" fill="#152439" font-size="18" text-anchor="end">24,000</text>
+<text x="310" y="788" fill="#152439" font-size="18" text-anchor="end">71.51</text>
+<text x="428" y="788" fill="#152439" font-size="18" text-anchor="end">211.63</text>
+<text x="544" y="788" fill="#152439" font-size="18" text-anchor="end">0.5</text>
+<text x="736" y="788" fill="#145942" font-size="18" text-anchor="end">215</text>
+<text x="848" y="788" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="776" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="776" width="48.291" height="12" fill="#145942"/>
+<text x="110" y="822" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">160,000</text>
+<text x="216" y="822" fill="#152439" font-size="18" text-anchor="end">32,000</text>
+<text x="310" y="822" fill="#152439" font-size="18" text-anchor="end">99.5</text>
+<text x="428" y="822" fill="#152439" font-size="18" text-anchor="end">218.45</text>
+<text x="544" y="822" fill="#152439" font-size="18" text-anchor="end">0.81</text>
+<text x="736" y="822" fill="#145942" font-size="18" text-anchor="end">332</text>
+<text x="848" y="822" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="810" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="810" width="74.570" height="12" fill="#145942"/>
+<text x="110" y="856" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">180,000</text>
+<text x="216" y="856" fill="#152439" font-size="18" text-anchor="end">36,000</text>
+<text x="310" y="856" fill="#152439" font-size="18" text-anchor="end">111.87</text>
+<text x="428" y="856" fill="#152439" font-size="18" text-anchor="end">239.71</text>
+<text x="544" y="856" fill="#152439" font-size="18" text-anchor="end">1.78</text>
+<text x="736" y="856" fill="#145942" font-size="18" text-anchor="end">450</text>
+<text x="848" y="856" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="844" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="844" width="101.074" height="12" fill="#145942"/>
+<text x="110" y="890" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">200,000</text>
+<text x="216" y="890" fill="#152439" font-size="18" text-anchor="end">40,000</text>
+<text x="310" y="890" fill="#152439" font-size="18" text-anchor="end">124.33</text>
+<text x="428" y="890" fill="#152439" font-size="18" text-anchor="end">220.28</text>
+<text x="544" y="890" fill="#152439" font-size="18" text-anchor="end">3.33</text>
+<text x="736" y="890" fill="#a03521" font-size="18" text-anchor="end">512</text>
+<text x="848" y="890" fill="#a03521" font-size="18" font-weight="bold" text-anchor="end">21</text>
+<rect x="568" y="878" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="878" width="115.000" height="12" fill="#a03521"/>
+<rect x="22" y="915" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="938" fill="#145942" font-size="18" font-weight="bold">nginx · background compression · 64 active HTTP requests allowed</text>
+<text x="110" y="972" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">60,000</text>
+<text x="216" y="972" fill="#152439" font-size="18" text-anchor="end">12,000</text>
+<text x="310" y="972" fill="#152439" font-size="18" text-anchor="end">59.51</text>
+<text x="428" y="972" fill="#152439" font-size="18" text-anchor="end">185.39</text>
+<text x="544" y="972" fill="#152439" font-size="18" text-anchor="end">0.61</text>
+<text x="736" y="972" fill="#145942" font-size="18" text-anchor="end">103</text>
+<text x="848" y="972" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="960" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="960" width="23.135" height="12" fill="#145942"/>
+<text x="110" y="1006" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">120,000</text>
+<text x="216" y="1006" fill="#152439" font-size="18" text-anchor="end">24,000</text>
+<text x="310" y="1006" fill="#152439" font-size="18" text-anchor="end">97.39</text>
+<text x="428" y="1006" fill="#152439" font-size="18" text-anchor="end">215.98</text>
+<text x="544" y="1006" fill="#152439" font-size="18" text-anchor="end">0.59</text>
+<text x="736" y="1006" fill="#145942" font-size="18" text-anchor="end">171</text>
+<text x="848" y="1006" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="994" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="994" width="38.408" height="12" fill="#145942"/>
+<text x="110" y="1040" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">160,000</text>
+<text x="216" y="1040" fill="#152439" font-size="18" text-anchor="end">32,000</text>
+<text x="310" y="1040" fill="#152439" font-size="18" text-anchor="end">126.46</text>
+<text x="428" y="1040" fill="#152439" font-size="18" text-anchor="end">223.91</text>
+<text x="544" y="1040" fill="#152439" font-size="18" text-anchor="end">0.68</text>
+<text x="736" y="1040" fill="#145942" font-size="18" text-anchor="end">292</text>
+<text x="848" y="1040" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="1028" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="1028" width="65.586" height="12" fill="#145942"/>
+<text x="110" y="1074" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">180,000</text>
+<text x="216" y="1074" fill="#152439" font-size="18" text-anchor="end">36,000</text>
+<text x="310" y="1074" fill="#152439" font-size="18" text-anchor="end">142.89</text>
+<text x="428" y="1074" fill="#152439" font-size="18" text-anchor="end">252.93</text>
+<text x="544" y="1074" fill="#152439" font-size="18" text-anchor="end">0.68</text>
+<text x="736" y="1074" fill="#145942" font-size="18" text-anchor="end">392</text>
+<text x="848" y="1074" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="1062" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="1062" width="88.047" height="12" fill="#145942"/>
+<text x="110" y="1108" fill="#152439" font-size="18" font-weight="bold" text-anchor="end">200,000</text>
+<text x="216" y="1108" fill="#152439" font-size="18" text-anchor="end">40,000</text>
+<text x="310" y="1108" fill="#152439" font-size="18" text-anchor="end">148.67</text>
+<text x="428" y="1108" fill="#152439" font-size="18" text-anchor="end">244.61</text>
+<text x="544" y="1108" fill="#152439" font-size="18" text-anchor="end">0.75</text>
+<text x="736" y="1108" fill="#145942" font-size="18" text-anchor="end">509</text>
+<text x="848" y="1108" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">0</text>
+<rect x="568" y="1096" width="115.000" height="12" fill="#dfe6e1"/>
+<rect x="568" y="1096" width="114.326" height="12" fill="#145942"/>
+<text x="32" y="1156" fill="#465b60" font-size="18">¹ Offered GET/s. CPU and RAM cover the whole group. p95 covers completed GETs.</text>
+<rect x="32" y="1176" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="1206" fill="#465b60" font-size="18">Zero HTTP failures throughout. A missed slot fails a trial even if the server never saw it.</text>
+</g>
+</svg>

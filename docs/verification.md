@@ -1,5 +1,52 @@
 # Verify Aayo
 
+## Rider HTTPS and live frames · 27 December 2026
+
+The [iteration report](benchmarks/iterations.md) includes the three TLS
+paths, dropped slots, feed checks and repeat commands. The local build
+passed 235 tests with 93,577 assertions, both schedule sweeps (43,472 pilot and 43,890 practice
+journeys), TypeScript, Biome, geography and the bundled catalogue check.
+Two 167-entry offline manifests matched their files. The static preview
+passed at 390 and 1280 pixels under `/aayo/`. The four browser
+projects exercised a name-only update while search was open. The
+[proxy smoke test](../tools/mtls-smoke.py) passed with both Caddy and
+nginx on the rider site, including the compiled GPS worker and the
+generated Python gRPC client. Certificates here are disposable.
+
+On the [published preview](https://shreyam1008.github.io/aayo/), all
+202 served files matched the build. A Chromium check timed out waiting
+for the first B21 marker to move a full pixel in 18 seconds. At this zoom,
+a vehicle can travel tens of metres between updates and still move less
+than a pixel. A second check tracked vehicle IDs, capture times, route
+distance and screen coordinates together. At 390 px, two vehicles moved
+33 and 50 metres in ten seconds (0.42 and 0.56 px). At 1280 px, three
+visible vehicles advanced. Both sizes passed English and Nepali navigation,
+all 169 offline downloads including the manifest and catalogue, a saved
+trip in a new offline tab and the fare table. These are simulated positions.
+
+The separate worker load test delivered 4,500 reads and all 307 devices
+advanced. The 530-device rehearsal accepted 4,770 reports, verified the
+online backup and recovered all final positions and senders after restart
+and restore. The Linux portable demo passed the Chromium walkthrough
+with 196 embedded files, including Nepali trip planning and pairing.
+
+Run `bun run capacity:replay --refresh` for 155 comparisons with the
+ordered SQL query and `bun run capacity:replay --receivers` for missed,
+inaccurate, stale, duplicate and jumping fixes. Charts can be regenerated
+from the reviewed table with `python3 tools/benchmarks/charts.py`.
+The [series runner](benchmarks/iterations.md#how-to-read-the-evidence)
+checks the requested workload, limits, expected counts, guest responses,
+SQLite audit and, when enabled, the cache and connection counters.
+The launcher rejected 61 invalid argument combinations and six invalid
+pool selections before starting the trial. The driver checks also rejected
+45 deliberately altered workload reports and 12 incorrect cache counters
+or byte totals. The [bandwidth calculator](../tools/benchmarks/bandwidth.py)
+was checked at 2,640 combinations including no arrivals and links too
+small even with a perfect cache. All 27 charts rendered in Chromium.
+`python3 tools/benchmarks/charts.py --check` compares the figures with
+the published data without running a load test. The [115 timed trials](benchmarks/iterations.md#how-to-read-the-evidence)
+include all nine runs that missed scheduled work after warmup.
+
 ## GPS sender comparison · 27 December 2026
 
 [All six checks on `e059a9b`](https://github.com/shreeyam-01/GPS_with_database/actions/runs/51969240283)
@@ -346,6 +393,8 @@ still require a desktop test.
 | [Live rehearsal](simulation.md#rehearse-the-compiled-live-server) | Registers 530 independent test devices on all 42 routes, sends reports over HTTP for six cycles and tests an online backup, restart and restore. The server's simulator is off. |
 | [Optional capacity trial](capacity.md) | On Linux with systemd user services, `bun run capacity 10 300` starts a disposable live server and measures independent rider refreshes and device uploads. The [driver](../tools/capacity.ts) checks freshness, final stored timestamps and SQLite integrity. `bun run capacity:replay` compares WAL with in-memory storage and checks lossless feed reconstruction. |
 | [Recovery with arrivals](capacity.md#fleet-edits-during-guest-arrivals) | With Caddy and OpenSSL installed, `bun run capacity 1000 300 https-recovery` checks that a rename reaches returning riders and new guests. It counts full responses, the extra page traffic and subsequent incremental reads through the proxy. |
+| [Rider HTTPS](deployment.md#nginx-for-riders) | Add nginx with HTTP/2 to `PATH`. Run `bun run smoke:mtls --nginx` and `bun run smoke:grpc --nginx` with the GPS prerequisites. Check the served certificate through reload and rollback, session continuity, HTTP/2 negotiation, request limits, log fields and hardware isolation. |
+| [Same-route rename](architecture.md#caching-and-drawing) | Compare `bun run capacity 1000 300 https-recovery 500 --nginx` with `bun run capacity 1000 300 https-rename 500 --nginx`. Check the new name, count all 1,000 first-cycle reads and require 980 name updates on the second run. |
 | [Shared link](capacity.md#limiting-outbound-traffic) | Append `500` or `1000` to the recovery command to pace encrypted responses across the whole local test. Check the first five seconds separately from the full run. Compare `https-recovery` with [the same load after static caching](capacity.md#serving-immutable-assets-elsewhere) using `https-offload`. |
 | [Fault and storage replays](../tools/capacity-replay.ts) | `bun run capacity:replay --receivers` checks the last accepted capture through drift, gaps, retries and rejected reports. `--checkpoints` compares three WAL thresholds twice and requires equal final fleets and section sample counts. |
 | [Browser journeys](../e2e) | Starts the compiled demo at `127.0.0.1:32921` with in-memory SQLite and 600 simulated units. Exercises the map, boarding and transfers, nearby stops, account sync, the operator, sender pairing, encrypted suggestions and recovery from incomplete feeds. |

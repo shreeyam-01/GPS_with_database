@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="597" viewBox="0 0 880 597">
+<title id="title">Ten slots left at 50,000 GPS devices</title>
+<desc id="desc">1,000 riders · 200 GET/s · staggered GPS uploads · direct HTTP with gzip · 20 seconds. Original full JSON at startup. 2,000 GPS: 200 POST/s, 29.67 Mbit/s, 7.65% CPU, 127.30 MiB peak, 5 of 512 jobs at startup. 10,000 GPS: 1,000 POST/s, 137.58 Mbit/s, 16.65% CPU, 222.48 MiB peak, 32 of 512 jobs at startup. 40,000 GPS: 4,000 POST/s, 520.23 Mbit/s, 34.45% CPU, 669.11 MiB peak, 393 of 512 jobs at startup. 50,000 GPS: Stopped during warmup · 21 missed slots, 512 startup jobs. Compact full fleet at startup · same reporting interval. 2,000 GPS: 200 POST/s, 29.73 Mbit/s, 10.05% CPU, 134.11 MiB peak, 3 of 512 jobs at startup. 10,000 GPS: 1,000 POST/s, 137.37 Mbit/s, 16.90% CPU, 214.43 MiB peak, 29 of 512 jobs at startup. 40,000 GPS: 4,000 POST/s, 519.64 Mbit/s, 34.90% CPU, 630.50 MiB peak, 261 of 512 jobs at startup. 50,000 GPS: 5,000 POST/s, 644.86 Mbit/s, 41.60% CPU, 929.42 MiB peak, 502 of 512 jobs at startup. CPU: Bun + SQLite (100% = one core). Peak memory includes the load generator.</desc>
+<rect width="880" height="597" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   GPS · LOAD TEST</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">26 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">Ten slots left at 50,000 GPS devices</text>
+<text x="32" y="113" fill="#465b60" font-size="19">1,000 riders · 200 GET/s · staggered GPS uploads · direct HTTP with gzip · 20 seconds</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="109" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">GPS</text>
+<text x="214" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">POST/s</text>
+<text x="417" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Bodies · Mbit/s</text>
+<text x="512" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">CPU %</text>
+<text x="622" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Peak MiB</text>
+<text x="848" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Startup peak / 512</text>
+<rect x="22" y="178" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="201" fill="#145942" font-size="18" font-weight="bold">Original full JSON at startup</text>
+<text x="109" y="235" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">2,000</text>
+<text x="214" y="235" fill="#152439" font-size="18" text-anchor="end">200</text>
+<text x="417" y="235" fill="#152439" font-size="18" text-anchor="end">29.67</text>
+<text x="512" y="235" fill="#152439" font-size="18" text-anchor="end">7.65</text>
+<text x="622" y="235" fill="#152439" font-size="18" text-anchor="end">127.30</text>
+<rect x="240" y="223" width="4.408" height="12" fill="#0b777b"/>
+<rect x="650" y="223" width="145.000" height="12" fill="#dfe6e1"/>
+<rect x="650" y="223" width="1.416" height="12" fill="#145942"/>
+<text x="848" y="235" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">5</text>
+<text x="109" y="269" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">10,000</text>
+<text x="214" y="269" fill="#152439" font-size="18" text-anchor="end">1,000</text>
+<text x="417" y="269" fill="#152439" font-size="18" text-anchor="end">137.58</text>
+<text x="512" y="269" fill="#152439" font-size="18" text-anchor="end">16.65</text>
+<text x="622" y="269" fill="#152439" font-size="18" text-anchor="end">222.48</text>
+<rect x="240" y="257" width="20.440" height="12" fill="#0b777b"/>
+<rect x="650" y="257" width="145.000" height="12" fill="#dfe6e1"/>
+<rect x="650" y="257" width="9.062" height="12" fill="#145942"/>
+<text x="848" y="269" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">32</text>
+<text x="109" y="303" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">40,000</text>
+<text x="214" y="303" fill="#152439" font-size="18" text-anchor="end">4,000</text>
+<text x="417" y="303" fill="#152439" font-size="18" text-anchor="end">520.23</text>
+<text x="512" y="303" fill="#152439" font-size="18" text-anchor="end">34.45</text>
+<text x="622" y="303" fill="#152439" font-size="18" text-anchor="end">669.11</text>
+<rect x="240" y="291" width="77.291" height="12" fill="#0b777b"/>
+<rect x="650" y="291" width="145.000" height="12" fill="#dfe6e1"/>
+<rect x="650" y="291" width="111.299" height="12" fill="#145942"/>
+<text x="848" y="303" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">393</text>
+<text x="109" y="337" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">50,000</text>
+<text x="155" y="337" fill="#a03521" font-size="18" font-weight="bold">Stopped during warmup · 21 missed slots</text>
+<rect x="650" y="325" width="145.000" height="12" fill="#dfe6e1"/>
+<rect x="650" y="325" width="145.000" height="12" fill="#a03521"/>
+<text x="848" y="337" fill="#a03521" font-size="18" font-weight="bold" text-anchor="end">512</text>
+<rect x="22" y="360" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="383" fill="#145942" font-size="18" font-weight="bold">Compact full fleet at startup · same reporting interval</text>
+<text x="109" y="417" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">2,000</text>
+<text x="214" y="417" fill="#152439" font-size="18" text-anchor="end">200</text>
+<text x="417" y="417" fill="#152439" font-size="18" text-anchor="end">29.73</text>
+<text x="512" y="417" fill="#152439" font-size="18" text-anchor="end">10.05</text>
+<text x="622" y="417" fill="#152439" font-size="18" text-anchor="end">134.11</text>
+<rect x="240" y="405" width="4.417" height="12" fill="#0b777b"/>
+<rect x="650" y="405" width="145.000" height="12" fill="#dfe6e1"/>
+<rect x="650" y="405" width="0.850" height="12" fill="#145942"/>
+<text x="848" y="417" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">3</text>
+<text x="109" y="451" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">10,000</text>
+<text x="214" y="451" fill="#152439" font-size="18" text-anchor="end">1,000</text>
+<text x="417" y="451" fill="#152439" font-size="18" text-anchor="end">137.37</text>
+<text x="512" y="451" fill="#152439" font-size="18" text-anchor="end">16.90</text>
+<text x="622" y="451" fill="#152439" font-size="18" text-anchor="end">214.43</text>
+<rect x="240" y="439" width="20.409" height="12" fill="#0b777b"/>
+<rect x="650" y="439" width="145.000" height="12" fill="#dfe6e1"/>
+<rect x="650" y="439" width="8.213" height="12" fill="#145942"/>
+<text x="848" y="451" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">29</text>
+<text x="109" y="485" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">40,000</text>
+<text x="214" y="485" fill="#152439" font-size="18" text-anchor="end">4,000</text>
+<text x="417" y="485" fill="#152439" font-size="18" text-anchor="end">519.64</text>
+<text x="512" y="485" fill="#152439" font-size="18" text-anchor="end">34.90</text>
+<text x="622" y="485" fill="#152439" font-size="18" text-anchor="end">630.50</text>
+<rect x="240" y="473" width="77.204" height="12" fill="#0b777b"/>
+<rect x="650" y="473" width="145.000" height="12" fill="#dfe6e1"/>
+<rect x="650" y="473" width="73.916" height="12" fill="#145942"/>
+<text x="848" y="485" fill="#145942" font-size="18" font-weight="bold" text-anchor="end">261</text>
+<text x="109" y="519" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">50,000</text>
+<text x="214" y="519" fill="#152439" font-size="18" text-anchor="end">5,000</text>
+<text x="417" y="519" fill="#152439" font-size="18" text-anchor="end">644.86</text>
+<text x="512" y="519" fill="#152439" font-size="18" text-anchor="end">41.60</text>
+<text x="622" y="519" fill="#152439" font-size="18" text-anchor="end">929.42</text>
+<rect x="240" y="507" width="95.808" height="12" fill="#0b777b"/>
+<rect x="650" y="507" width="145.000" height="12" fill="#dfe6e1"/>
+<rect x="650" y="507" width="142.168" height="12" fill="#984c0b"/>
+<text x="848" y="519" fill="#984c0b" font-size="18" font-weight="bold" text-anchor="end">502</text>
+<rect x="32" y="543" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="573" fill="#465b60" font-size="18">CPU: Bun + SQLite (100% = one core). Peak memory includes the load generator.</text>
+</g>
+</svg>

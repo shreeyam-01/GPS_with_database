@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="493" viewBox="0 0 880 493">
+<title id="title">The proxy used the most CPU</title>
+<desc id="desc">300 moving GPS streams · same Bun server · same 96-request pool · 20 seconds. 60,000 riders · 12,000 GET/s. Caddy, Proxy CPU %: 104.65. Caddy, Group CPU %: 152.36. Caddy, GET p95 · ms: 0.88. nginx + GPS Caddy, Proxy CPU %: 18.85. nginx + GPS Caddy, Group CPU %: 59.96. nginx + GPS Caddy, GET p95 · ms: 0.69. 120,000 riders · 24,000 GET/s. Caddy, Proxy CPU %: 175.93. Caddy, Group CPU %: 251.17. Caddy, GET p95 · ms: 1.27. nginx + GPS Caddy, Proxy CPU %: 31.05. nginx + GPS Caddy, Group CPU %: 99.25. nginx + GPS Caddy, GET p95 · ms: 0.65. 100% = one core. Group includes Bun, SQLite, both proxy roles and the generator.</desc>
+<rect width="880" height="493" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   RIDER HTTPS</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">27 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">The proxy used the most CPU</text>
+<text x="32" y="113" fill="#465b60" font-size="19">300 moving GPS streams · same Bun server · same 96-request pool · 20 seconds</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="248" y="164" fill="#465b60" font-size="18" font-weight="bold">Proxy CPU %</text>
+<text x="448" y="164" fill="#465b60" font-size="18" font-weight="bold">Group CPU %</text>
+<text x="648" y="164" fill="#465b60" font-size="18" font-weight="bold">GET p95 · ms</text>
+<rect x="22" y="178" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="201" fill="#145942" font-size="18" font-weight="bold">60,000 riders · 12,000 GET/s</text>
+<text x="32" y="241" fill="#152439" font-size="19">Caddy</text>
+<rect x="248" y="229" width="60.464" height="12" fill="#145942"/>
+<text x="432" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">104.65</text>
+<rect x="448" y="229" width="60.944" height="12" fill="#0b777b"/>
+<text x="632" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">152.36</text>
+<rect x="648" y="229" width="70.400" height="12" fill="#984c0b"/>
+<text x="832" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.88</text>
+<text x="32" y="281" fill="#152439" font-size="19">nginx + GPS Caddy</text>
+<rect x="248" y="269" width="10.891" height="12" fill="#145942"/>
+<text x="432" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">18.85</text>
+<rect x="448" y="269" width="23.984" height="12" fill="#0b777b"/>
+<text x="632" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">59.96</text>
+<rect x="648" y="269" width="55.200" height="12" fill="#984c0b"/>
+<text x="832" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.69</text>
+<rect x="22" y="308" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="331" fill="#145942" font-size="18" font-weight="bold">120,000 riders · 24,000 GET/s</text>
+<text x="32" y="371" fill="#152439" font-size="19">Caddy</text>
+<rect x="248" y="359" width="101.648" height="12" fill="#145942"/>
+<text x="432" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">175.93</text>
+<rect x="448" y="359" width="100.468" height="12" fill="#0b777b"/>
+<text x="632" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">251.17</text>
+<rect x="648" y="359" width="101.600" height="12" fill="#984c0b"/>
+<text x="832" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1.27</text>
+<text x="32" y="411" fill="#152439" font-size="19">nginx + GPS Caddy</text>
+<rect x="248" y="399" width="17.940" height="12" fill="#145942"/>
+<text x="432" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">31.05</text>
+<rect x="448" y="399" width="39.700" height="12" fill="#0b777b"/>
+<text x="632" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">99.25</text>
+<rect x="648" y="399" width="52.000" height="12" fill="#984c0b"/>
+<text x="832" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.65</text>
+<rect x="32" y="439" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="469" fill="#465b60" font-size="18">100% = one core. Group includes Bun, SQLite, both proxy roles and the generator.</text>
+</g>
+</svg>

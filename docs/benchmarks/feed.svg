@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="533" viewBox="0 0 880 533">
+<title id="title">A full fleet once, then only the changes</title>
+<desc id="desc">Mean bytes · gzip level 4 · 60 frames after five minutes of simulated traffic. First visit or expired cursor · complete fleet. Original JSON, 300 GPS devices: 14,023. Original JSON, 2,000 GPS devices: 79,807. Compact columns, 300 GPS devices: 9,725. Compact columns, 2,000 GPS devices: 51,159. Returning rider · five seconds since the last refresh. First update format, 300 GPS devices: 5,054. First update format, 2,000 GPS devices: 27,529. Movement columns, 300 GPS devices: 3,717. Movement columns, 2,000 GPS devices: 18,419. + Section changes, 300 GPS devices: 3,244. + Section changes, 2,000 GPS devices: 17,585. Bars scale to each fleet’s original JSON. Every version restored the same public data.</desc>
+<rect width="880" height="533" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   FEED REPLAY</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">26 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">A full fleet once, then only the changes</text>
+<text x="32" y="113" fill="#465b60" font-size="19">Mean bytes · gzip level 4 · 60 frames after five minutes of simulated traffic</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="248" y="164" fill="#465b60" font-size="18" font-weight="bold">300 GPS devices</text>
+<text x="548" y="164" fill="#465b60" font-size="18" font-weight="bold">2,000 GPS devices</text>
+<rect x="22" y="178" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="201" fill="#145942" font-size="18" font-weight="bold">First visit or expired cursor · complete fleet</text>
+<text x="32" y="241" fill="#152439" font-size="19">Original JSON</text>
+<rect x="248" y="229" width="204.000" height="12" fill="#145942"/>
+<text x="532" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">14,023</text>
+<rect x="548" y="229" width="204.000" height="12" fill="#0b777b"/>
+<text x="832" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">79,807</text>
+<text x="32" y="281" fill="#152439" font-size="19">Compact columns</text>
+<rect x="248" y="269" width="141.475" height="12" fill="#145942"/>
+<text x="532" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">9,725</text>
+<rect x="548" y="269" width="130.771" height="12" fill="#0b777b"/>
+<text x="832" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">51,159</text>
+<rect x="22" y="308" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="331" fill="#145942" font-size="18" font-weight="bold">Returning rider · five seconds since the last refresh</text>
+<text x="32" y="371" fill="#152439" font-size="19">First update format</text>
+<rect x="248" y="359" width="73.523" height="12" fill="#145942"/>
+<text x="532" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">5,054</text>
+<rect x="548" y="359" width="70.369" height="12" fill="#0b777b"/>
+<text x="832" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">27,529</text>
+<text x="32" y="411" fill="#152439" font-size="19">Movement columns</text>
+<rect x="248" y="399" width="54.073" height="12" fill="#145942"/>
+<text x="532" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">3,717</text>
+<rect x="548" y="399" width="47.082" height="12" fill="#0b777b"/>
+<text x="832" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">18,419</text>
+<text x="32" y="451" fill="#152439" font-size="19">+ Section changes</text>
+<rect x="248" y="439" width="47.192" height="12" fill="#145942"/>
+<text x="532" y="451" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">3,244</text>
+<rect x="548" y="439" width="44.950" height="12" fill="#0b777b"/>
+<text x="832" y="451" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">17,585</text>
+<rect x="32" y="479" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="509" fill="#465b60" font-size="18">Bars scale to each fleet’s original JSON. Every version restored the same public data.</text>
+</g>
+</svg>

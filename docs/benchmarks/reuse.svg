@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="623" viewBox="0 0 880 623">
+<title id="title">Fewer connections at the same polling rate</title>
+<desc id="desc">nginx · 300 moving GPS devices · 96 health requests · 5 s of initial fleets · 20 s of updates. 60,000 readers · 12,000 GET/s. Limit 96, Connections: 106. Limit 96, Slowest GET · ms: 4.57. Limit 96, Peak jobs: 74. Limit 64, Connections: 64. Limit 64, Slowest GET · ms: 7.74. Limit 64, Peak jobs: 103. 120,000 readers · 24,000 GET/s. Limit 96, Connections: 702. Limit 96, Slowest GET · ms: 22.65. Limit 96, Peak jobs: 263. Limit 64, Connections: 64. Limit 64, Slowest GET · ms: 6.74. Limit 64, Peak jobs: 171. 160,000 readers · 32,000 GET/s. Limit 96, Connections: 2,169. Limit 96, Slowest GET · ms: 38.60. Limit 96, Peak jobs: 367. Limit 64, Connections: 64. Limit 64, Slowest GET · ms: 9.36. Limit 64, Peak jobs: 328. Connections include startup. GETs and jobs cover the timed phase. All six trials passed.</desc>
+<rect width="880" height="623" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   LOAD GENERATOR</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">27 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">Fewer connections at the same polling rate</text>
+<text x="32" y="113" fill="#465b60" font-size="19">nginx · 300 moving GPS devices · 96 health requests · 5 s of initial fleets · 20 s of updates</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="248" y="164" fill="#465b60" font-size="18" font-weight="bold">Connections</text>
+<text x="448" y="164" fill="#465b60" font-size="18" font-weight="bold">Slowest GET · ms</text>
+<text x="648" y="164" fill="#465b60" font-size="18" font-weight="bold">Peak jobs</text>
+<rect x="22" y="178" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="201" fill="#145942" font-size="18" font-weight="bold">60,000 readers · 12,000 GET/s</text>
+<text x="32" y="241" fill="#152439" font-size="19">Limit 96</text>
+<rect x="248" y="229" width="5.011" height="12" fill="#145942"/>
+<text x="432" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">106</text>
+<rect x="448" y="229" width="11.882" height="12" fill="#0b777b"/>
+<text x="632" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">4.57</text>
+<rect x="648" y="229" width="15.031" height="12" fill="#984c0b"/>
+<text x="832" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">74</text>
+<text x="32" y="281" fill="#152439" font-size="19">Limit 64</text>
+<rect x="248" y="269" width="3.025" height="12" fill="#145942"/>
+<text x="432" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">64</text>
+<rect x="448" y="269" width="20.124" height="12" fill="#0b777b"/>
+<text x="632" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">7.74</text>
+<rect x="648" y="269" width="20.922" height="12" fill="#984c0b"/>
+<text x="832" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">103</text>
+<rect x="22" y="308" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="331" fill="#145942" font-size="18" font-weight="bold">120,000 readers · 24,000 GET/s</text>
+<text x="32" y="371" fill="#152439" font-size="19">Limit 96</text>
+<rect x="248" y="359" width="33.185" height="12" fill="#145942"/>
+<text x="432" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">702</text>
+<rect x="448" y="359" width="58.890" height="12" fill="#0b777b"/>
+<text x="632" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">22.65</text>
+<rect x="648" y="359" width="53.422" height="12" fill="#984c0b"/>
+<text x="832" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">263</text>
+<text x="32" y="411" fill="#152439" font-size="19">Limit 64</text>
+<rect x="248" y="399" width="3.025" height="12" fill="#145942"/>
+<text x="432" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">64</text>
+<rect x="448" y="399" width="17.524" height="12" fill="#0b777b"/>
+<text x="632" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">6.74</text>
+<rect x="648" y="399" width="34.734" height="12" fill="#984c0b"/>
+<text x="832" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">171</text>
+<rect x="22" y="438" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="461" fill="#145942" font-size="18" font-weight="bold">160,000 readers · 32,000 GET/s</text>
+<text x="32" y="501" fill="#152439" font-size="19">Limit 96</text>
+<rect x="248" y="489" width="102.535" height="12" fill="#145942"/>
+<text x="432" y="501" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">2,169</text>
+<rect x="448" y="489" width="100.360" height="12" fill="#0b777b"/>
+<text x="632" y="501" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">38.60</text>
+<rect x="648" y="489" width="74.547" height="12" fill="#984c0b"/>
+<text x="832" y="501" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">367</text>
+<text x="32" y="541" fill="#152439" font-size="19">Limit 64</text>
+<rect x="248" y="529" width="3.025" height="12" fill="#145942"/>
+<text x="432" y="541" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">64</text>
+<rect x="448" y="529" width="24.336" height="12" fill="#0b777b"/>
+<text x="632" y="541" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">9.36</text>
+<rect x="648" y="529" width="66.625" height="12" fill="#984c0b"/>
+<text x="832" y="541" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">328</text>
+<rect x="32" y="569" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="599" fill="#465b60" font-size="18">Connections include startup. GETs and jobs cover the timed phase. All six trials passed.</text>
+</g>
+</svg>

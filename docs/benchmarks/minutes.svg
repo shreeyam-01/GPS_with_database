@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="907" viewBox="0 0 880 907">
+<title id="title">Did all twelve updates reach each rider?</title>
+<desc id="desc">60 s scheduled · verified HTTPS and streaming GPS · 512 pending jobs maximum. nginx · 96 active requests allowed. 60,000 riders: 720,000 of 720,000 reads; 0 missed slots. 60,000 riders: 720,000 of 720,000 reads; 0 missed slots. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 120,000 riders: 440,542 of 1,440,000 reads; 21 missed slots. 160,000 riders: 7,122 of 1,920,000 reads; 21 missed slots. Direct Bun TLS · 96 active requests allowed. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 160,000 riders: 1,920,000 of 1,920,000 reads; 0 missed slots. nginx · 64 active requests allowed. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 160,000 riders: 1,920,000 of 1,920,000 reads; 0 missed slots. 160,000 riders: 1,920,000 of 1,920,000 reads; 0 missed slots. A failed trial stops early. Only overdue or rejected jobs count as missed slots.</desc>
+<rect width="880" height="907" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   REPEAT TRIALS · 300 GPS</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">27 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">Did all twelve updates reach each rider?</text>
+<text x="32" y="113" fill="#465b60" font-size="19">60 s scheduled · verified HTTPS and streaming GPS · 512 pending jobs maximum</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="130" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Riders</text>
+<text x="251" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">CPU %</text>
+<text x="377" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Peak MiB</text>
+<text x="648" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Reads / offered</text>
+<text x="751" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Jobs</text>
+<text x="848" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Missed</text>
+<rect x="22" y="179" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="202" fill="#145942" font-size="18" font-weight="bold">nginx · 96 active requests allowed</text>
+<text x="130" y="242" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">60,000</text>
+<text x="251" y="242" fill="#152439" font-size="19" text-anchor="end">58.04</text>
+<text x="377" y="242" fill="#152439" font-size="19" text-anchor="end">208.29</text>
+<rect x="403" y="230" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="230" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="242" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">720,000</text>
+<text x="751" y="242" fill="#152439" font-size="19" text-anchor="end">165</text>
+<text x="848" y="242" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="282" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">60,000</text>
+<text x="251" y="282" fill="#152439" font-size="19" text-anchor="end">58.16</text>
+<text x="377" y="282" fill="#152439" font-size="19" text-anchor="end">204.9</text>
+<rect x="403" y="270" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="270" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="282" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">720,000</text>
+<text x="751" y="282" fill="#152439" font-size="19" text-anchor="end">158</text>
+<text x="848" y="282" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="322" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">120,000</text>
+<text x="251" y="322" fill="#152439" font-size="19" text-anchor="end">101.29</text>
+<text x="377" y="322" fill="#152439" font-size="19" text-anchor="end">271.78</text>
+<rect x="403" y="310" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="310" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="322" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">1,440,000</text>
+<text x="751" y="322" fill="#152439" font-size="19" text-anchor="end">318</text>
+<text x="848" y="322" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="362" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">120,000</text>
+<text x="251" y="362" fill="#152439" font-size="19" text-anchor="end">—</text>
+<text x="377" y="362" fill="#152439" font-size="19" text-anchor="end">261.6</text>
+<rect x="403" y="350" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="350" width="39.465" height="12" fill="#a03521"/>
+<text x="648" y="362" fill="#a03521" font-size="19" font-weight="bold" text-anchor="end">440,542</text>
+<text x="751" y="362" fill="#152439" font-size="19" text-anchor="end">512</text>
+<text x="848" y="362" fill="#a03521" font-size="19" font-weight="bold" text-anchor="end">21</text>
+<text x="130" y="402" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">160,000</text>
+<text x="251" y="402" fill="#152439" font-size="19" text-anchor="end">—</text>
+<text x="377" y="402" fill="#152439" font-size="19" text-anchor="end">279.73</text>
+<rect x="403" y="390" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="390" width="0.479" height="12" fill="#a03521"/>
+<text x="648" y="402" fill="#a03521" font-size="19" font-weight="bold" text-anchor="end">7,122</text>
+<text x="751" y="402" fill="#152439" font-size="19" text-anchor="end">512</text>
+<text x="848" y="402" fill="#a03521" font-size="19" font-weight="bold" text-anchor="end">21</text>
+<rect x="22" y="429" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="452" fill="#145942" font-size="18" font-weight="bold">Direct Bun TLS · 96 active requests allowed</text>
+<text x="130" y="492" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">120,000</text>
+<text x="251" y="492" fill="#152439" font-size="19" text-anchor="end">76.36</text>
+<text x="377" y="492" fill="#152439" font-size="19" text-anchor="end">246.76</text>
+<rect x="403" y="480" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="480" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="492" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">1,440,000</text>
+<text x="751" y="492" fill="#152439" font-size="19" text-anchor="end">359</text>
+<text x="848" y="492" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="532" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">120,000</text>
+<text x="251" y="532" fill="#152439" font-size="19" text-anchor="end">69.42</text>
+<text x="377" y="532" fill="#152439" font-size="19" text-anchor="end">249.21</text>
+<rect x="403" y="520" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="520" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="532" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">1,440,000</text>
+<text x="751" y="532" fill="#152439" font-size="19" text-anchor="end">312</text>
+<text x="848" y="532" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="572" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">160,000</text>
+<text x="251" y="572" fill="#152439" font-size="19" text-anchor="end">96.39</text>
+<text x="377" y="572" fill="#152439" font-size="19" text-anchor="end">286.89</text>
+<rect x="403" y="560" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="560" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="572" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">1,920,000</text>
+<text x="751" y="572" fill="#152439" font-size="19" text-anchor="end">429</text>
+<text x="848" y="572" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<rect x="22" y="599" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="622" fill="#145942" font-size="18" font-weight="bold">nginx · 64 active requests allowed</text>
+<text x="130" y="662" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">120,000</text>
+<text x="251" y="662" fill="#152439" font-size="19" text-anchor="end">95.08</text>
+<text x="377" y="662" fill="#152439" font-size="19" text-anchor="end">257.35</text>
+<rect x="403" y="650" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="650" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="662" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">1,440,000</text>
+<text x="751" y="662" fill="#152439" font-size="19" text-anchor="end">323</text>
+<text x="848" y="662" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="702" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">120,000</text>
+<text x="251" y="702" fill="#152439" font-size="19" text-anchor="end">97.73</text>
+<text x="377" y="702" fill="#152439" font-size="19" text-anchor="end">247.53</text>
+<rect x="403" y="690" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="690" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="702" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">1,440,000</text>
+<text x="751" y="702" fill="#152439" font-size="19" text-anchor="end">312</text>
+<text x="848" y="702" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="742" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">160,000</text>
+<text x="251" y="742" fill="#152439" font-size="19" text-anchor="end">124.99</text>
+<text x="377" y="742" fill="#152439" font-size="19" text-anchor="end">304.51</text>
+<rect x="403" y="730" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="730" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="742" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">1,920,000</text>
+<text x="751" y="742" fill="#152439" font-size="19" text-anchor="end">467</text>
+<text x="848" y="742" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="782" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">160,000</text>
+<text x="251" y="782" fill="#152439" font-size="19" text-anchor="end">127.93</text>
+<text x="377" y="782" fill="#152439" font-size="19" text-anchor="end">285.14</text>
+<rect x="403" y="770" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="770" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="782" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">1,920,000</text>
+<text x="751" y="782" fill="#152439" font-size="19" text-anchor="end">374</text>
+<text x="848" y="782" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="32" y="832" fill="#465b60" font-size="18">Bar = completed fraction. Jobs = peak outstanding during timing. CPU covers full minutes.</text>
+<rect x="32" y="853" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="883" fill="#465b60" font-size="18">A failed trial stops early. Only overdue or rejected jobs count as missed slots.</text>
+</g>
+</svg>
