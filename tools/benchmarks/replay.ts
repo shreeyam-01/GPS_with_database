@@ -195,7 +195,7 @@ function receivers(
   return { send, verify, counts };
 }
 
-async function frames(size: number, radio = false) {
+async function frames(size: number, radio = false, fixture?: string) {
   using db = openDatabase(":memory:", true);
   const store = new FleetStore(db, network);
   let time = epoch;
@@ -250,6 +250,21 @@ async function frames(size: number, radio = false) {
       check(isDeepStrictEqual(JSON.parse(JSON.stringify(restored)), reference), "Feed mismatch.");
     const cursor = feedCursor(response.headers);
     check(cursor, "Replay did not receive a supported cursor.");
+    if (fixture && k === 61) {
+      // Save a single verified delta for both loopback HTTP implementations.
+      // Compress once outside the measured processes, independent of timing.
+      const request = {
+        ...feedHeaders(previous?.cursor),
+        "Accept-Encoding": "gzip, deflate, br, zstd",
+      };
+      const headers = Object.fromEntries(response.headers);
+      headers["content-encoding"] = "br";
+      const body = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } });
+      check(brotliDecompressSync(body).equals(bytes), "Fixed frame mismatch.");
+      await Bun.write(fixture, JSON.stringify({ request, headers, body: body.toString("base64") }));
+      console.log(JSON.stringify({ fixture, size, jsonBytes: bytes.length, brBytes: body.length }));
+      return;
+    }
     previous = { ...snapshot, cursor };
     if (k <= 60) continue;
     sample("buildUs", (decoded - start) * 1000);
@@ -339,15 +354,19 @@ if (!process.env.AAYO_CAPACITY) {
   const option = Bun.argv.slice(2);
   if (
     option.length > 1 ||
-    (option.length && !["--checkpoints", "--receivers", "--refresh"].includes(option[0]))
+    (option.length && !["--checkpoints", "--receivers", "--refresh", "--frame"].includes(option[0]))
   ) {
-    console.error("Usage: bun run capacity:replay [--checkpoints|--receivers|--refresh]");
+    console.error("Usage: bun run capacity:replay [--checkpoints|--receivers|--refresh|--frame]");
     process.exit(1);
   }
   await bounded(import.meta.path, option[0]?.slice(2) ?? "replay");
 }
 await isolated("capacity", async (dir) => {
   budget();
+  if (process.env.AAYO_CAPACITY === "frame") {
+    await frames(300, false, join(dir, "..", "frame.json"));
+    return;
+  }
   if (process.env.AAYO_CAPACITY === "refresh") {
     for (const size of [300, 2000, 10000, 40000, 50000]) await refresh(size);
     return;

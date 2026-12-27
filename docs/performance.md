@@ -1,7 +1,7 @@
 # Aayo performance
 
-[Project home](../README.md) · [All 27 charts](benchmarks/README.md#chart-index) ·
-[Trial data](benchmarks/trials.csv) · [Independent connections](benchmarks/connections.csv) ·
+[Project home](../README.md) · [All 28 charts](benchmarks/README.md#chart-index) ·
+[One-proxy data](benchmarks/single-proxy.csv) · [Earlier trials](benchmarks/trials.csv) · [Independent connections](benchmarks/connections.csv) ·
 [Repeat the measurements](#repeat-the-measurements)
 
 With 2,000 vehicles, a smaller feed cut the median refresh request from
@@ -11,9 +11,11 @@ Two other limits showed up as we added riders: the test client's queue
 filled during short stalls, and new visitors needed much more bandwidth
 than returning riders.
 
-The highest repeated local rate was **32,000 rider reads/s plus 30 GPS
-reports/s for one minute, twice**. A different test saturated a 500 Mbit/s
-link at just **4,000 scheduled reads/s**. That test included a fleet edit
+The [highest repeated local rate](benchmarks/nginx.md#sustained-rider-rates)
+was **34,000 rider reads/s plus 30 GPS reports/s** in four one-minute
+runs with a single nginx service and two with Caddy handling GPS.
+A different test saturated a 500 Mbit/s link at just **4,000 scheduled
+reads/s**. That test included a fleet edit
 and 80 new visitors per second downloading the site.
 
 | Question | Evidence |
@@ -75,7 +77,21 @@ The mean rate for response bodies was 744–745 Mbit/s during timing and
 The [CPU breakdown](capacity.md#what-ran-inside-the-8-gib-limit) separates
 the application, proxies and generator.
 
-![Minute trials: nginx completed both 160,000-rider runs at the 64-request limit. Earlier attempts at 96 requests missed work.](benchmarks/minutes.svg)
+With [one nginx service and fewer allocations in the generator](benchmarks/nginx.md#sustained-rider-rates),
+each of four 170,000-rider minutes delivered **2,040,000 updates and 1,800
+receipts**. That is 6.25% more reads at the same GPS rate. The application
+binary stayed the same. Each run used 64 rider sockets, 1.22–1.36 cores
+and 220–253 MiB peak. GET p95 was 0.60–0.70 ms, GPS p95 1.17–1.45 ms.
+Startup bodies alone required 1.94–1.96 Gbit/s.
+The split setup passed twice at the same rate with the revised generator.
+The higher measured rate cannot be credited to the proxy change alone.
+
+![Four minutes completed at 170,000 rider schedules with one nginx service and shared timers. The second 180,000-rider minute missed 12 reads.](benchmarks/minutes.svg)
+
+With [2,000 moving trackers](benchmarks/nginx.md#with-2000-moving-trackers)
+and 40,000 rider schedules, two minutes each delivered **480,000 reads and
+12,000 GPS receipts**. Each used 0.76–0.79 cores, 314–322 MiB peak and
+64 shared rider connections. Even steady updates needed about 1.06 Gbit/s.
 
 ### One connection per device
 
@@ -84,10 +100,19 @@ every rider kept an HTTP/2 connection and every tracker its own authenticated
 TLS connection. Riders arrived over 15 seconds and then received three
 more updates. The trackers sent fresh timestamps at fixed positions.
 
-| Riders / trackers | Update p95 | Highest GPS p95 | Peak MiB |
-| --- | ---: | ---: | ---: |
-| 10,000 / 300 | 0.790 ms | 1.782 ms | 1,375 |
-| 6,000 / 2,000 | 1.055 ms | 1.472 ms | 1,349 |
+| Riders / trackers | GPS proxy | Update p95 | Highest GPS p95 | Peak MiB |
+| --- | --- | ---: | ---: | ---: |
+| 10,000 / 300 | Caddy | 0.790 ms | 1.782 ms | 1,375 |
+| 10,000 / 300 | nginx | 0.636 ms | 1.349 ms | 1,434 |
+| 10,000 / 300, repeat | nginx | 0.651 ms | 1.151 ms | 1,360 |
+| 10,000 / 300, repeat | Caddy | 0.788 ms | 1.510 ms | 1,450 |
+| 6,000 / 2,000 | Caddy | 1.055 ms | 1.472 ms | 1,349 |
+| 6,000 / 2,000 | nginx | 0.934 ms | 1.151 ms | 1,271 |
+
+The [one-proxy comparison](benchmarks/nginx.md#individual-connections)
+also recorded a 139 ms update at 10,000 riders. In the reverse-order
+repeat the longest update took 7 ms with nginx and 86 ms with Caddy.
+All scheduled reads completed. Low p95 latency can hide individual pauses.
 
 The higher memory figures include both client processes. These runs used
 gzip, no guest asset downloads and no bandwidth cap. Anonymous riders
@@ -175,7 +200,9 @@ still sends `no-store`.
 when a tracker sent a fix every ten seconds. With 2,000 separate mTLS
 connections, the [Go client](capacity.md#flow-control-on-a-dedicated-tracker)
 exchanged 345 bytes per fix and reply with HTTP/2 JSON, 233 with default
-gRPC streaming and 142 with a fixed receive window. The tuned stream used
+gRPC streaming and 142 with a fixed receive window through Caddy. On
+individual streams nginx sent 35 more bytes per reply, adding about 9 MB
+per tracker over 30 days of continuous reporting. The tuned stream used
 more client memory than JSON. In the [matched sender test](capacity.md#bun-and-go-gps-senders),
 longer IDs brought both Bun and tuned Go to 144 bytes. Both used the same
 Bun server. With 40 ms of delay each way, fresh connections favored JSON:
@@ -223,10 +250,21 @@ delivered 480,000 reads and 600 GPS receipts.
 | nginx | 0.61 | 1.03 | 0.70 ms | 1.44 ms | 211 |
 | Bun TLS | 0.32 | 0.72 | 0.50 ms | 1.51 ms | 212 |
 
-For a busy standalone service, [nginx for riders](deployment.md#nginx-for-riders)
-keeps HTTP/2, request limits, certificate reloads and filtered timing logs.
+For a busy standalone service, [one nginx service](deployment.md#nginx-for-both-sites)
+keeps HTTP/2, request limits, certificate reloads and filtered rider logs.
 The direct TLS control was fastest but omits parts of that setup. Caddy
 can serve both sites where automatic certificate issuance is a priority.
+The [follow-up trials](benchmarks/nginx.md) kept riders on nginx and
+changed the GPS proxy, including mutual TLS and native gRPC.
+At 20,000 rider schedules and 2,000 moving trackers, nginx alone used
+**0.52 cores and 300 MiB peak** compared with **0.62 cores and 379 MiB**
+for the split setup. Both delivered all 240,000 reads and 12,000 receipts
+in one minute. At 10,000 streams, group memory fell by 29–33% in
+two pairs. GPS p99 rose from 7.91 to 8.48 ms in the first comparison
+and fell from 8.74 to 8.50 ms in the second. The [Bun and Go handler test](benchmarks/nginx.md#bun-and-go-serving-the-same-bytes)
+isolated the cost of serving a previously encoded response. At 12,000
+reads/s Bun used 61–64% less handler CPU and Go saved 9–12 MiB of
+resident memory. The test excluded database work and GPS.
 
 One more change was entirely in the **generator**. Bun 1.5.0 keeps 64
 idle connections in this pool. At 160,000 riders, reducing concurrent
@@ -257,7 +295,14 @@ Response latency alone would hide all 188 misses.
 One nginx minute failed only 232 ms into timing. Another had a 0.74 ms
 read p95 yet missed 21 slots. At 40,000 reads/s it takes just 12.8 ms
 to fill an empty 512-job queue. The best 20-second run used **509 slots**.
-That left three free, so we stopped increasing local demand.
+That left three free, so we stopped increasing demand in this round.
+
+The [next 49 trials](benchmarks/single-proxy.csv) included 46 passes
+with 25,924,880 timed reads and 181,640 GPS receipts. The [three failed
+minutes](benchmarks/nginx.md#experiments-that-did-not-justify-a-change)
+missed another 54 slots with zero HTTP errors. At 36,000 reads/s with
+the revised generator, one minute passed and the next missed 12 reads.
+We kept the same queue and timing limits.
 
 **Experiments we set aside:**
 
@@ -339,14 +384,18 @@ Python 3.12+ and the standard library. These commands start no server:
 ```sh
 python3 tools/benchmarks/charts.py --check
 python3 tools/benchmarks/bandwidth.py 18000 300 500 --hits 90
-python3 tools/benchmarks/run.py together --list
+python3 tools/benchmarks/run.py single --list
+python3 tools/benchmarks/run.py shared --list
+python3 tools/benchmarks/run.py fleet --list
+python3 tools/benchmarks/run.py dense --list
+python3 tools/benchmarks/run.py sustained --list
 ```
 
 For a new run, start in the repository root with Bun 1.5.0 and Node.js 24.
 The guarded capacity and replay commands require Linux, cgroup v2, systemd
 user services and **more than 12 GiB available on the host**. The job
-itself is capped at 8 GiB. HTTPS comparisons also need Caddy and OpenSSL;
-the `together` series needs nginx with HTTP/2.
+itself is capped at 8 GiB. The `single` series requires OpenSSL and nginx
+with HTTP/2 and gRPC. The earlier `together` series also requires Caddy.
 
 ```sh
 bun install --frozen-lockfile
@@ -354,7 +403,7 @@ bun run build:all
 node tools/benchmarks/search.mjs
 bun run capacity:replay --refresh
 bun run capacity 10 0
-python3 tools/benchmarks/run.py together --steps 1
+AAYO_NGINX_POOL=64 python3 tools/benchmarks/run.py single --steps 1
 ```
 
 `10 0` measures an empty feed. The series starts at 10 riders and 10 GPS
@@ -365,7 +414,8 @@ Inspect the logs and `passed.csv` under `.artifacts/benchmarks/` before
 proceeding. No command targets an existing server.
 
 Use [the series list](benchmarks/iterations.md#how-to-read-the-evidence)
-for the next steps, [the full setup](capacity.md#reproduce-the-experiment)
+for the next steps, [the one-proxy instructions](benchmarks/nginx.md#repeat-on-loopback)
+for the shared timers, [the full setup](capacity.md#reproduce-the-experiment)
 for TLS, faults and storage, or [the browser comparison](benchmarks/iterations.md#rider-search)
 for keystrokes. Different machines, builds and capture times change
 timings. Reproducing the published charts checks the recorded data;

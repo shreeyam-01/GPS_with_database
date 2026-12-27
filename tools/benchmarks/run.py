@@ -16,7 +16,29 @@ STREAM = "https-grpc-preconnect"
 
 
 def series(name):
-    if name == "together":
+    if name == "single":
+        for n in (10, 100, 1000):
+            yield n, n, STREAM, "--nginx-only"
+        yield 1000, 300, "https-mtls", "--nginx-only"
+        yield 20000, 2000, STREAM, "--nginx-only"
+        for n in (60000, 120000, 160000):
+            yield n, 300, STREAM, "--nginx-only"
+    elif name == "shared":
+        for n in (10, 100, 1000, 60000, 120000, 160000, 170000):
+            yield n, 300, STREAM + "-shared", "--nginx-only"
+    elif name == "fleet":
+        for gps in (10, 100, 1000, 2000, 5000, 10000):
+            yield 1000, gps, STREAM, "--nginx-only"
+    elif name == "dense":
+        for riders in (1000, 20000, 30000, 40000):
+            yield riders, 2000, STREAM, "--nginx-only"
+    elif name == "sustained":
+        # After the smaller steps, require a short pass before both full minutes.
+        for riders, gps, profile in ((170000, 300, STREAM + "-shared"), (40000, 2000, STREAM)):
+            yield riders, gps, profile, "--nginx-only"
+            for _ in range(2):
+                yield riders, gps, profile + "-minute", "--nginx-only"
+    elif name == "together":
         for n in (10, 100, 1000):
             yield n, n, STREAM, "--nginx"
     elif name == "tls":
@@ -73,7 +95,7 @@ def check(data, trial, pool=None):
     connections = data.get("newConnections")
     if (data["httpLimit"] != int(pool or 96)
             or (pool is None and connections is not None)
-            or (pool is not None and (pool not in ("64", "96") or proxy != "nginx"
+            or (pool is not None and (pool not in ("64", "96") or proxy not in ("nginx", "nginx-only")
                                       or type(connections) is not int or connections < 1))):
         raise ValueError("Unexpected client pool or missing nginx connection count.")
     seconds = 60 if profile.endswith("-minute") else 20
@@ -84,7 +106,7 @@ def check(data, trial, pool=None):
             or data["throttles"] or data["warmupThrottles"]
             or max(data["groupPct"], data["warmupGroupPct"]) > 325
             or data["peakMiB"] > 3000 or data["oldest"] >= 18000
-            or data["dispatchLagMs"]["p95"] > 15
+            or data["dispatchLagMs"]["p95"] > 15 or data["dispatchLagMs"]["max"] > 100
             or data["pollMs"]["p95"] > 60 or data["uploadMs"]["p95"] > 100
             or max(data["warmupPending"], data["maxPending"]) > 512
             or data["warmupMs"]["count"] != readers
@@ -145,6 +167,7 @@ def summary(data):
         "bun_pct": data["cpuPct"], "proxy_pct": data.get("proxyPct", 0),
         "generator_pct": data["driverPct"], "total_pct": data["groupPct"],
         "warmup_pct": data["warmupGroupPct"], "peak_MiB": data["peakMiB"],
+        "proxy_RSS_KiB": data.get("proxyRssKiB"), "oldest_ms": data["oldest"],
         "warmup_pending": data["warmupPending"], "pending": data["maxPending"],
         "throttles": data["throttles"] + data["warmupThrottles"],
         "initial_bytes": data["bytesPerWarmupRead"], "poll_bytes": data["bytesPerPoll"],
@@ -165,13 +188,17 @@ def summary(data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("series", choices=("together", "tls", "riders", "direct", "streams",
-                                           "gps", "edits", "cache", "edge", "lock", "minute"))
+    parser.add_argument("series", choices=("single", "shared", "fleet", "dense", "sustained",
+                                           "together", "tls", "riders", "direct", "streams", "gps",
+                                           "edits", "cache", "edge", "lock", "minute"))
     parser.add_argument("--list", action="store_true", help="print commands without running them")
     parser.add_argument("--steps", type=int, help="stop after this many trials")
     args = parser.parse_args()
     if args.steps is not None and args.steps < 1:
         parser.error("--steps must be positive")
+    pool = os.environ.get("AAYO_NGINX_POOL")
+    if args.series == "sustained" and not args.list and pool != "64":
+        parser.error("The sustained comparison requires AAYO_NGINX_POOL=64.")
     if not args.list:
         parent = ROOT / ".artifacts" / "benchmarks" / date.today().isoformat()
         parent.mkdir(parents=True, exist_ok=True)
@@ -193,7 +220,9 @@ def main():
         if result.returncode or "status=0/SUCCESS" not in result.stderr:
             sys.exit(f"Stopped at step {i}. See {out / f'{i:02d}.log'}")
         data = json.loads(result.stdout)
-        check(data, trial, os.environ.get("AAYO_NGINX_POOL"))
+        check(data, trial, pool)
+        if args.series == "sustained" and data["newConnections"] != 64:
+            sys.exit(f"Stopped at step {i}: the comparison requires exactly 64 rider connections.")
         row = summary(data)
         with (out / "passed.csv").open("a", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=row.keys(), lineterminator="\n")

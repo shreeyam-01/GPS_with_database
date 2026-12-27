@@ -101,7 +101,7 @@ def client_context():
     return client
 
 
-def grpc_smoke(call, admin, ingest):
+def grpc_smoke(call, admin, ingest, renew=None):
     """Exercise the published schema from an independent, generated Python client."""
     import grpc
     from grpc_tools import protoc
@@ -148,6 +148,8 @@ def grpc_smoke(call, admin, ingest):
         missing = messages.Fix(**data)
         missing.ClearField("speed_kmph")
         refused(grpc.StatusCode.INVALID_ARGUMENT, lambda: report(missing))
+        oversized = messages.Fix(**{**data, "device_id": "x" * 1025})
+        refused(grpc.StatusCode.RESOURCE_EXHAUSTED, lambda: report(oversized))
         weak = messages.Fix(**{**data, "accuracy_m": 31})
         check(report(weak).result == receipt.ACCURACY, "Weak reading accepted")
         reply = report(fix)
@@ -167,7 +169,7 @@ def grpc_smoke(call, admin, ingest):
         ], "Incorrect stream order or missing final receipt")
 
         # The JSON body cap must not end a long stream of individually small fixes.
-        # Replay one committed point so this also checks idempotence through Caddy.
+        # Replay one committed point so this also checks idempotence through the proxy.
         count = 8192 // next_fix.ByteSize() + 1
         retries = stub.Track((next_fix for _ in range(count)), metadata=auth, timeout=8)
         check([(r.recorded_at_ms, r.result) for r in retries] ==
@@ -176,9 +178,20 @@ def grpc_smoke(call, admin, ingest):
         # Take over an existing stream after its first acknowledgement.
         pending = queue.Queue()
         pending.put(next_fix)
-        stream = stub.Track(iter(pending.get, None), metadata=auth, timeout=5)
+        stream = stub.Track(iter(pending.get, None), metadata=auth, timeout=20 if renew else 5)
         try:
             check(next(stream).result == receipt.DUPLICATE, "Stream retry changed a fix")
+            if renew:
+                # A long-running Track call stays with the draining worker.
+                # Exercise both the old stream and the newly loaded GPS site.
+                renew()
+                call("/api/network", tls=client_context())
+                stamp = time.time_ns() // 1_000_000
+                pending.put(messages.Fix(**{**data, "recorded_at_ms": stamp}))
+                after = next(stream)
+                check(after.recorded_at_ms == stamp and after.result == receipt.ACCEPTED,
+                      "Track interrupted by rider certificate rotation")
+                print("Original GPS stream accepted a fresh fix after reload and rollback.")
             rows = call("/api/admin/fleet", headers=admin)[1]["devices"]
             revision = next(d["revision"] for d in rows if d["id"] == "gps2")
             headers = {**admin, "If-Match": f'"{revision}"'}
@@ -198,9 +211,30 @@ def grpc_smoke(call, admin, ingest):
           "JSON retries, mid-stream phone handover and hardware isolation.")
 
 
-def rider_proxy(public, app):
+def nginx_gps(private, gps, rpc):
+    template = (ROOT / "deploy/nginx.gps.conf").read_text()
+    site = (template.replace("listen 8443 ssl", f"listen {HOST}:{private} ssl")
+            .replace("gps.example.org", "localhost")
+            .replace(f"{HOST}:3001", f"{HOST}:{gps}")
+            .replace("/etc/nginx/aayo/gps-fullchain.pem", "server.pem")
+            .replace("/etc/nginx/aayo/gps-privkey.pem", "server.key")
+            .replace("/etc/nginx/aayo/fleet-ca.pem", "fleet.pem"))
+    rpc_conf = ""
+    if rpc:
+        rpc_conf = (ROOT / "deploy/nginx.grpc.conf").read_text().replace(
+            f"{HOST}:3002", f"{HOST}:{rpc}")
+        check(f"grpc_pass grpc://{HOST}:{rpc};" in rpc_conf, "Unexpected nginx gRPC template")
+    site = site.replace("# include /etc/nginx/aayo/nginx.grpc.conf;", rpc_conf)
+    check(site.count("listen ") == 1 and f"listen {HOST}:{private} ssl" in site
+          and f"server {HOST}:{gps};" in site and "ssl_verify_client on;" in site
+          and "example.org" not in site and "/etc/nginx/" not in site
+          and bool(rpc) == ("grpc_pass " in site), "Unexpected nginx GPS template")
+    return site
+
+
+def rider_proxy(public, app, fleet=""):
     binary = shutil.which("nginx")
-    check(binary, "Install nginx on PATH for --nginx")
+    check(binary, "Install nginx on PATH for --nginx or --nginx-only")
     template = (ROOT / "deploy/nginx.conf").read_text()
     rider = (template.replace("listen 443 ssl", f"listen {HOST}:{public} ssl")
              .replace("transit.example.org", HOST)
@@ -226,7 +260,7 @@ http {
     fastcgi_temp_path fastcgi;
     scgi_temp_path scgi;
     uwsgi_temp_path uwsgi;
-""" + rider + "}\n")
+""" + rider + fleet + "}\n")
     args = nginx_args()
     subprocess.run([binary, "-t", *args], check=True, timeout=5, stderr=subprocess.DEVNULL)
     return process(binary, {"HOME": str(Path.cwd())}, args)
@@ -282,14 +316,9 @@ def rotate_certificate(rider, port):
             check(tls.selected_alpn_protocol() == "h2", "HTTP/2 negotiation failed")
 
 
-@contextlib.contextmanager
-def staging(use_grpc=False, nginx=False):
+def caddy_proxy(origin, ingest, app, gps, rpc, nginx):
     caddy = shutil.which("caddy")
-    check(caddy and shutil.which("openssl"), "Install Caddy and OpenSSL on PATH")
-    app, gps, public, private, rpc = ports(5)
-    origin = f"https://{HOST}:{public}"
-    ingest = f"https://localhost:{private}"
-    certificates()
+    check(caddy, "Install Caddy on PATH")
     # Keep Caddy's state in the disposable folder. No admin API, ACME, public
     # listener or changes to system trust. Only substitute addresses and keys.
     site = (ROOT / "deploy/Caddyfile").read_text().replace(
@@ -300,14 +329,28 @@ def staging(use_grpc=False, nginx=False):
     ).replace("tls {", "tls server.pem server.key {").replace(
         "/etc/caddy/fleet-ca.pem", "fleet.pem"
     ).replace(f"{HOST}:3001", f"{HOST}:{gps}")
-    if use_grpc:
+    if rpc:
         fleet = fleet.replace("# import Caddyfile.grpc", "import Caddyfile.grpc")
         snippet = (ROOT / "deploy/Caddyfile.grpc").read_text()
         Path("Caddyfile.grpc").write_text(snippet.replace(f"{HOST}:3002", f"{HOST}:{rpc}"))
     check(all(f"bind {HOST}" in block and "example.org" not in block for block in (site, fleet)),
           "Unexpected proxy template")
     Path("Caddyfile").write_text("{\n admin off\n auto_https off\n persist_config off\n}\n"
-                                 + ("" if nginx else site) + fleet)
+                                  + ("" if nginx else site) + fleet)
+    return process(caddy, {"HOME": str(Path.cwd()), "GOMAXPROCS": "2"},
+                   ["run", "--config", "Caddyfile"])
+
+
+@contextlib.contextmanager
+def staging(use_grpc=False, nginx=False, nginx_only=False):
+    check(shutil.which("openssl"), "Install OpenSSL on PATH")
+    nginx = nginx or nginx_only
+    app, gps, public, private, rpc = ports(5)
+    if not use_grpc:
+        rpc = None
+    origin = f"https://{HOST}:{public}"
+    ingest = f"https://localhost:{private}"
+    certificates()
     plain = ssl.create_default_context(cafile="server.pem")
     client = client_context()
     untrusted = ssl.create_default_context(cafile="server.pem")
@@ -333,9 +376,12 @@ def staging(use_grpc=False, nginx=False):
     with contextlib.ExitStack() as stack:
         api = stack.enter_context(process(ROOT / "dist/aayo", env))
         ready(api, f"live GPS · {origin}".encode())
-        proxy = stack.enter_context(process(caddy, {"HOME": str(Path.cwd()), "GOMAXPROCS": "2"},
-                                            ["run", "--config", "Caddyfile"]))
-        rider = stack.enter_context(rider_proxy(public, app)) if nginx else proxy
+        if nginx_only:
+            fleet = nginx_gps(private, gps, rpc)
+            proxy = rider = stack.enter_context(rider_proxy(public, app, fleet))
+        else:
+            proxy = stack.enter_context(caddy_proxy(origin, ingest, app, gps, rpc, nginx))
+            rider = stack.enter_context(rider_proxy(public, app)) if nginx else proxy
         deadline = time.monotonic() + 5
         while True:
             check(proxy.poll() is None and rider.poll() is None and time.monotonic() < deadline,
@@ -348,6 +394,13 @@ def staging(use_grpc=False, nginx=False):
                 time.sleep(0.05)
         # Verify TLS before sending any operator or device credentials.
         for invalid in (plain, untrusted):
+            if nginx_only:
+                # nginx maps its certificate errors 495/496 to HTTP 403.
+                with contextlib.closing(http.client.HTTPSConnection(
+                        "localhost", private, context=invalid, timeout=4)) as conn:
+                    conn.request("GET", "/api/network")
+                    check(conn.getresponse().status == 403, "Unverified GPS client admitted")
+                continue
             try:
                 call("/api/network", tls=invalid)
             except (ssl.SSLError, ConnectionResetError):
@@ -358,6 +411,17 @@ def staging(use_grpc=False, nginx=False):
         call("/api/admin/fleet", 404, tls=client)
         call("/api/telemetry", 404, tls=client)
         call("/api/telemetry", 401, {}, tls=client)
+        if nginx_only:
+            call("/api/network", 404, {}, tls=client)
+            call("/aayo.gps.v1.Telemetry/Track", 404, {}, tls=client)
+            call("/aayo.gps.v1.Telemetry/Track", 404, {"test": True})
+            logged = Path("access.log").stat().st_size
+            with contextlib.closing(http.client.HTTPSConnection(
+                    "localhost", private, context=client, timeout=4)) as conn:
+                conn.request("POST", "/api/telemetry", b"x" * 8193)
+                check(conn.getresponse().status == 413, "Missing GPS JSON request limit")
+            call("/api/network", tls=client)
+            check(Path("access.log").stat().st_size == logged, "GPS requests in the rider log")
         session, _ = call("/api/session", body={"username": "admin", "password": password})
         check("Secure" in session["Set-Cookie"] and "HttpOnly" in session["Set-Cookie"],
               "Insecure session cookie")
@@ -371,9 +435,17 @@ def staging(use_grpc=False, nginx=False):
             check(headers.get("Cache-Control") == "no-store" and
                   headers.get("Referrer-Policy") == "no-referrer" and
                   headers.get("Content-Security-Policy"), "Missing privacy headers")
-        yield call, admin, network, ingest
-        if nginx:
+        rotated = False
+
+        def renew():
+            nonlocal rotated
             rotate_certificate(rider, public)
+            rotated = True
+
+        yield call, admin, network, ingest, renew if nginx else None
+        if nginx:
+            if not rotated:
+                renew()
             call("/api/admin/fleet", headers=admin)
             call("/api/network", tls=client)
             entries = Path("access.log").read_text().splitlines()
@@ -384,8 +456,8 @@ def staging(use_grpc=False, nginx=False):
                   "rollback, HTTP/2 negotiation and session continuity.")
 
 
-def smoke(use_grpc, nginx=False):
-    with staging(use_grpc, nginx) as (call, admin, network, ingest):
+def smoke(use_grpc, nginx=False, nginx_only=False):
+    with staging(use_grpc, nginx, nginx_only) as (call, admin, network, ingest, renew):
         call("/api/admin/vehicles", 201, {"id": "bus1", "name": "Test 1", "routeId": "B1"}, admin)
         _, unit = call("/api/admin/devices", 201, {"id": "gps1", "vehicleId": "bus1"}, admin)
         auth = {"Authorization": "Bearer " + unit["token"]}
@@ -420,16 +492,18 @@ def smoke(use_grpc, nginx=False):
                 ready(worker, b"Reporting: 1 devices")
                 rows = call("/api/live")[1]["vehicles"]
                 check(any(r["id"] == "bus3" for r in rows), "Missing gRPC worker report")
-            grpc_smoke(call, admin, ingest)
+            grpc_smoke(call, admin, ingest, renew if nginx_only else None)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--grpc", action="store_true", help="also check gRPC with grpcio-tools")
-    parser.add_argument("--nginx", action="store_true", help="use nginx for the rider site")
+    proxies = parser.add_mutually_exclusive_group()
+    proxies.add_argument("--nginx", action="store_true", help="nginx for riders, Caddy for GPS")
+    proxies.add_argument("--nginx-only", action="store_true", help="nginx for riders and GPS")
     args = parser.parse_args()
     os.umask(0o077)
     parent = ROOT / ".artifacts" / "mtls" / datetime.date.today().isoformat()
     parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=parent) as work, contextlib.chdir(work):
-        smoke(args.grpc, args.nginx)
+        smoke(args.grpc, args.nginx, args.nginx_only)

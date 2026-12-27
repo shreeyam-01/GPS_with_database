@@ -12,10 +12,12 @@ pre-rendered guides, TanStack Query, GPS transport and cross-language types.
 ## Where Go fits
 
 **Keep the React web app and the Bun AOT server.** Go is an option for
-a standalone GPS sender. The [protocol comparison](capacity.md#gps-over-grpc-or-json)
-changed how a Go client sent fixes. Every request still went through
-Caddy to the same compiled Bun service. No equivalent Go server was
-benchmarked.
+a standalone GPS sender. In a [fixed-frame HTTP comparison](benchmarks/nginx.md#bun-and-go-serving-the-same-bytes),
+Go used about 9–12 MiB less resident memory while Bun used 61–64% less
+handler CPU across two sets of trials. Both handlers served the same
+compressed bytes in each set. No equivalent full Go backend was benchmarked.
+The [protocol comparison](capacity.md#gps-over-grpc-or-json) changed
+how a Go client sent fixes to the same compiled Bun service.
 
 | Component | Recommendation | Reason |
 | --- | --- | --- |
@@ -39,8 +41,12 @@ flowchart TB
   Phone["Mounted phone"] -->|Paired sender token| TLS
   Device["Managed GPS unit or gateway"] -->|Client certificate + device token| GPS
   subgraph Host["Linux host"]
-    TLS["nginx · rider HTTPS"] -->|Loopback| API["Bun AOT · Hono"]
-    GPS["Caddy · GPS hostname"] -->|JSON or optional gRPC on separate loopback ports| API
+    subgraph Proxy["One nginx service"]
+      TLS["Rider HTTPS · 443"]
+      GPS["Fleet mTLS · 8443"]
+    end
+    TLS -->|Loopback| API["Bun AOT · Hono"]
+    GPS -->|JSON or optional gRPC on separate loopback ports| API
     Web["Vite build<br/>UI, fonts and street layers"] -->|Load at boot| API
     Routes["Bundled pilot or NETWORK_PATH"] -->|Validate and index| API
     API <-->|Transactions| DB[("SQLite + WAL")]
@@ -49,11 +55,15 @@ flowchart TB
 ```
 
 The diagram shows [live mode with hardware mTLS](deployment.md#mutual-tls-for-gps-hardware).
-The [rider proxy comparison](benchmarks/iterations.md#rider-https) led to
-[nginx for busy rider sites](deployment.md#nginx-for-riders). Caddy can
-still serve both sites if automatic certificate management is preferable.
+Use [one nginx service for both sites](deployment.md#nginx-for-both-sites).
+The [earlier rider comparison](benchmarks/iterations.md#rider-https) kept
+Caddy on GPS to isolate rider HTTPS costs. Moving [GPS to nginx](benchmarks/nginx.md#change-the-gps-proxy)
+reduced peak group memory by 21% with 2,000 streams and 29–33% with 10,000.
+Allow one upstream socket per stream. On [individual connections](benchmarks/nginx.md#individual-connections)
+nginx sent 35 more bytes per GPS exchange. Caddy can serve both sites
+where certificate automation or tracker data use takes priority.
 The optional GPS port and the main port share the same validator, writer
-and database. Caddy verifies the fleet certificate; the hardware port
+and database. The proxy verifies the fleet certificate; the hardware port
 accepts only device tokens and the rider port only paired sender tokens
 for GPS uploads. Without `GPS_MTLS_PORT`, both credentials work on the
 main HTTPS site. The optional [gRPC listener](../backend/src/gps-rpc.ts)

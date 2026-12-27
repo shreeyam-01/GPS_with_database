@@ -1,9 +1,9 @@
 # What limits a live bus map?
 
 [Performance report](../performance.md) · [Chart index](#chart-index) ·
-[Trial data](trials.csv) · [Reproduction guide](../performance.md#repeat-the-measurements)
+[One-proxy data](single-proxy.csv) · [Earlier trials](trials.csv) · [Reproduction guide](../performance.md#repeat-the-measurements)
 
-**How could Aayo serve 160,000 rider feeds for a minute yet fail at 20,000?**
+**How could Aayo serve 170,000 rider feeds for a minute yet fail at 20,000?**
 The first test sent small updates over shared local connections. In the
 second, a fleet edit forced a full refresh while new guests downloaded
 the map, all through a simulated 500 Mbit/s link.
@@ -18,7 +18,7 @@ requested the same files, so real cache hits need measuring separately.
 
 ## Chart index
 
-The middle column opens each of the 27 figures. The last column links
+The middle column opens each of the 28 figures. The last column links
 to the test conditions, interpretation and results behind them.
 
 | Question | Charts | Method and results |
@@ -27,7 +27,8 @@ to the test conditions, interpretation and results behind them.
 | How much work does typing take? | [Vehicle ranking](search.svg) · [Browser keystrokes](typing.svg) | [English and Nepali queries](iterations.md#rider-search) |
 | What reaches the phone? | [Full fleet and updates](feed.svg) · [Refresh time](phone.svg) · [Brotli](compression.svg) | [Same movements, different bytes](#send-only-what-changed) · [Background work](iterations.md#shared-compression) |
 | Where do CPU and RAM go? | [Processes](resources.svg) · [Proxy CPU](proxy.svg) · [Three TLS endpoints](tls.svg) · [Separate sockets](sockets.svg) | [Resource accounting](#count-both-ends) · [Rider HTTPS](iterations.md#rider-https) |
-| Which rates held up? | [Queue and missed work](pressure.svg) · [Connection reuse](reuse.svg) · [One-minute repeats](minutes.svg) | [Failures and controls](iterations.md#the-generator-queue) |
+| Can one proxy serve riders and GPS? | [One nginx service](single-proxy.svg) | [Matched GPS trials](nginx.md) · [Measurements](single-proxy.csv) |
+| Which rates held up? | [Queue and missed work](pressure.svg) · [Connection reuse](reuse.svg) · [One-minute repeats](minutes.svg) | [34,000 reads/s](nginx.md#sustained-rider-rates) · [Failures and controls](iterations.md#the-generator-queue) |
 | How should trackers connect? | [Persistent TLS](connections.svg) · [JSON and gRPC](trackers.svg) · [Reconnections](reconnect.svg) · [Open streams](streams.svg) | [Tracker choices](#keep-the-connection-open) · [Moving devices](iterations.md#the-gps-writer-and-the-map) |
 | Can one writer keep up? | [Frame assembly](refresh.svg) · [Read and write latency](ingest.svg) | [Committed rows and full-query checks](iterations.md#the-gps-writer-and-the-map) |
 | What happens after a fleet edit? | [Full refresh](recovery.svg) · [Rename](rename.svg) · [Modeled cache](cache.svg) | [Link saturation](#plan-for-a-fleet-edit) · [Four matched cases](iterations.md#what-buys-the-most-headroom) |
@@ -37,6 +38,9 @@ Of the [115 timed trials in the second round](iterations.md#how-to-read-the-evid
 106 passed. **Nine filled the client queue** even though no HTTP requests
 failed. The [20-second tests](pressure.svg) show the load at each step;
 the [minute tests](minutes.svg) show which results held up on repeat.
+The [next 49 timed trials](nginx.md#measurements) added 46 passes and
+three more runs with missed work. Across the two tables, 152 of 164
+trials passed, delivering 57,615,080 timed reads and 721,460 GPS receipts.
 
 **26–27 December 2026 · [Local trials](../capacity.md#reproduce-the-experiment).**
 Each rider polls every five seconds. Each tracker reports every ten.
@@ -112,8 +116,8 @@ averaged 19.15% of one core over direct HTTP, 21.75% with Bun TLS and
 151.33% through Caddy. The proxy also forwarded and logged requests.
 The temporary TLS listener lacked automatic certificate renewal.
 
-Keep Caddy on the private GPS site. Change only the rider site and
-repeat with a prepared connection pool. The [next round](iterations.md#rider-https)
+The comparison kept Caddy on the private GPS site, changed only the rider
+site and used a prepared connection pool. The [next round](iterations.md#rider-https)
 found enough spare CPU to test higher rates, then hit a limit in the client.
 The [three-way comparison](iterations.md#what-if-bun-terminates-tls)
 measured direct Bun TLS too. nginx kept the public HTTP/2 listener
@@ -128,6 +132,16 @@ pass delivered **40,000 reads/s** for 200,000 polling schedules but used
 509 of 512 queue slots at peak. The first fleets would have needed
 2.31 Gbit/s for the bodies alone.
 
+In the [next comparison](nginx.md#change-the-gps-proxy), using one nginx
+for both sites lowered peak group memory in the four gateway pairs shown.
+With 10,000 streams it saved 349–407 MiB. The 99th percentile GPS report
+took 8.48–8.50 ms, compared with 7.91–8.74 ms with a separate Caddy site.
+With one nginx service and [shared timers in the load generator](nginx.md#sustained-rider-rates),
+**34,000 reads/s** passed four times. With the same generator and Caddy
+on GPS, both control minutes also passed. At 36,000 reads/s the second
+nginx-only minute missed 12 reads. With [2,000 moving trackers](nginx.md#with-2000-moving-trackers),
+two minutes passed at 8,000 reads/s, requiring 1.06 Gbit/s in updates.
+
 ## Keep the connection open
 
 In the [GPS-only HTTPS test](../capacity.md#mutual-tls-and-connection-reuse),
@@ -139,7 +153,9 @@ Each POST still needed a valid device token.
 With authentication, positions and socket count fixed, [the Go client](../capacity.md#flow-control-on-a-dedicated-tracker)
 used **59% fewer bytes** for a tuned gRPC stream than for HTTP/2 JSON.
 The fixed receive window saved 91 bytes per exchange over default
-streaming. Smaller buffers then saved 31 MiB of client RAM.
+streaming. Smaller buffers then saved 31 MiB of client RAM. These tests
+used Caddy. [With nginx for GPS](nginx.md#individual-connections) the same
+client received 35 more bytes per fix on reused streams.
 
 ![With 2,000 connections, JSON used 345 bytes per exchange and 138 MiB client RSS. Tuned streaming used 142 bytes and 173 MiB; server CPU fell from 21.20% to 13.75% of one core.](trackers.svg)
 
@@ -187,7 +203,8 @@ python3 tools/benchmarks/charts.py --check
 ```
 
 The script uses only the standard library. Historical values are in the
-script; [trials.csv](trials.csv) holds the new load measurements and
+script; [trials.csv](trials.csv) holds the second round of load measurements,
+[single-proxy.csv](single-proxy.csv) covers the GPS proxy comparison, and
 [connections.csv](connections.csv) covers independent connections.
 `--check` validates the counts and compares the generated SVGs with the
 published files byte for byte, without changing them.

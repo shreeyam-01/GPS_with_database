@@ -112,7 +112,7 @@ export async function withProxy(
   upstream: string,
   run: (endpoint: Endpoint) => Promise<void>,
   gps?: Awaited<ReturnType<typeof gpsPorts>>,
-  rider: "caddy" | "nginx" | { ca: string } = "caddy",
+  rider: "caddy" | "nginx" | "nginx-only" | { ca: string } = "caddy",
 ) {
   const direct = typeof rider === "object";
   if (direct && !gps) return run({ origin: upstream, ca: rider.ca });
@@ -120,18 +120,11 @@ export async function withProxy(
   const socket = reserve();
   const origin = direct ? upstream : `https://${host}:${socket.port}`;
   const fleet = gps ? reserve() : undefined;
-  const privateOrigin = `https://localhost:${fleet?.port}`;
+  const fleetPort = fleet?.port;
+  const privateOrigin = `https://localhost:${fleetPort}`;
   await socket.stop(true);
   await fleet?.stop(true);
   const { cert: ca, key } = certificate(dir, "loopback", `subjectAltName=IP:${host},DNS:localhost`);
-  const site = readFileSync("deploy/Caddyfile", "utf8")
-    .replace("transit.example.org {", `${origin} {\n bind ${host}\n tls loopback.crt loopback.key`)
-    .replace("127.0.0.1:3000", new URL(upstream).host);
-  check(
-    site.includes(`bind ${host}`) && site.includes(`reverse_proxy ${new URL(upstream).host}`),
-    "Expected the loopback proxy template.",
-  );
-  let config = `{\n admin off\n persist_config off\n auto_https off\n}\n${rider === "caddy" ? site : ""}`;
   let hardware: Endpoint["hardware"];
   if (gps) {
     const client = certificate(dir, "gateway", "extendedKeyUsage=clientAuth");
@@ -140,25 +133,41 @@ export async function withProxy(
       tls: { ca, cert: client.cert, key: readFileSync(client.key, "utf8") },
     };
     unlinkSync(client.key);
-    const rpc = readFileSync("deploy/Caddyfile.grpc", "utf8");
-    const gpsSite = readFileSync("deploy/Caddyfile.gps", "utf8")
-      .replace("gps.example.org {", `${privateOrigin} {\n bind ${host}`)
-      .replace("tls {", "tls loopback.crt loopback.key {")
-      .replace("/etc/caddy/fleet-ca.pem", "gateway.crt")
-      .replace("# import Caddyfile.grpc", rpc)
-      .replaceAll(`${host}:3001`, `${host}:${gps.json}`)
-      .replaceAll(`${host}:3002`, `${host}:${gps.rpc}`);
-    check(
-      gpsSite.includes(`bind ${host}`) &&
-        !gpsSite.includes("example.org") &&
-        gpsSite.includes("require_and_verify") &&
-        gpsSite.includes(`h2c://${host}:${gps.rpc}`),
-      "Expected the private GPS proxy template.",
-    );
-    config += `\n${gpsSite}`;
   }
   function startCaddy() {
     check(caddy, "This HTTPS profile requires caddy on PATH.");
+    let config = "{\n admin off\n persist_config off\n auto_https off\n}\n";
+    if (rider === "caddy") {
+      const site = readFileSync("deploy/Caddyfile", "utf8")
+        .replace(
+          "transit.example.org {",
+          `${origin} {\n bind ${host}\n tls loopback.crt loopback.key`,
+        )
+        .replace("127.0.0.1:3000", new URL(upstream).host);
+      check(
+        site.includes(`bind ${host}`) && site.includes(`reverse_proxy ${new URL(upstream).host}`),
+        "Expected the loopback proxy template.",
+      );
+      config += site;
+    }
+    if (gps) {
+      const rpc = readFileSync("deploy/Caddyfile.grpc", "utf8");
+      const gpsSite = readFileSync("deploy/Caddyfile.gps", "utf8")
+        .replace("gps.example.org {", `${privateOrigin} {\n bind ${host}`)
+        .replace("tls {", "tls loopback.crt loopback.key {")
+        .replace("/etc/caddy/fleet-ca.pem", "gateway.crt")
+        .replace("# import Caddyfile.grpc", rpc)
+        .replaceAll(`${host}:3001`, `${host}:${gps.json}`)
+        .replaceAll(`${host}:3002`, `${host}:${gps.rpc}`);
+      check(
+        gpsSite.includes(`bind ${host}`) &&
+          !gpsSite.includes("example.org") &&
+          gpsSite.includes("require_and_verify") &&
+          gpsSite.includes(`h2c://${host}:${gps.rpc}`),
+        "Expected the private GPS proxy template.",
+      );
+      config += `\n${gpsSite}`;
+    }
     return Bun.spawn([caddy, "run", "--config", "-", "--adapter", "caddyfile"], {
       cwd: dir,
       env: { HOME: dir, XDG_DATA_HOME: dir, XDG_CONFIG_HOME: dir, GOMAXPROCS: "4" },
@@ -167,11 +176,18 @@ export async function withProxy(
       stderr: "ignore",
     });
   }
-  // Direct Bun TLS with hardware has just the GPS proxy. Charge it once.
-  const proxy = rider === "nginx" ? riderProxy(dir, origin, upstream) : startCaddy();
+  // Save the reserved port before stop() clears it. One nginx process can
+  // own both listeners; only the split configuration starts a second proxy.
+  const single = rider === "nginx-only";
+  const managed = gps && fleetPort ? { ...gps, port: fleetPort } : undefined;
+  check(!single || managed, "Expected the private GPS listener.");
+  const proxy =
+    rider === "nginx" || single
+      ? riderProxy(dir, origin, upstream, single ? managed : undefined)
+      : startCaddy();
   const processes = [proxy];
   try {
-    // A rider proxy comparison never changes the mTLS ingress for trackers.
+    // The original --nginx rider comparison keeps Caddy on managed GPS.
     const gpsProxy = rider === "nginx" && hardware ? startCaddy() : undefined;
     if (gpsProxy) processes.push(gpsProxy);
     const tls = direct ? rider : { ca };

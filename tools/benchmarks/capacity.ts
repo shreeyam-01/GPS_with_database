@@ -19,7 +19,13 @@ import { riderConnections } from "./nginx";
 import { directCertificate, type Endpoint, gpsPorts, withAssets, withProxy } from "./tls";
 
 const args = process.env.AAYO_CAPACITY ?? (Bun.argv.slice(2).join(":") || "10:100");
-const rider = args.endsWith(":--nginx") ? "nginx" : args.endsWith(":--direct") ? "direct" : "caddy";
+const rider = args.endsWith(":--nginx-only")
+  ? "nginx-only"
+  : args.endsWith(":--nginx")
+    ? "nginx"
+    : args.endsWith(":--direct")
+      ? "direct"
+      : "caddy";
 const input = rider === "caddy" ? args : args.slice(0, args.lastIndexOf(":"));
 const [people, devices, profile = "steady", rate] = input.split(":");
 const riders = Number(people);
@@ -44,6 +50,7 @@ const cadence = profile === "phones" ? 5000 : 10000;
 const https = profile.startsWith("https");
 const resident = profile.startsWith("https-resident");
 const grpc = profile.startsWith("https-grpc");
+const sharedTimers = profile.startsWith("https-grpc-preconnect-shared");
 const mutual = grpc || profile.startsWith("https-mtls");
 const spread = profile.startsWith("spread");
 const encoding = profile === "browser" || https ? "gzip, deflate, br, zstd" : "gzip";
@@ -69,6 +76,8 @@ const profiles = [
   "https-grpc-minute",
   "https-grpc-preconnect",
   "https-grpc-preconnect-minute",
+  "https-grpc-preconnect-shared",
+  "https-grpc-preconnect-shared-minute",
   "https-preconnect",
   "https-recovery",
   "https-offload",
@@ -88,6 +97,7 @@ if (
   (edge && (rider !== "nginx" || !mbps)) ||
   !profiles.includes(profile) ||
   (rider !== "caddy" && !https) ||
+  (rider === "nginx-only" && !mutual) ||
   !Number.isInteger(riders) ||
   riders < 1 ||
   riders > riderLimit ||
@@ -97,7 +107,7 @@ if (
   riders * gps > 90_000_000
 ) {
   console.error(
-    `Usage: bun run capacity RIDERS GPS [${profiles.join("|")}] [Mbps] [--nginx|--direct] (1–${riderLimit} riders, ${edit || mutual ? 1 : 0}–${gpsLimit} GPS, product ≤ 90000000). Only fleet edit profiles accept 500 or 1000 Mbit/s. Edge profiles require a rate and --nginx. Proxy options require HTTPS.`,
+    `Usage: bun run capacity RIDERS GPS [${profiles.join("|")}] [Mbps] [--nginx|--nginx-only|--direct] (1–${riderLimit} riders, ${edit || mutual ? 1 : 0}–${gpsLimit} GPS, product ≤ 90000000). Only fleet edit profiles accept 500 or 1000 Mbit/s. Edge profiles require a rate and --nginx. Proxy options require HTTPS. --nginx-only requires managed GPS.`,
   );
   process.exit(1);
 }
@@ -366,20 +376,50 @@ async function measure(
       accepted.set(unit.deviceId, Date.parse(fix.recordedAt));
     }
   }
+  // At high request rates, many clients have the same immutable snapshot.
+  // Reuse only request metadata. Every slot still issues its own GET.
+  const liveURL = `${origin}/api/live`;
+  const requests = new WeakMap<FeedSnapshot, Record<string, string>>();
+  function pollHeaders(cursor?: string): Record<string, string> {
+    return {
+      "Accept-Encoding": encoding,
+      ...(profile !== "full" && feedHeaders(cursor, !edit || names)),
+    };
+  }
+  const initialHeaders = pollHeaders();
+  function requestHeaders(previous?: FeedSnapshot) {
+    if (!sharedTimers) return pollHeaders(previous?.cursor);
+    if (!previous?.cursor) return initialHeaders;
+    let headers = requests.get(previous);
+    if (!headers) {
+      headers = pollHeaders(previous.cursor);
+      requests.set(previous, headers);
+    }
+    return headers;
+  }
+  // Requests starting within one millisecond can share the first timeout.
+  // A later request can lose up to 1 ms; no request gains extra time.
+  let deadline: AbortSignal | undefined;
+  let issued = -Infinity;
+  function timeout(at: number) {
+    if (!sharedTimers) return AbortSignal.timeout(4000);
+    if (!deadline || at - issued >= 1) {
+      issued = at;
+      deadline = AbortSignal.timeout(4000);
+    }
+    return deadline;
+  }
   // Validate each distinct shared snapshot. Re-parsing a fleet for every virtual
   // rider would benchmark the generator's JSON parser instead of the service.
   async function refresh(i: number, measured: boolean, replacing = false) {
     const previous = clients[i];
-    const headers: Record<string, string> = {
-      "Accept-Encoding": encoding,
-      ...(profile !== "full" && feedHeaders(previous?.cursor, !edit || names)),
-    };
+    const headers = requestHeaders(previous);
     const start = now();
-    const res = await fetch(`${origin}/api/live`, {
+    const res = await fetch(liveURL, {
       ...common,
       decompress: false,
       headers,
-      signal: AbortSignal.timeout(4000),
+      signal: timeout(start),
     });
     const body = await res.bytes();
     const tag = res.headers.get("etag");

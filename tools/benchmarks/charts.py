@@ -188,15 +188,27 @@ def recovery():
     fig.save("recovery", 475, "The cache model moves 90% of immutable bytes off the origin. Live data stays on it.")
 
 
-def trials():
+def trials(filename="trials.csv"):
     """Read the small, reviewed table. Check counts before plotting any successes."""
     rows = {}
-    with (OUT / "trials.csv").open(encoding="utf8", newline="") as source:
+    with (OUT / filename).open(encoding="utf8", newline="") as source:
         for row in DictReader(source):
             name = row["trial"]
             if name in rows:
                 raise ValueError(f"Duplicate trial: {name}")
             seconds = 60 if row["profile"].endswith("minute") else 20
+            if filename == "single-proxy.csv":
+                profile, driver = row["profile"], row["driver"]
+                if (row["server"] not in ("631371c", "offers")
+                        or row["proxy"] not in ("nginx", "nginx-only")
+                        or profile not in ("https-mtls", "https-grpc-preconnect", "https-grpc-preconnect-minute",
+                                           "https-grpc-preconnect-shared", "https-grpc-preconnect-shared-minute")
+                        or driver not in ("original", "reuse", "deadline")
+                        or ("-shared" in profile and driver != "deadline")
+                        or row["http_limit"] != "64" or row["link_Mbps"]
+                        or int(row["new_connections"]) < (1 if profile == "https-mtls" else 64)
+                        or int(row["proxy_RSS_KiB"]) <= 0):
+                    raise ValueError(f"Unexpected one-proxy trial: {name}")
             if row["result"] == "passed":
                 readers, gps = int(row["riders"]), int(row["gps"])
                 reads = readers * seconds // 5
@@ -210,14 +222,18 @@ def trials():
                     max(float(row[k]) for k in ("total_pct", "warmup_pct")) <= 325,
                     float(row["peak_MiB"]) <= 3000,
                     int(row["http_limit"]) in (64, 96),
-                    not row["new_connections"] or (row["proxy"] == "nginx" and int(row["new_connections"]) > 0),
+                    not row["new_connections"] or (row["proxy"] in ("nginx", "nginx-only")
+                                                   and int(row["new_connections"]) > 0),
                     float(row["elapsed_ms"]) >= seconds * 1000 - 1,
                     float(row["get_p95_ms"]) <= 60 and float(row["gps_p95_ms"]) <= 100,
-                    float(row["dispatch_p95_ms"]) <= 15,
+                    0 <= float(row["dispatch_p95_ms"]) <= 15,
+                    float(row["dispatch_p95_ms"]) <= float(row["dispatch_max_ms"]) <= 100,
                 ]
                 for side in ("get", "gps"):
                     p50, p95, p99, peak = (float(row[f"{side}_{p}_ms"]) for p in ("p50", "p95", "p99", "max"))
                     checks.append(0 <= p50 <= p95 <= p99 <= peak)
+                if filename == "single-proxy.csv":
+                    checks.append(0 <= int(row["oldest_ms"]) < 18000)
                 if row["link_Mbps"]:
                     # Guest positions rotate across the four cycles.
                     guests = [sum((i + cycle * (readers + 1)) % 50 == 0
@@ -247,8 +263,13 @@ def trials():
                     checks.append(int(row["deltas"]) == reads)
                 if not all(checks):
                     raise ValueError(f"Inconsistent pass: {name}")
-            elif row["result"] != "missed" or int(row["missed"]) == 0:
+            elif row["result"] != "missed" or int(row["missed"]) <= 0:
                 raise ValueError(f"Unknown outcome: {name}")
+            elif filename == "single-proxy.csv" and (
+                    int(row["reads"]) + int(row["missed"]) > int(row["riders"]) * seconds // 5
+                    or int(row["reports"]) > int(row["gps"]) * seconds // 10
+                    or int(row["pending"]) != 512):
+                raise ValueError(f"Inconsistent stopped trial: {name}")
             rows[name] = row
     return rows
 
@@ -401,23 +422,63 @@ def recent(rows):
             ], "The memory peak includes both clients. Separate TLS connections have a different cost.", date)
 
 
+def single_proxy(rows):
+    """Pair each single-nginx trial with its matching Caddy hardware control."""
+    def pair(split, single, order=""):
+        a, b = rows[split], rows[single]
+        if (a["proxy"] != "nginx" or b["proxy"] != "nginx-only"
+                or a["result"] != "passed" or a["server"] != "631371c"
+                or any(a[key] != b[key] for key in ("server", "driver", "result", "riders", "gps",
+                                                     "profile", "http_limit"))):
+            raise ValueError(f"Unmatched proxy trials: {split}, {single}")
+        seconds = 60 if a["profile"].endswith("minute") else 20
+        caption = (f'{int(a["riders"]):,} rider schedules · {int(a["gps"]):,} GPS streams · '
+                   f'{seconds} s timed{order}')
+        return caption, [(label, float(row["total_pct"]), float(row["peak_MiB"]),
+                          float(row["gps_p95_ms"]))
+                         for label, row in zip(("nginx + Caddy", "nginx only"), (a, b))]
+
+    compare("single-proxy", "Managed GPS", "One nginx service for both sites",
+            "Bun · up to 64 active GETs · client certificates and device tokens for GPS",
+            [("Group CPU %", 140, ".1f"), ("Peak MiB", 1600, ",.0f"), ("GPS p95 · ms", 2, ".2f")], [
+                pair("controlAbaselinenginx", "controlAbaselinenginx-only"),
+                pair("citySplit", "citySingle"),
+                pair("gatewaySplit", "gatewaySingle", " · nginx first"),
+                pair("tailASplit", "tailASingle", " · Caddy first"),
+            ], "CPU and RAM include the generator. Each pair changes the GPS proxy.",
+            "27 DEC 2026")
+
+
 def independent():
-    values = []
+    values = {"caddy": {}, "nginx": {}}
     with (OUT / "connections.csv").open(encoding="utf8", newline="") as source:
         for r in DictReader(source):
             riders, gps, ramp = (int(r[k]) for k in ("riders", "gps", "ramp_s"))
             expected = sum((riders * t + ramp - 1) // ramp for t in range(5, ramp, 5))
             if (ramp not in (5, 15) or int(r["early"]) != expected or int(r["throttles"])
                     or int(r["first"]) != riders or int(r["updates"]) != riders * 3
+                    or r["gps_proxy"] not in values
+                    or not 0 < float(r["get_p95_ms"]) <= min(60, float(r["get_max_ms"]))
+                    or not 0 < float(r["gps_p95_ms"]) <= 100
+                    or not 0 < float(r["up_bytes"]) or not 0 < float(r["down_bytes"])
                     or int(r["reports"]) != gps * (1 + (ramp + 15) // 10)):
                 raise ValueError("Invalid independent connection totals")
-            values.append((f"{riders:,} / {gps:,}", float(r["get_p95_ms"]),
-                           float(r["max_group_pct"]), float(r["peak_MiB"])))
+            group = values[r["gps_proxy"]]
+            run = int(r["run"])
+            key = (riders, gps, ramp, run)
+            if key in group:
+                raise ValueError("Duplicate socket trial")
+            label = f"{riders:,} / {gps:,}" + (" · repeat" if run == 2 else "")
+            group[key] = (label, float(r["get_p95_ms"]), float(r["max_group_pct"]), float(r["peak_MiB"]))
+    cases = [(1000, 300, 5, 1), (10000, 300, 15, 1), (10000, 300, 15, 2), (6000, 2000, 15, 1)]
+    if any(set(group) != set(cases) for group in values.values()):
+        raise ValueError("Expected matching independent connection tests per proxy")
     compare("sockets", "Individual connections", "One TLS connection per rider and tracker",
-            "Riders / GPS · HTTP/2 via nginx · gRPC via Caddy · stationary fixes with new timestamps",
-            [("GET p95 · ms", 1.5, ".3f"), ("Group CPU %", 90, ".1f"), ("Peak MiB", 1400, ",.0f")], [
-                ("Three update cycles after arrival · highest 10-second group CPU with riders", values),
-            ], "Both clients count toward the peak. Only the first row used a five-second arrival window.",
+            "Riders / GPS · HTTP/2 via nginx · three update cycles · stationary fixes",
+            [("GET p95 · ms", 2.5, ".3f"), ("Group CPU %", 115, ".1f"), ("Peak MiB", 1600, ",.0f")], [
+                ("Caddy for GPS · highest 10-second group CPU with riders", [values["caddy"][k] for k in cases]),
+                ("nginx for GPS · highest 10-second group CPU with riders", [values["nginx"][k] for k in cases]),
+            ], "Peak includes both clients. Riders arrived over 5 seconds for 1,000 and 15 seconds otherwise.",
             "27 DEC 2026")
 
 
@@ -525,7 +586,7 @@ def cache_wait(rows):
             "27 DEC 2026")
 
 
-def minutes(rows):
+def minutes(rows, single):
     fig = Figure("Repeat trials · 300 GPS", "Did all twelve updates reach each rider?",
                  "60 s scheduled · verified HTTPS and streaming GPS · 512 pending jobs maximum",
                  "27 DEC 2026")
@@ -533,11 +594,19 @@ def minutes(rows):
                      (751, "Jobs"), (848, "Missed")]:
         fig.text(x, 164, label, 17, MUTED, bold=True, anchor="end")
     y = 202
-    for caption, key in [("nginx · 96 active requests allowed", "nginx96"),
-                         ("Direct Bun TLS · 96 active requests allowed", "direct96"),
-                         ("nginx · 64 active requests allowed", "nginx64")]:
-        selected = [r for r in rows.values() if r["profile"].endswith("-minute")
-                    and r["gps"] == "300" and r["proxy"] + r["http_limit"] == key]
+    groups = [
+        ("nginx + Caddy · 96 active requests allowed", "nginx", "96", None),
+        ("Direct Bun TLS · 96 active requests allowed", "direct", "96", None),
+        ("nginx + Caddy · 64 active requests allowed", "nginx", "64", None),
+        ("nginx only · original generator · 180,000 used the discarded server change", "nginx-only", "64", "original"),
+        ("nginx only · 64 active requests · shared request headers and timers", "nginx-only", "64", "deadline"),
+        ("nginx + Caddy · 64 active requests · shared headers and timers", "nginx", "64", "deadline"),
+    ]
+    candidates = [r for r in (*rows.values(), *single.values())
+                  if r["profile"].endswith("-minute") and r["gps"] == "300"]
+    for caption, proxy, limit, driver in groups:
+        selected = [r for r in candidates if r["proxy"] == proxy and r["http_limit"] == limit
+                    and r.get("driver") == driver]
         if not selected:
             continue
         fig.section(y, caption)
@@ -556,8 +625,8 @@ def minutes(rows):
             fig.text(848, y, r["missed"], 19, color, bold=True, anchor="end")
             fig.description.append(f"{n:,} riders: {reads:,} of {n * 12:,} reads; {r['missed']} missed slots")
         y += 50
-    fig.text(32, y, "Bar = completed fraction. Jobs = peak outstanding during timing. CPU covers full minutes.", 18, MUTED)
-    fig.save("minutes", y + 21, "A failed trial stops early. Only overdue or rejected jobs count as missed slots.")
+    fig.text(32, y, "Bar = completed fraction. Jobs = peak outstanding during timing. CPU shown for passes.", 18, MUTED)
+    fig.save("minutes", y + 21, "Red means the trial missed work. More than 20 misses or failures stop the trial early.")
 
 
 def reuse(rows):
@@ -721,11 +790,13 @@ def main():
             date="27 DEC 2026")
     recovery()
     rows = trials()
+    single = trials("single-proxy.csv")
+    single_proxy(single)
     recent(rows)
     edits(rows)
     independent()
     budgets()
-    minutes(rows)
+    minutes(rows, single)
     cache(rows)
     edge(rows)
     cache_wait(rows)
@@ -741,7 +812,7 @@ def main():
                 path.write_bytes(content)
     if args.check and changed:
         raise SystemExit("Missing or outdated figures: " + ", ".join(changed))
-    print(f"{len(Figure.rendered)} charts checked against {len(rows)} trials and the historical measurements.")
+    print(f"{len(Figure.rendered)} charts checked against {len(rows) + len(single)} trials and the historical measurements.")
 
 
 if __name__ == "__main__":

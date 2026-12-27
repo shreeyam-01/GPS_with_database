@@ -99,7 +99,7 @@ without rebuilding the rider app.
 | Save offline files | [Map assets](../frontend/map-assets.ts) → [manifest](../frontend/src/offline/manifest.ts) → [storage](../frontend/src/offline/storage.ts) and [service worker](../frontend/public/offline-worker.js) | [Offline journeys](../e2e/offline.spec.ts) |
 | Manage the fleet | [Dashboard](../frontend/src/admin) → [pairing](../backend/src/pairing.ts) → [phone sender](../frontend/src/tracker) or [practice worker](../backend/src/gps-worker.ts) | [Pairing](../e2e/pairing.spec.ts) · [practice](../e2e/practice.spec.ts) |
 | Build the public preview | [Static pages](../backend/src/pages.ts) → [browser simulation](../frontend/src/preview.worker.ts) | [Preview on phone and desktop](../e2e/pages.preview.ts) |
-| Measure capacity | [Trial series](../tools/benchmarks/run.py) → [load driver](../tools/benchmarks/capacity.ts) · [replay](../tools/benchmarks/replay.ts) · [chart generator](../tools/benchmarks/charts.py) | [Results and methods](benchmarks/iterations.md) · [recorded data](benchmarks/trials.csv) |
+| Measure capacity | [Trial series](../tools/benchmarks/run.py) → [load driver](../tools/benchmarks/capacity.ts) · [replay](../tools/benchmarks/replay.ts) · [chart generator](../tools/benchmarks/charts.py) | [One nginx service](benchmarks/nginx.md) · [Earlier trials](benchmarks/iterations.md) · [Recorded data](benchmarks/trials.csv) |
 
 For the older Flask layout, see [moving from the starter](architecture.md#moving-from-the-starter).
 For changes to the application or use beyond local evaluation, see

@@ -14,7 +14,12 @@ export function riderConnections(dir: string) {
 
 // Single-process test fixture so /proc accounts for all proxy work. Keep
 // certificate, PID, temp files and logs local to this disposable trial.
-export function riderProxy(dir: string, origin: string, upstream: string) {
+export function riderProxy(
+  dir: string,
+  origin: string,
+  upstream: string,
+  gps?: { port: number; json: number; rpc: number },
+) {
   const address = new URL(origin);
   const target = new URL(upstream);
   check(
@@ -49,7 +54,33 @@ export function riderProxy(dir: string, origin: string, upstream: string) {
       site.replace(log, `${log}\n    access_log connections.log aayo_count if=$aayo_first;`),
     ].join("\n");
   }
-  return nginx(dir, site);
+  if (gps) {
+    const rpc = readFileSync("deploy/nginx.grpc.conf", "utf8").replace(
+      "127.0.0.1:3002",
+      `127.0.0.1:${gps.rpc}`,
+    );
+    const fleet = readFileSync("deploy/nginx.gps.conf", "utf8")
+      .replace("listen 8443 ssl", `listen 127.0.0.1:${gps.port} ssl`)
+      .replaceAll("gps.example.org", "localhost")
+      .replace("127.0.0.1:3001", `127.0.0.1:${gps.json}`)
+      .replace("/etc/nginx/aayo/gps-fullchain.pem", "loopback.crt")
+      .replace("/etc/nginx/aayo/gps-privkey.pem", "loopback.key")
+      .replace("/etc/nginx/aayo/fleet-ca.pem", "gateway.crt")
+      .replace("# include /etc/nginx/aayo/nginx.grpc.conf;", () => rpc);
+    check(
+      fleet.match(/\blisten\s/g)?.length === 1 &&
+        fleet.includes(`listen 127.0.0.1:${gps.port} ssl`) &&
+        fleet.includes(`server 127.0.0.1:${gps.json};`) &&
+        fleet.includes(`grpc_pass grpc://127.0.0.1:${gps.rpc};`) &&
+        fleet.includes("ssl_verify_client on;") &&
+        !fleet.includes("example.org") &&
+        !fleet.includes("/etc/nginx/"),
+      "Expected the loopback nginx GPS template.",
+    );
+    site += `\n${fleet}`;
+  }
+  // Each active grpc_pass stream also needs its own upstream socket.
+  return nginx(dir, site, gps ? 16384 : 1024);
 }
 
 // Separate cache in front of the *paced* origin. Only the synthetic guest's
@@ -101,16 +132,16 @@ export function assetProxy(dir: string, port: number, origin: string, mode: Asse
   );
 }
 
-function nginx(dir: string, site: string) {
+function nginx(dir: string, site: string, connections = 1024) {
   const binary = process.env.AAYO_TEST_NGINX;
-  check(binary, "The --nginx comparison requires nginx on PATH.");
+  check(binary, "The --nginx and --nginx-only comparisons require nginx on PATH.");
   writeFileSync(
     join(dir, "nginx.conf"),
     `daemon off;
 master_process off;
 pid nginx.pid;
 error_log stderr;
-events { worker_connections 1024; }
+events { worker_connections ${connections}; }
 http {
   client_body_temp_path body;
   proxy_temp_path proxy;

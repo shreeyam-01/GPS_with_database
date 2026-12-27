@@ -36,7 +36,7 @@ a [separate build and Edge check](windows.md#verify-or-rebuild). The
 need extra tools and run separately.
 
 [What each check establishes](#what-each-check-establishes) ·
-[Recorded results](#rider-https-and-live-frames--27-december-2026) ·
+[Recorded results](#one-proxy-for-both-sites--27-december-2026) ·
 [Before a field trial](#before-a-field-trial)
 
 ### Checking a moving vehicle
@@ -49,6 +49,43 @@ report after startup arrived about 33 seconds later. The test now allows
 70 seconds for a possible 50-second gap, the next report and a rider poll.
 The [motion tests](../e2e/motion.spec.ts) separately check animation,
 pause, reduced motion and withdrawals with controlled data.
+
+## One proxy for both sites · 27 December 2026
+
+The [nginx comparison](benchmarks/nginx.md) uses the application from
+[`631371c`](https://github.com/shreeyam-01/GPS_with_database/commit/631371c16b40a5625a3e808bb72b626d8e3c5536).
+The [six jobs for that application](https://github.com/shreeyam-01/GPS_with_database/actions/runs/52075889956)
+included 748 browser cases, two static checks and the Windows demo.
+The new proxy configuration has separate [local checks](#what-each-check-establishes).
+The benchmark launcher rejected seven invalid flag and pool combinations
+and four invalid shared-timer profiles before reserving resources. The
+series checker accepted all eight original nginx-only trial reports and
+rejected 80 altered versions. The final chart checks rejected 100
+altered trial rows and 15 invalid socket tables. An earlier check
+also rejected eight mismatched pairs. The `sustained` series processed six
+actual reports in order and stopped on each of seven altered reports,
+including a connection count of 65 instead of 64. All 28 SVGs rendered
+in Chromium, Firefox and WebKit with no text or bar overlaps. The
+[data check](../tools/benchmarks/charts.py) reproduced them from the
+164 timed trials, separate socket table and historical measurements.
+
+All six combinations of JSON or gRPC with Caddy, split proxies or nginx
+alone passed the [loopback rehearsal](../tools/mtls-smoke.py). We also
+ran the nginx gRPC case without Caddy on `PATH`. A generated client kept
+the same stream through a rider certificate change and rollback, received
+a new committed fix, then lost access when the paired phone took over.
+Missing and untrusted certificates, missing and incorrect tokens, wrong
+methods and oversized requests were refused.
+In a separate nginx-only check, the stream expired after 45.078 seconds
+without a report. The tracker reconnected and its next committed
+timestamp appeared on the rider feed.
+
+In Chromium at 390 px, a new fix on the hardware listener changed a
+vehicle's speed from 23 to 29 km/h on the HTTP/2 rider site. Anonymous
+fleet administration returned 401. The browser downloaded the map and
+routes, excluded live and session responses from storage, opened a saved
+route URL in a new offline tab, reloaded it and checked fares and Nepali
+navigation. An authenticated desktop session opened the fleet overview.
 
 ## Rider HTTPS and live frames · 27 December 2026
 
@@ -444,6 +481,8 @@ still require a desktop test.
 | [Optional capacity trial](capacity.md) | On Linux with systemd user services, `bun run capacity 10 300` starts a disposable live server and measures independent rider refreshes and device uploads. The [driver](../tools/benchmarks/capacity.ts) checks freshness, final stored timestamps and SQLite integrity. `bun run capacity:replay` compares WAL with in-memory storage and checks lossless feed reconstruction. |
 | [Recovery with arrivals](capacity.md#fleet-edits-during-guest-arrivals) | With Caddy and OpenSSL installed, `bun run capacity 1000 300 https-recovery` checks that a rename reaches returning riders and new guests. It counts full responses, the extra page traffic and subsequent incremental reads through the proxy. |
 | [Rider HTTPS](deployment.md#nginx-for-riders) | Add nginx with HTTP/2 to `PATH`. Run `bun run smoke:mtls --nginx` and `bun run smoke:grpc --nginx` with the GPS prerequisites. Check the served certificate through reload and rollback, session continuity, HTTP/2 negotiation, request limits, log fields and hardware isolation. |
+| [One nginx service](deployment.md#nginx-for-both-sites) | With nginx, OpenSSL and Python 3.11+ on `PATH`, run `bun run smoke:mtls --nginx-only` and `bun run smoke:grpc --nginx-only` (the second also requires `grpcio-tools`). Verify that both sites share the proxy, untrusted trackers receive 403, JSON bodies are limited and long GPS streams continue past 8 KiB. |
+| [Fixed-response comparison](benchmarks/nginx.md#bun-and-go-serving-the-same-bytes) | Use `bun run capacity:replay --frame` and the optional Bun and Go handlers. Check the base, response headers and compressed bytes before comparing CPU, memory and latency. |
 | [Same-route rename](architecture.md#caching-and-drawing) | Compare `bun run capacity 1000 300 https-recovery 500 --nginx` with `bun run capacity 1000 300 https-rename 500 --nginx`. Check the new name, count all 1,000 first-cycle reads and require 980 name updates on the second run. |
 | [Shared link](capacity.md#limiting-outbound-traffic) | Append `500` or `1000` to the recovery command to pace encrypted responses across the whole local test. Check the first five seconds separately from the full run. Compare `https-recovery` with [the same load after static caching](capacity.md#serving-immutable-assets-elsewhere) using `https-offload`. |
 | [Fault and storage replays](../tools/benchmarks/replay.ts) | `bun run capacity:replay --receivers` checks the last accepted capture through drift, gaps, retries and rejected reports. `--checkpoints` compares three WAL thresholds twice and requires equal final fleets and section sample counts. |

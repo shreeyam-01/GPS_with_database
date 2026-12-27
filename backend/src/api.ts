@@ -90,7 +90,7 @@ export function createApi(
     return roster.send(c);
   });
   app.get("/api/live", liveFeed(store, clock));
-  // Caddy verifies the fleet certificate before forwarding to the dedicated
+  // The proxy verifies the fleet certificate before forwarding to the dedicated
   // listener. Only the listener selects the policy; no request header can.
   function mount(target: Hono, credential: "either" | "paired" | "hardware") {
     target.get("/api/network", (c) => catalogue(c));

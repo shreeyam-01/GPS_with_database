@@ -100,13 +100,15 @@ including the server, database, proxies and test clients.
 
 | Rider feeds | GPS devices | Completed each second | Test duration |
 | ---: | ---: | --- | --- |
-| 160,000 | 300 | 32,000 reads and 30 GPS reports | 60 s, twice |
-| 20,000 | 2,000 | 4,000 reads and 200 GPS reports | 60 s |
+| [170,000](docs/benchmarks/nginx.md#sustained-rider-rates) | 300 | 34,000 reads and 30 GPS reports | 60 s × 4 |
+| [40,000](docs/benchmarks/nginx.md#with-2000-moving-trackers) | 2,000 | 8,000 reads and 200 GPS reports | 60 s × 2 |
 | 1,000 | 10,000 | 200 reads and 1,000 streaming GPS reports | 20 s |
 | 1,000 | 50,000 | 200 reads and 5,000 GPS reports over local HTTP | 20 s |
 
-The largest repeated run used **64 shared rider connections**. Its initial
-fleet downloads alone needed 1.84 Gbit/s. In a [separate test](docs/benchmarks/iterations.md#one-connection-per-rider-and-tracker),
+Both minute tests used **64 shared rider connections** through one nginx
+service. The first fleet downloads alone needed about 1.95 and 2.76 Gbit/s
+respectively. With the same load generator and Caddy on GPS, two more
+minutes passed at 34,000 reads/s. In [separate tests](docs/benchmarks/nginx.md#individual-connections),
 10,000 riders and 300 trackers each had their own TLS connection.
 
 **Why bandwidth matters:** On a simulated 500 Mbit/s link, a fleet edit
@@ -115,8 +117,9 @@ seconds. [Caching seven static files](docs/benchmarks/iterations.md#an-empty-ngi
 outside that link cut the rate to 214 Mbit/s. Sending just the name
 change brought it to 102 Mbit/s. Real cache hit rates still need measuring.
 
-**[Performance report](docs/performance.md)** · [27 charts](docs/benchmarks/README.md) ·
-[115 trials, including nine failures](docs/benchmarks/trials.csv) ·
+**[Performance report](docs/performance.md)** · [28 charts](docs/benchmarks/README.md) ·
+[One nginx service](docs/benchmarks/nginx.md) ·
+[49 new trials](docs/benchmarks/single-proxy.csv) · [115 earlier trials](docs/benchmarks/trials.csv) ·
 [500 Mbit/s and 1 Gbit/s estimates](docs/performance.md#bandwidth-and-recovery)
 
 ## Code and checks

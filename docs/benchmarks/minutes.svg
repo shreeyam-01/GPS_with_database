@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="907" viewBox="0 0 880 907">
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="1457" viewBox="0 0 880 1457">
 <title id="title">Did all twelve updates reach each rider?</title>
-<desc id="desc">60 s scheduled · verified HTTPS and streaming GPS · 512 pending jobs maximum. nginx · 96 active requests allowed. 60,000 riders: 720,000 of 720,000 reads; 0 missed slots. 60,000 riders: 720,000 of 720,000 reads; 0 missed slots. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 120,000 riders: 440,542 of 1,440,000 reads; 21 missed slots. 160,000 riders: 7,122 of 1,920,000 reads; 21 missed slots. Direct Bun TLS · 96 active requests allowed. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 160,000 riders: 1,920,000 of 1,920,000 reads; 0 missed slots. nginx · 64 active requests allowed. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 160,000 riders: 1,920,000 of 1,920,000 reads; 0 missed slots. 160,000 riders: 1,920,000 of 1,920,000 reads; 0 missed slots. A failed trial stops early. Only overdue or rejected jobs count as missed slots.</desc>
-<rect width="880" height="907" fill="#fcfbf6"/>
+<desc id="desc">60 s scheduled · verified HTTPS and streaming GPS · 512 pending jobs maximum. nginx + Caddy · 96 active requests allowed. 60,000 riders: 720,000 of 720,000 reads; 0 missed slots. 60,000 riders: 720,000 of 720,000 reads; 0 missed slots. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 120,000 riders: 440,542 of 1,440,000 reads; 21 missed slots. 160,000 riders: 7,122 of 1,920,000 reads; 21 missed slots. Direct Bun TLS · 96 active requests allowed. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 160,000 riders: 1,920,000 of 1,920,000 reads; 0 missed slots. nginx + Caddy · 64 active requests allowed. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 120,000 riders: 1,440,000 of 1,440,000 reads; 0 missed slots. 160,000 riders: 1,920,000 of 1,920,000 reads; 0 missed slots. 160,000 riders: 1,920,000 of 1,920,000 reads; 0 missed slots. nginx only · original generator · 180,000 used the discarded server change. 170,000 riders: 1,558,852 of 2,040,000 reads; 21 missed slots. 180,000 riders: 1,740,594 of 2,160,000 reads; 21 missed slots. nginx only · 64 active requests · shared request headers and timers. 170,000 riders: 2,040,000 of 2,040,000 reads; 0 missed slots. 170,000 riders: 2,040,000 of 2,040,000 reads; 0 missed slots. 170,000 riders: 2,040,000 of 2,040,000 reads; 0 missed slots. 170,000 riders: 2,040,000 of 2,040,000 reads; 0 missed slots. 180,000 riders: 2,160,000 of 2,160,000 reads; 0 missed slots. 180,000 riders: 2,159,988 of 2,160,000 reads; 12 missed slots. nginx + Caddy · 64 active requests · shared headers and timers. 170,000 riders: 2,040,000 of 2,040,000 reads; 0 missed slots. 170,000 riders: 2,040,000 of 2,040,000 reads; 0 missed slots. Red means the trial missed work. More than 20 misses or failures stop the trial early.</desc>
+<rect width="880" height="1457" fill="#fcfbf6"/>
 <g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
 <rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
 <text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   REPEAT TRIALS · 300 GPS</text>
@@ -16,7 +16,7 @@
 <text x="751" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Jobs</text>
 <text x="848" y="164" fill="#465b60" font-size="17" font-weight="bold" text-anchor="end">Missed</text>
 <rect x="22" y="179" width="836.000" height="34" fill="#e9f1ea"/>
-<text x="32" y="202" fill="#145942" font-size="18" font-weight="bold">nginx · 96 active requests allowed</text>
+<text x="32" y="202" fill="#145942" font-size="18" font-weight="bold">nginx + Caddy · 96 active requests allowed</text>
 <text x="130" y="242" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">60,000</text>
 <text x="251" y="242" fill="#152439" font-size="19" text-anchor="end">58.04</text>
 <text x="377" y="242" fill="#152439" font-size="19" text-anchor="end">208.29</text>
@@ -84,7 +84,7 @@
 <text x="751" y="572" fill="#152439" font-size="19" text-anchor="end">429</text>
 <text x="848" y="572" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
 <rect x="22" y="599" width="836.000" height="34" fill="#e9f1ea"/>
-<text x="32" y="622" fill="#145942" font-size="18" font-weight="bold">nginx · 64 active requests allowed</text>
+<text x="32" y="622" fill="#145942" font-size="18" font-weight="bold">nginx + Caddy · 64 active requests allowed</text>
 <text x="130" y="662" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">120,000</text>
 <text x="251" y="662" fill="#152439" font-size="19" text-anchor="end">95.08</text>
 <text x="377" y="662" fill="#152439" font-size="19" text-anchor="end">257.35</text>
@@ -117,8 +117,94 @@
 <text x="648" y="782" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">1,920,000</text>
 <text x="751" y="782" fill="#152439" font-size="19" text-anchor="end">374</text>
 <text x="848" y="782" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
-<text x="32" y="832" fill="#465b60" font-size="18">Bar = completed fraction. Jobs = peak outstanding during timing. CPU covers full minutes.</text>
-<rect x="32" y="853" width="816.000" height="1" fill="#dfe6e1"/>
-<text x="32" y="883" fill="#465b60" font-size="18">A failed trial stops early. Only overdue or rejected jobs count as missed slots.</text>
+<rect x="22" y="809" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="832" fill="#145942" font-size="18" font-weight="bold">nginx only · original generator · 180,000 used the discarded server change</text>
+<text x="130" y="872" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">170,000</text>
+<text x="251" y="872" fill="#152439" font-size="19" text-anchor="end">—</text>
+<text x="377" y="872" fill="#152439" font-size="19" text-anchor="end">272</text>
+<rect x="403" y="860" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="860" width="98.574" height="12" fill="#a03521"/>
+<text x="648" y="872" fill="#a03521" font-size="19" font-weight="bold" text-anchor="end">1,558,852</text>
+<text x="751" y="872" fill="#152439" font-size="19" text-anchor="end">512</text>
+<text x="848" y="872" fill="#a03521" font-size="19" font-weight="bold" text-anchor="end">21</text>
+<text x="130" y="912" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">180,000</text>
+<text x="251" y="912" fill="#152439" font-size="19" text-anchor="end">—</text>
+<text x="377" y="912" fill="#152439" font-size="19" text-anchor="end">291.41</text>
+<rect x="403" y="900" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="900" width="103.952" height="12" fill="#a03521"/>
+<text x="648" y="912" fill="#a03521" font-size="19" font-weight="bold" text-anchor="end">1,740,594</text>
+<text x="751" y="912" fill="#152439" font-size="19" text-anchor="end">512</text>
+<text x="848" y="912" fill="#a03521" font-size="19" font-weight="bold" text-anchor="end">21</text>
+<rect x="22" y="939" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="962" fill="#145942" font-size="18" font-weight="bold">nginx only · 64 active requests · shared request headers and timers</text>
+<text x="130" y="1002" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">170,000</text>
+<text x="251" y="1002" fill="#152439" font-size="19" text-anchor="end">136.23</text>
+<text x="377" y="1002" fill="#152439" font-size="19" text-anchor="end">220.33</text>
+<rect x="403" y="990" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="990" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="1002" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">2,040,000</text>
+<text x="751" y="1002" fill="#152439" font-size="19" text-anchor="end">456</text>
+<text x="848" y="1002" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="1042" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">170,000</text>
+<text x="251" y="1042" fill="#152439" font-size="19" text-anchor="end">123.66</text>
+<text x="377" y="1042" fill="#152439" font-size="19" text-anchor="end">222.36</text>
+<rect x="403" y="1030" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="1030" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="1042" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">2,040,000</text>
+<text x="751" y="1042" fill="#152439" font-size="19" text-anchor="end">367</text>
+<text x="848" y="1042" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="1082" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">170,000</text>
+<text x="251" y="1082" fill="#152439" font-size="19" text-anchor="end">130</text>
+<text x="377" y="1082" fill="#152439" font-size="19" text-anchor="end">253.38</text>
+<rect x="403" y="1070" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="1070" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="1082" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">2,040,000</text>
+<text x="751" y="1082" fill="#152439" font-size="19" text-anchor="end">403</text>
+<text x="848" y="1082" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="1122" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">170,000</text>
+<text x="251" y="1122" fill="#152439" font-size="19" text-anchor="end">122.33</text>
+<text x="377" y="1122" fill="#152439" font-size="19" text-anchor="end">229.65</text>
+<rect x="403" y="1110" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="1110" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="1122" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">2,040,000</text>
+<text x="751" y="1122" fill="#152439" font-size="19" text-anchor="end">456</text>
+<text x="848" y="1122" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="1162" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">180,000</text>
+<text x="251" y="1162" fill="#152439" font-size="19" text-anchor="end">130.94</text>
+<text x="377" y="1162" fill="#152439" font-size="19" text-anchor="end">233.76</text>
+<rect x="403" y="1150" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="1150" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="1162" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">2,160,000</text>
+<text x="751" y="1162" fill="#152439" font-size="19" text-anchor="end">441</text>
+<text x="848" y="1162" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="1202" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">180,000</text>
+<text x="251" y="1202" fill="#152439" font-size="19" text-anchor="end">—</text>
+<text x="377" y="1202" fill="#152439" font-size="19" text-anchor="end">240.22</text>
+<rect x="403" y="1190" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="1190" width="128.999" height="12" fill="#a03521"/>
+<text x="648" y="1202" fill="#a03521" font-size="19" font-weight="bold" text-anchor="end">2,159,988</text>
+<text x="751" y="1202" fill="#152439" font-size="19" text-anchor="end">512</text>
+<text x="848" y="1202" fill="#a03521" font-size="19" font-weight="bold" text-anchor="end">12</text>
+<rect x="22" y="1229" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="1252" fill="#145942" font-size="18" font-weight="bold">nginx + Caddy · 64 active requests · shared headers and timers</text>
+<text x="130" y="1292" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">170,000</text>
+<text x="251" y="1292" fill="#152439" font-size="19" text-anchor="end">122.83</text>
+<text x="377" y="1292" fill="#152439" font-size="19" text-anchor="end">247.08</text>
+<rect x="403" y="1280" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="1280" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="1292" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">2,040,000</text>
+<text x="751" y="1292" fill="#152439" font-size="19" text-anchor="end">454</text>
+<text x="848" y="1292" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="130" y="1332" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">170,000</text>
+<text x="251" y="1332" fill="#152439" font-size="19" text-anchor="end">124.11</text>
+<text x="377" y="1332" fill="#152439" font-size="19" text-anchor="end">248.33</text>
+<rect x="403" y="1320" width="129.000" height="12" fill="#dfe6e1"/>
+<rect x="403" y="1320" width="129.000" height="12" fill="#145942"/>
+<text x="648" y="1332" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">2,040,000</text>
+<text x="751" y="1332" fill="#152439" font-size="19" text-anchor="end">424</text>
+<text x="848" y="1332" fill="#145942" font-size="19" font-weight="bold" text-anchor="end">0</text>
+<text x="32" y="1382" fill="#465b60" font-size="18">Bar = completed fraction. Jobs = peak outstanding during timing. CPU shown for passes.</text>
+<rect x="32" y="1403" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="1433" fill="#465b60" font-size="18">Red means the trial missed work. More than 20 misses or failures stop the trial early.</text>
 </g>
 </svg>

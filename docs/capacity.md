@@ -5,7 +5,7 @@ The [first round](performance.md#riders-and-gps-devices) covers connection
 reuse, SSE, page sizes, map frames and the original incremental format.
 
 [**Charts and worked examples**](benchmarks/README.md) ·
-[Latest comparisons](benchmarks/iterations.md) ·
+[One nginx service](benchmarks/nginx.md) · [Earlier comparisons](benchmarks/iterations.md) ·
 [Run a trial](#reproduce-the-experiment) ·
 [Latency](#where-each-millisecond-went) ·
 [More devices](#increasing-gps-independently) ·
@@ -27,8 +27,8 @@ reuse, SSE, page sizes, map frames and the original incremental format.
 
 ## Sizing a service
 
-Start with one compiled service, [nginx for riders](deployment.md#nginx-for-riders),
-Caddy for managed GPS and one local SQLite file. Keep
+Start with one compiled service, [nginx for both sites](deployment.md#nginx-for-both-sites)
+and one local SQLite file. Keep
 five-second visible-tab refreshes and individually staggered ten-second
 GPS reports. Four CPU equivalents and 8 GiB sufficed for the following
 local checks. The link budget uses measured payloads, a 2% new guest
@@ -38,15 +38,15 @@ exercised each proposed target. No traffic was sent to a cloud instance.
 | Question | Result | What to allow for |
 | --- | --- | --- |
 | Which process used the most CPU? | At 24,000 GET/s with 300 moving GPS streams, [changing the rider TLS endpoint](benchmarks/iterations.md#what-if-bun-terminates-tls) cut group use from 2.52 cores with Caddy to 1.03 with nginx and 0.72 with direct Bun TLS. | All three runs include the generator. Direct TLS lacks the proxy's rider logs and reload procedure. |
-| How much polling could the service sustain for [one minute](benchmarks/iterations.md#did-tls-connections-get-reused)? | 32,000 GET/s with 300 GPS twice; [4,000 GET/s with 2,000 GPS](benchmarks/iterations.md#the-gps-writer-and-the-map) | Clients shared connections. Each rider requested an update every five seconds. |
+| How much polling could the service sustain for [one minute](benchmarks/nginx.md#sustained-rider-rates)? | 34,000 GET/s with 300 GPS four times through one nginx and twice with Caddy on GPS; [8,000 GET/s with 2,000 GPS](benchmarks/nginx.md#with-2000-moving-trackers) twice | Clients shared connections. Each rider requested an update every five seconds. |
 | What was the [highest short polling rate](benchmarks/iterations.md#did-tls-connections-get-reused)? | 40,000 GET/s and 30 GPS reports/s for 20 seconds with 64 rider connections | Only three of 512 queue slots remained at peak. Initial fleet bodies needed 2.31 Gbit/s. |
 | How many separate HTTP/2 connections were exercised during a [fleet edit](#an-edit-with-riders-connected)? | 20,000 with 300 GPS and 6,000 with 2,000 GPS on four CPU equivalents | Includes client memory and CPU. After brief throttling, a five-core comparison reached 25,000 connections with 300 GPS. |
 | What if [every rider and tracker has its own connection](#individual-connections-for-both-riders-and-trackers)? | 10,000 riders with 300 gRPC trackers; 6,000 with 2,000; 1,000 with 5,000 | Three update cycles after arrival. Each tracker reported a stationary position with a new capture time. |
 | What consumes the link? | [Warm HTTP/2](#from-a-refresh-to-a-link-budget) needs about 5.67 or 29.42 Mbit/s per 1,000 riders at those fleet sizes. | Include new guests, telemetry acknowledgements, headers, retransmits, offline downloads and full responses. |
 | What happens when a fleet is edited or the service restarts? | [Full reads](#allow-for-a-full-refresh) can briefly need almost three times as much bandwidth. Returning clients can now [apply a same-route rename](benchmarks/iterations.md#when-a-vehicle-changes-its-name) incrementally. | Size for the required recovery time and test mass reconnects. |
 | How much can one writer handle? | [5,000 accepted fixes/s](benchmarks/iterations.md#the-gps-writer-and-the-map) with 1,000 readers for 20 seconds after a full warmup. Incremental frame assembly cut GPS p95 from 39.72 to 14.38 ms. | The first fleet still costs a full query. Check sync latency on the actual disk. |
-| What does the tracker exchange? | [142 bytes per fix and receipt](#flow-control-on-a-dedicated-tracker) with a fixed window in Go, 233 on the default gRPC stream, 345 for JSON | Reused TLS connections. Streaming cost more memory. Check the modem and client library. |
-| Should the server move to Go? | [Keep the Bun server](architecture.md#where-go-fits). The 59% saving compares two ways to send a reading **from Go**. | [The sender comparison](#bun-and-go-gps-senders) varies the client. The server, SQLite writer and proxy stayed the same. |
+| What does the tracker exchange? | With a fixed window in Go: [142 bytes per fix and receipt through Caddy](#flow-control-on-a-dedicated-tracker), [177 through nginx](benchmarks/nginx.md#individual-connections). The earlier default stream and JSON used 233 and 345 through Caddy. | Reused TLS connections. Streaming cost more memory. Check the modem and client library. |
+| Should the server move to Go? | [Keep the Bun server](architecture.md#where-go-fits). In the [fixed-response test](benchmarks/nginx.md#bun-and-go-serving-the-same-bytes), Go used less handler RAM, Bun less CPU. | The [sender comparison](#bun-and-go-gps-senders) varies the client. A full Go backend remains unmeasured. |
 | What about rendering? | [Emulated phone](#refreshing-a-visible-map) median refresh at 2,000 devices: 367 → 179 ms. [Stop boards](performance.md#visible-map-updates) avoid unrelated forecasts. | Measure real phones on the intended network. A large server-side stress fleet can overwhelm a handset. |
 
 Treat link, [open connections](#separate-http2-connections), request
@@ -104,13 +104,17 @@ of cores during the timed minute. The last column includes startup.
 | 120,000 / 300 | [Track, prepared pool, nginx for riders](benchmarks/iterations.md#the-generator-queue) | 0.27 | 0.33 | 0.42 | 272 |
 | 120,000 / 300 | [Track, nginx, 64 active requests in the generator](benchmarks/iterations.md#did-tls-connections-get-reused) | 0.25 | 0.31 | 0.39 | 257 |
 | 160,000 / 300 | [Track, nginx, 64 active requests in the generator](benchmarks/iterations.md#did-tls-connections-get-reused) | 0.33 | 0.40 | 0.51 | 305 |
+| 170,000 / 300 | [Track, one nginx, 64 active requests with shared timers](benchmarks/nginx.md#sustained-rider-rates) | 0.37 | 0.46 | 0.54 | 220 |
 | 120,000 / 300 | [Track, prepared pool, direct Bun TLS for riders](benchmarks/iterations.md#the-generator-queue) | 0.34 | 0.01 | 0.42 | 247 |
 | 160,000 / 300 | [Track, prepared pool, direct Bun TLS for riders](benchmarks/iterations.md#did-tls-connections-get-reused) | 0.43 | 0.01 | 0.53 | 287 |
 | 20,000 / 2,000 | JSON | 0.14 | 0.64 | 0.24 | 145 |
 | 20,000 / 2,000 | Track | 0.18 | 0.69 | 0.28 | 540 |
 | 20,000 / 2,000 | [Track, prepared pool, nginx for riders](benchmarks/iterations.md#the-gps-writer-and-the-map) | 0.16 | 0.22 | 0.22 | 383 |
+| 20,000 / 2,000 | [Track, one nginx, 64 active requests](benchmarks/nginx.md#change-the-gps-proxy) | 0.15 | 0.16 | 0.21 | 300 |
+| 40,000 / 2,000 | [Track, one nginx, 64 active requests](benchmarks/nginx.md#with-2000-moving-trackers) | 0.18 | 0.26 | 0.32 | 322 |
 
-The other rows used Caddy for both sites. The table shows completed
+The GPS proxy was Caddy except in the rows marked “one nginx”.
+Where the rider proxy is unspecified, it was also Caddy. The table shows completed
 minutes. With the usual 96-request limit, direct Bun TLS passed twice
 at 120,000 / 300 and once at 160,000 / 300. An nginx repeat at 120,000
 reached 512 jobs after 18.38 s and missed 21 slots. Both nginx minutes
@@ -178,8 +182,8 @@ To repeat a complete series, start with `python3 tools/benchmarks/run.py togethe
 The [series runner](benchmarks/iterations.md#how-to-read-the-evidence)
 can check the counts and limits after each step and keep a local CSV.
 
-To repeat through HTTPS put Caddy and OpenSSL on `PATH` (these trials
-used Caddy 2.11.9). Add `https` or `https-minute` as the profile:
+For HTTPS put OpenSSL and the selected proxy on `PATH`. The default
+comparisons used Caddy 2.11.9. Add `https` or `https-minute` as the profile:
 
 ```sh
 bun run capacity 10 300 https
@@ -222,6 +226,24 @@ processes in that configuration. This isolates the cost of the two proxy
 configurations, including their logging and connection policies. Neither
 fixture provisions production certificates. See the [matched controls](benchmarks/iterations.md#rider-https).
 
+Use `--nginx-only` with a managed GPS profile (`https-mtls` or
+`https-grpc`, including their variants) to put both sites in **one**
+nginx process. This requires OpenSSL and nginx with HTTP/2 and gRPC
+support. The [GPS template](../deploy/nginx.gps.conf) uses its own
+loopback port and a disposable client trust bundle. Timed GPS reports
+still require a certificate and a per-device token. The fixture allows
+16,384 nginx connections because `grpc_pass` opens an upstream socket
+per active device stream. The generator's admission limit stays at 512.
+
+```sh
+bun run capacity 10 10 https-grpc-preconnect --nginx-only
+bun run capacity 100 100 https-grpc-preconnect --nginx-only
+bun run capacity 1000 1000 https-grpc-preconnect --nginx-only
+bun run capacity 1000 300 https-mtls --nginx-only
+python3 tools/benchmarks/run.py single --list
+AAYO_NGINX_POOL=64 python3 tools/benchmarks/run.py single --steps 3
+```
+
 To count rider connections, prefix an nginx trial with `AAYO_NGINX_POOL=96`
 or `AAYO_NGINX_POOL=64`. This selects the generator's HTTP concurrency
 limit (`httpLimit`). The [connection test](benchmarks/iterations.md#did-tls-connections-get-reused)
@@ -230,6 +252,13 @@ startup. It writes one digit per connection to a disposable local log.
 The 512-job limit, deadlines, GPS gateway and 96 preparatory health requests
 in `preconnect` stay the same. Without the variable the limit is 96 and
 the extra logging is off.
+
+For [high-rate rider tests](benchmarks/nginx.md#sustained-rider-rates),
+`https-grpc-preconnect-shared` and `https-grpc-preconnect-shared-minute`
+also reuse request headers per snapshot and share the earliest four-second
+timeout across GETs started within 1 ms. This changes only the load
+generator. Polls still use their own cursor and download a separate
+response. Start at `AAYO_NGINX_POOL=64 python3 tools/benchmarks/run.py shared --steps 1`.
 
 The [asset cache comparison](benchmarks/iterations.md#an-empty-nginx-cache)
 requires `--nginx` and a link limit. It starts a second local nginx process
@@ -1497,6 +1526,9 @@ to size the link.
 The [nginx and Caddy repeat](benchmarks/iterations.md#one-connection-per-rider-and-tracker)
 also passed at 10,000 / 300 and 6,000 / 2,000. Each used a 15-second
 rider ramp. The group peaked at 1,375 and 1,349 MiB respectively.
+The [nginx-only runs](benchmarks/nginx.md#individual-connections) used the
+same client settings and reached 1,434 and 1,271 MiB respectively. The
+GPS client received 80 bytes per fix on a warm stream, up from 45.
 
 ## Lossless feed experiments
 
@@ -2334,7 +2366,7 @@ while the hit fraction is unknown or a release can empty the cache.
 ## Hosting assumptions
 
 A concrete comparison is one Linux x86-64 **c7i.xlarge**, nginx for rider
-HTTPS, Caddy for hardware mTLS, a single Bun AOT process and an encrypted
+HTTPS and hardware mTLS, a single Bun AOT process and an encrypted
 gp3 volume for SQLite.
 [AWS lists](https://docs.aws.amazon.com/ec2/latest/instancetypes/co.html)
 four vCPUs, 8 GiB and network baseline/burst of 1.562/12.5 Gbit/s. vCPUs

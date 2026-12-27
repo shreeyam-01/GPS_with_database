@@ -6,9 +6,9 @@ positions. For private evaluation, use the [local simulation](simulation.md)
 or the [rehearsal](simulation.md#rehearse-the-compiled-live-server).
 
 Use one live server on a systemd host with local persistent storage.
-For a busy rider site, put **[nginx on rider HTTPS](#nginx-for-riders)**
-and use Caddy only for [managed GPS](#mutual-tls-for-gps-hardware). A
-[Caddy-only installation](#caddy-for-both-sites) is simpler when the host
+Use **[one nginx service](#nginx-for-both-sites)** with a [public rider site](#nginx-for-riders)
+and, for managed trackers, a [separate certificate-protected GPS site](#nginx-for-both-sites).
+[Caddy can also serve both sites](#caddy-for-both-sites) when the host
 needs automatic certificates. Choose one owner of TCP 443. Forward the
 rider site only to `127.0.0.1:3000`. Keep that port private.
 Never proxy the demo or share its database with live mode.
@@ -91,9 +91,8 @@ opening the proxy.
 
 Use nginx 1.25.1+ with TLS and HTTP/2 support (tested with 1.28.3).
 At 24,000 reads/s the [matched proxy trial](benchmarks/iterations.md#rider-https)
-saved about 1.45 CPU cores in the two proxies combined. Keep the existing
-hardware ingress: its certificate checks and long-lived streams serve a
-different load.
+saved about 1.45 CPU cores across the proxies by changing rider HTTPS
+alone. The rider site must never forward to a hardware port.
 
 1. On a dedicated nginx host, remove any conflicting default HTTPS site.
    Include [deploy/nginx.conf](../deploy/nginx.conf) **inside `http`**,
@@ -115,17 +114,6 @@ different load.
    5xx rates separately. Review global logs and any inherited directives.
    Do not enable shared proxy caching, request tracing or body logging.
    Set worker file and connection limits for clients **and** upstream sockets.
-4. For installed hardware on the same IP, run Caddy 2.10+ on a separate
-   TLS port such as **8443**. In its dedicated Caddyfile set the global
-   option `auto_https off`, use `https://gps.example.org:8443` in
-   [Caddyfile.gps](../deploy/Caddyfile.gps), and replace `tls {` with
-   `tls /etc/caddy/gps-fullchain.pem /etc/caddy/gps-key.pem {`.
-   Provision and renew that server certificate separately. Retain the
-   entire `client_auth` block and the dedicated fleet CA. Allow TCP 8443
-   for the fleet, include the port in the device origin and verify the
-   carrier allows it. If devices require 443, use a separate address
-   with explicit binds or the Caddy-only configuration. Never run both
-   proxies on the same address and port.
 
 ```sh
 sudo nginx -t
@@ -134,14 +122,56 @@ sudo systemctl reload nginx
 curl -fsS --http2 https://transit.example.org/healthz
 ```
 
-First validate privately with `bun run smoke:mtls --nginx` and
-`bun run smoke:grpc --nginx` using the [test prerequisites](#enable-grpc-for-trackers).
+### nginx for both sites
+
+Use one nginx installation and two separate TLS listeners. The rider
+site owns **443**. The optional hardware site owns **8443** and requires
+a fleet client certificate, including for the network catalogue. Check
+that the carrier allows the GPS port and use `https://gps.example.org:8443`
+in the device configuration. Restrict that listener to the fleet. If the
+carrier requires 443, use separate IP addresses with explicit binds or
+the [Caddy-only setup](#caddy-for-both-sites).
+
+1. Follow the [fleet trust and token setup](#mutual-tls-for-gps-hardware).
+   Include [nginx.gps.conf](../deploy/nginx.gps.conf) in `http` alongside
+   the rider file. Replace both GPS hostnames. Provision and renew the
+   GPS server chain and key separately. Put the fleet trust bundle at
+   `/etc/nginx/aayo/fleet-ca.pem`. Keep `ssl_verify_client on`.
+2. For JSON only, leave the optional include commented. For native streams
+   [enable gRPC](#enable-grpc-for-trackers). Size the nginx worker connection
+   and file limits for clients **plus one upstream socket per active gRPC
+   stream**, even when a single gateway carries many trackers. Allow file
+   descriptors for those sockets in the Aayo service too. For example,
+   10,000 independent tracking devices require at least 20,000 nginx
+   connections across workers and 10,000 Aayo sockets **before** allowing
+   for riders, idle pools, logs or reconnects. Check `worker_connections`
+   per worker and `LimitNOFILE` for both services. Check the limits of the
+   running processes after restarting them.
+3. Run `nginx -t` before every reload. Check that an untrusted or absent
+   GPS certificate receives 403, that a valid certificate without a token
+   cannot submit a reading, and that the public site rejects hardware tokens.
+
+Monitor draining workers after reloads: long-lived streams can keep them
+alive, still using the old trust bundle. Test `worker_shutdown_timeout`
+in the nginx main context and stagger retries before imposing a drain
+deadline. Disable a lost tracker's assignment immediately, including
+when its old stream is still connected.
+
+First validate privately with `bun run smoke:mtls --nginx-only` and
+`bun run smoke:grpc --nginx-only` using the [test prerequisites](#enable-grpc-for-trackers).
 Both exercise the rider and GPS templates on temporary loopback ports.
 Repeat with the actual certificates on staging. Check `/admin`, paired
 phones, live positions, offline downloads, certificate rotation and reload
 during polling. To roll back, restore the previous configuration and
 certificate paths, validate, then reload. When changing proxy software,
 release the old listener first and keep GPS reporting available separately.
+
+**Existing split installations:** `--nginx` keeps Caddy on GPS and uses
+nginx only for riders. To keep that layout on one IP, use `auto_https off`
+in a dedicated Caddyfile, `https://gps.example.org:8443` in
+[Caddyfile.gps](../deploy/Caddyfile.gps) and explicit server certificate
+and key paths on its `tls` directive. Retain `client_auth` and the fleet
+CA. Leave the nginx hardware site disabled while Caddy owns that port.
 
 ### Caddy for both sites
 
@@ -164,7 +194,7 @@ can report. Locations are public; obtain authorization before sharing.
 ## Mutual TLS for GPS hardware
 
 For a managed fleet, use **a client certificate plus a different bearer
-token for each device**. Caddy admits clients signed by the fleet CA.
+token for each device**. The GPS proxy admits clients signed by the fleet CA.
 Aayo checks the token against the enabled device and its current
 assignment on every report. A gateway can send for several devices with
 one certificate, each with its own token. The certificate grants access
@@ -180,24 +210,24 @@ The following is opt-in. Without `GPS_MTLS_PORT` the main listener
 continues to accept both kinds of tokens over the usual HTTPS site.
 **Adding the GPS hostname alone leaves that behavior in place.**
 
-1. Give the GPS hostname its own DNS entry pointing to Caddy. Terminate
+1. Give the GPS hostname its own DNS entry pointing to the GPS listener. Terminate
    client TLS there. Keep this hostname out of the static asset CDN.
    Use a dedicated fleet CA. Install only the public trust bundle as
-   `/etc/caddy/fleet-ca.pem`, readable by Caddy and writable only by
-   administrators. Keep the signing key offline. Issue a separate
+   `/etc/nginx/aayo/fleet-ca.pem` or `/etc/caddy/fleet-ca.pem`, readable
+   by the proxy and writable only by administrators. Keep the signing
+   key offline. Issue a separate
    client-auth certificate per tracker or approved gateway. Generate and
    store the private key on the device, ideally in a secure element.
-2. Add [Caddyfile.gps](../deploy/Caddyfile.gps) to Caddy, using the
-   [separate GPS listener](#nginx-for-riders) with nginx or adding it
-   alongside the [public site](../deploy/Caddyfile) with Caddy alone.
-   Replace the example hostnames. The GPS
+2. Configure the [nginx GPS listener](#nginx-for-both-sites) or add
+   [Caddyfile.gps](../deploy/Caddyfile.gps) alongside Caddy's
+   [public site](../deploy/Caddyfile). Replace the example hostnames. The GPS
    base site requires a verified certificate and forwards `GET /api/network`
    and `POST /api/telemetry` to **127.0.0.1:3001**. The public site continues
    to forward to **127.0.0.1:3000**. Validate the combined configuration
-   with Caddy and check the CA file permissions before cutover.
+   and check the CA file permissions before cutover.
 3. Pause reporting, set `GPS_MTLS_PORT=3001` in `/etc/aayo/aayo.env`,
-   restart Aayo and reload Caddy. Keep `APP_ORIGIN` on the **rider**
-   HTTPS site. Only Caddy may forward traffic to the hardware port.
+   restart Aayo and reload the proxy. Keep `APP_ORIGIN` on the **rider**
+   HTTPS site. Only the authenticated GPS site may forward to the hardware port.
    Both upstreams are plain HTTP inside the dedicated host. Treat local
    processes as trusted, keep both ports off the network and never run
    untrusted workloads there. Aayo uses the listener to select the token
@@ -215,9 +245,9 @@ continues to accept both kinds of tokens over the usual HTTPS site.
    Plan for existing connections and any shared gateway credentials when
    changing trust. Do not switch to unauthenticated HTTP on a TLS error.
 
-**Local rehearsal:** with Python 3.11+, OpenSSL and Caddy on `PATH`, run
-`bun run build:worker` and `bun run smoke:mtls` after the server and web
-builds. The [test](../tools/mtls-smoke.py) uses disposable certificates,
+**Local rehearsal:** with Python 3.11+, OpenSSL and the selected proxy on
+`PATH`, run `bun run build:all` and `bun run smoke:mtls --nginx-only`.
+Omit the flag for Caddy. The [test](../tools/mtls-smoke.py) uses disposable certificates,
 both proxy templates, a temporary database and the compiled worker. It
 binds only to loopback. No fleet certificates or DNS changes are needed.
 
@@ -232,14 +262,16 @@ Browsers, accounts, the operator portal and the rider feed need no change.
    set both `GPS_MTLS_PORT=3001` and `GPS_GRPC_PORT=3002`. All three
    application ports must be different. Only the TLS proxies should have
    network access from outside the host.
-2. Copy [Caddyfile.grpc](../deploy/Caddyfile.grpc) next to the GPS site
-   file and uncomment `import Caddyfile.grpc` **inside** the
-   [GPS site](../deploy/Caddyfile.gps). Do not import it in the rider
-   site. Keep HTTP/2 available to the GPS hostname. Caddy verifies
+2. For nginx, copy [nginx.grpc.conf](../deploy/nginx.grpc.conf) to
+   `/etc/nginx/aayo/` and uncomment its include in the
+   [GPS site](../deploy/nginx.gps.conf). For Caddy, copy
+   [Caddyfile.grpc](../deploy/Caddyfile.grpc) next to the
+   [GPS site](../deploy/Caddyfile.gps) and uncomment `import Caddyfile.grpc`.
+   Keep both snippets out of the rider site. The GPS site verifies
    the client certificate, then forwards `Report` and `Track` over
    cleartext HTTP/2 (`h2c`) to `127.0.0.1:3002`. This upstream trusts
    local processes. Never expose it directly or proxy it through the CDN.
-3. Validate the Caddy configuration. Restart the service and reload the
+3. Validate the proxy configuration. Restart the service and reload the
    proxy during a planned reporting pause. Verify both JSON and gRPC
    in staging. The JSON request limit applies to each POST. The gRPC
    listener caps each message at 1 KiB and closes idle streams after 45 s.
@@ -248,21 +280,24 @@ Browsers, accounts, the operator portal and the rider feed need no change.
 4. Issue separate credentials to a small test fleet and monitor accepted
    capture times, reconnects, memory and rejection rates. Rotate one
    token during a stream: the next fix must fail. To return to JSON,
-   reconfigure devices for the GPS HTTPS endpoint, remove the import,
-   reload Caddy and unset only `GPS_GRPC_PORT` before restarting Aayo.
+   reconfigure devices for the GPS HTTPS endpoint, disable the gRPC snippet,
+   reload the proxy and unset only `GPS_GRPC_PORT` before restarting Aayo.
    Keep `GPS_MTLS_PORT` enabled to retain certificate enforcement.
 
 For a local rehearsal, install `grpcio-tools` in an isolated Python
-environment with Caddy and OpenSSL on `PATH`. After the web, server and
-worker builds run `bun run smoke:grpc`. With `uv` the equivalent is:
+environment with nginx (HTTP/2 and gRPC support) and OpenSSL on `PATH`.
+After the web, server and worker builds run `bun run smoke:grpc --nginx-only`.
+Omit the flag for Caddy. With `uv` the nginx command is:
 
 ```sh
-uv run --no-project --with grpcio-tools python tools/mtls-smoke.py --grpc
+uv run --no-project --with grpcio-tools python tools/mtls-smoke.py --grpc --nginx-only
 ```
 
-This includes the original HTTPS checks, a compiled gRPC sender, and
+This includes the original HTTPS checks, a compiled gRPC sender and
 a generated Python client. It checks the server's replies, cross-protocol
 retries and an active stream losing authorization when a phone takes over.
+On nginx alone, that same stream must also acknowledge a fresh fix after
+the rider certificate changes and rolls back.
 
 **Restarts:** the listener allows 100 ms for in-flight calls to finish
 before disconnecting existing streams. Treat a missing receipt as uncertain

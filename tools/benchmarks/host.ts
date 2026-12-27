@@ -15,11 +15,13 @@ export async function bounded(script: string, input: string) {
     console.error("Capacity tests require Linux, cgroup v2 and systemd user services.");
     process.exit(1);
   }
-  const caddy = input.includes(":https") && Bun.which("caddy");
-  const nginx = input.endsWith(":--nginx") && Bun.which("nginx");
+  const single = input.endsWith(":--nginx-only");
+  const usesNginx = single || input.endsWith(":--nginx");
+  const caddy = !single && input.includes(":https") && Bun.which("caddy");
+  const nginx = usesNginx && Bun.which("nginx");
   const probe = process.env.AAYO_NGINX_POOL;
-  if (probe !== undefined && (!input.endsWith(":--nginx") || (probe !== "64" && probe !== "96"))) {
-    console.error("AAYO_NGINX_POOL requires --nginx and a limit of 64 or 96.");
+  if (probe !== undefined && (!usesNginx || (probe !== "64" && probe !== "96"))) {
+    console.error("AAYO_NGINX_POOL requires nginx and a limit of 64 or 96.");
     process.exit(1);
   }
   const child = Bun.spawn(

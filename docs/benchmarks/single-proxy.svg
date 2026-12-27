@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="753" viewBox="0 0 880 753">
+<title id="title">One nginx service for both sites</title>
+<desc id="desc">Bun · up to 64 active GETs · client certificates and device tokens for GPS. 120,000 rider schedules · 300 GPS streams · 20 s timed. nginx + Caddy, Group CPU %: 104.3. nginx + Caddy, Peak MiB: 225. nginx + Caddy, GPS p95 · ms: 1.34. nginx only, Group CPU %: 111.3. nginx only, Peak MiB: 191. nginx only, GPS p95 · ms: 1.39. 20,000 rider schedules · 2,000 GPS streams · 60 s timed. nginx + Caddy, Group CPU %: 61.5. nginx + Caddy, Peak MiB: 379. nginx + Caddy, GPS p95 · ms: 1.03. nginx only, Group CPU %: 52.1. nginx only, Peak MiB: 300. nginx only, GPS p95 · ms: 0.79. 1,000 rider schedules · 10,000 GPS streams · 20 s timed · nginx first. nginx + Caddy, Group CPU %: 53.3. nginx + Caddy, Peak MiB: 1,243. nginx + Caddy, GPS p95 · ms: 1.01. nginx only, Group CPU %: 41.0. nginx only, Peak MiB: 836. nginx only, GPS p95 · ms: 0.83. 1,000 rider schedules · 10,000 GPS streams · 20 s timed · Caddy first. nginx + Caddy, Group CPU %: 51.2. nginx + Caddy, Peak MiB: 1,190. nginx + Caddy, GPS p95 · ms: 0.95. nginx only, Group CPU %: 40.6. nginx only, Peak MiB: 841. nginx only, GPS p95 · ms: 0.85. CPU and RAM include the generator. Each pair changes the GPS proxy.</desc>
+<rect width="880" height="753" fill="#fcfbf6"/>
+<g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
+<text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   MANAGED GPS</text>
+<text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">27 DEC 2026</text>
+<text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">One nginx service for both sites</text>
+<text x="32" y="113" fill="#465b60" font-size="19">Bun · up to 64 active GETs · client certificates and device tokens for GPS</text>
+<rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
+<text x="248" y="164" fill="#465b60" font-size="18" font-weight="bold">Group CPU %</text>
+<text x="448" y="164" fill="#465b60" font-size="18" font-weight="bold">Peak MiB</text>
+<text x="648" y="164" fill="#465b60" font-size="18" font-weight="bold">GPS p95 · ms</text>
+<rect x="22" y="178" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="201" fill="#145942" font-size="18" font-weight="bold">120,000 rider schedules · 300 GPS streams · 20 s timed</text>
+<text x="32" y="241" fill="#152439" font-size="19">nginx + Caddy</text>
+<rect x="248" y="229" width="77.450" height="12" fill="#145942"/>
+<text x="432" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">104.3</text>
+<rect x="448" y="229" width="14.608" height="12" fill="#0b777b"/>
+<text x="632" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">225</text>
+<rect x="648" y="229" width="69.680" height="12" fill="#984c0b"/>
+<text x="832" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1.34</text>
+<text x="32" y="281" fill="#152439" font-size="19">nginx only</text>
+<rect x="248" y="269" width="82.717" height="12" fill="#145942"/>
+<text x="432" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">111.3</text>
+<rect x="448" y="269" width="12.433" height="12" fill="#0b777b"/>
+<text x="632" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">191</text>
+<rect x="648" y="269" width="72.280" height="12" fill="#984c0b"/>
+<text x="832" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1.39</text>
+<rect x="22" y="308" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="331" fill="#145942" font-size="18" font-weight="bold">20,000 rider schedules · 2,000 GPS streams · 60 s timed</text>
+<text x="32" y="371" fill="#152439" font-size="19">nginx + Caddy</text>
+<rect x="248" y="359" width="45.715" height="12" fill="#145942"/>
+<text x="432" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">61.5</text>
+<rect x="448" y="359" width="24.660" height="12" fill="#0b777b"/>
+<text x="632" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">379</text>
+<rect x="648" y="359" width="53.560" height="12" fill="#984c0b"/>
+<text x="832" y="371" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1.03</text>
+<text x="32" y="411" fill="#152439" font-size="19">nginx only</text>
+<rect x="248" y="399" width="38.718" height="12" fill="#145942"/>
+<text x="432" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">52.1</text>
+<rect x="448" y="399" width="19.476" height="12" fill="#0b777b"/>
+<text x="632" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">300</text>
+<rect x="648" y="399" width="41.080" height="12" fill="#984c0b"/>
+<text x="832" y="411" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.79</text>
+<rect x="22" y="438" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="461" fill="#145942" font-size="18" font-weight="bold">1,000 rider schedules · 10,000 GPS streams · 20 s timed · nginx first</text>
+<text x="32" y="501" fill="#152439" font-size="19">nginx + Caddy</text>
+<rect x="248" y="489" width="39.594" height="12" fill="#145942"/>
+<text x="432" y="501" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">53.3</text>
+<rect x="448" y="489" width="80.784" height="12" fill="#0b777b"/>
+<text x="632" y="501" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1,243</text>
+<rect x="648" y="489" width="52.520" height="12" fill="#984c0b"/>
+<text x="832" y="501" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1.01</text>
+<text x="32" y="541" fill="#152439" font-size="19">nginx only</text>
+<rect x="248" y="529" width="30.420" height="12" fill="#145942"/>
+<text x="432" y="541" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">41.0</text>
+<rect x="448" y="529" width="54.352" height="12" fill="#0b777b"/>
+<text x="632" y="541" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">836</text>
+<rect x="648" y="529" width="43.160" height="12" fill="#984c0b"/>
+<text x="832" y="541" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.83</text>
+<rect x="22" y="568" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="591" fill="#145942" font-size="18" font-weight="bold">1,000 rider schedules · 10,000 GPS streams · 20 s timed · Caddy first</text>
+<text x="32" y="631" fill="#152439" font-size="19">nginx + Caddy</text>
+<rect x="248" y="619" width="38.019" height="12" fill="#145942"/>
+<text x="432" y="631" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">51.2</text>
+<rect x="448" y="619" width="77.336" height="12" fill="#0b777b"/>
+<text x="632" y="631" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1,190</text>
+<rect x="648" y="619" width="49.400" height="12" fill="#984c0b"/>
+<text x="832" y="631" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.95</text>
+<text x="32" y="671" fill="#152439" font-size="19">nginx only</text>
+<rect x="248" y="659" width="30.182" height="12" fill="#145942"/>
+<text x="432" y="671" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">40.6</text>
+<rect x="448" y="659" width="54.664" height="12" fill="#0b777b"/>
+<text x="632" y="671" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">841</text>
+<rect x="648" y="659" width="44.200" height="12" fill="#984c0b"/>
+<text x="832" y="671" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.85</text>
+<rect x="32" y="699" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="729" fill="#465b60" font-size="18">CPU and RAM include the generator. Each pair changes the GPS proxy.</text>
+</g>
+</svg>

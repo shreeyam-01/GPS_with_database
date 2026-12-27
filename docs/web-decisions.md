@@ -101,7 +101,9 @@ It cannot run bidirectional `Track`.
 With [2,000 reused connections](capacity.md#gps-over-grpc-or-json), a Go
 client exchanged about 345 bytes per fix and reply for JSON, 354 for unary
 and 233 for streaming with defaults. [Fixed windows](capacity.md#flow-control-on-a-dedicated-tracker)
-cut streaming to 142 bytes. Streams used more memory. In a [separate trial](capacity.md#bun-and-go-gps-senders)
+cut streaming to 142 bytes through Caddy. The [nginx comparison](benchmarks/nginx.md#individual-connections)
+measured 177 bytes on a reused stream. Streams used more memory.
+In a [separate trial](capacity.md#bun-and-go-gps-senders)
 with 80 ms added round-trip delay, a fresh exchange took 168 ms p95 for JSON
 and 250 ms for gRPC. Check reconnects,
 battery and position age on the intended hardware.

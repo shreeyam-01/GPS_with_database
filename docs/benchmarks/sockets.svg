@@ -1,41 +1,78 @@
-<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="403" viewBox="0 0 880 403">
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="880" height="653" viewBox="0 0 880 653">
 <title id="title">One TLS connection per rider and tracker</title>
-<desc id="desc">Riders / GPS · HTTP/2 via nginx · gRPC via Caddy · stationary fixes with new timestamps. Three update cycles after arrival · highest 10-second group CPU with riders. 1,000 / 300, GET p95 · ms: 1.425. 1,000 / 300, Group CPU %: 31.4. 1,000 / 300, Peak MiB: 293. 10,000 / 300, GET p95 · ms: 0.790. 10,000 / 300, Group CPU %: 81.1. 10,000 / 300, Peak MiB: 1,375. 6,000 / 2,000, GET p95 · ms: 1.055. 6,000 / 2,000, Group CPU %: 71.4. 6,000 / 2,000, Peak MiB: 1,349. Both clients count toward the peak. Only the first row used a five-second arrival window.</desc>
-<rect width="880" height="403" fill="#fcfbf6"/>
+<desc id="desc">Riders / GPS · HTTP/2 via nginx · three update cycles · stationary fixes. Caddy for GPS · highest 10-second group CPU with riders. 1,000 / 300, GET p95 · ms: 1.425. 1,000 / 300, Group CPU %: 31.4. 1,000 / 300, Peak MiB: 293. 10,000 / 300, GET p95 · ms: 0.790. 10,000 / 300, Group CPU %: 81.1. 10,000 / 300, Peak MiB: 1,375. 10,000 / 300 · repeat, GET p95 · ms: 0.788. 10,000 / 300 · repeat, Group CPU %: 77.6. 10,000 / 300 · repeat, Peak MiB: 1,450. 6,000 / 2,000, GET p95 · ms: 1.055. 6,000 / 2,000, Group CPU %: 71.4. 6,000 / 2,000, Peak MiB: 1,349. nginx for GPS · highest 10-second group CPU with riders. 1,000 / 300, GET p95 · ms: 1.165. 1,000 / 300, Group CPU %: 25.3. 1,000 / 300, Peak MiB: 291. 10,000 / 300, GET p95 · ms: 0.636. 10,000 / 300, Group CPU %: 67.5. 10,000 / 300, Peak MiB: 1,434. 10,000 / 300 · repeat, GET p95 · ms: 0.651. 10,000 / 300 · repeat, Group CPU %: 70.2. 10,000 / 300 · repeat, Peak MiB: 1,360. 6,000 / 2,000, GET p95 · ms: 0.934. 6,000 / 2,000, Group CPU %: 61.6. 6,000 / 2,000, Peak MiB: 1,271. Peak includes both clients. Riders arrived over 5 seconds for 1,000 and 15 seconds otherwise.</desc>
+<rect width="880" height="653" fill="#fcfbf6"/>
 <g font-family="Arial, Liberation Sans, sans-serif" style="font-variant-numeric:tabular-nums">
 <rect x="32" y="26" width="26.000" height="5" fill="#145942"/>
 <text x="70" y="34" fill="#145942" font-size="16" font-weight="bold">AAYO   /   INDIVIDUAL CONNECTIONS</text>
 <text x="848" y="34" fill="#465b60" font-size="16" text-anchor="end">27 DEC 2026</text>
 <text x="32" y="80" fill="#152439" font-size="36" font-family="Georgia, Liberation Serif, serif" font-weight="bold">One TLS connection per rider and tracker</text>
-<text x="32" y="113" fill="#465b60" font-size="19">Riders / GPS · HTTP/2 via nginx · gRPC via Caddy · stationary fixes with new timestamps</text>
+<text x="32" y="113" fill="#465b60" font-size="19">Riders / GPS · HTTP/2 via nginx · three update cycles · stationary fixes</text>
 <rect x="32" y="132" width="816.000" height="1" fill="#465b60"/>
 <text x="248" y="164" fill="#465b60" font-size="18" font-weight="bold">GET p95 · ms</text>
 <text x="448" y="164" fill="#465b60" font-size="18" font-weight="bold">Group CPU %</text>
 <text x="648" y="164" fill="#465b60" font-size="18" font-weight="bold">Peak MiB</text>
 <rect x="22" y="178" width="836.000" height="34" fill="#e9f1ea"/>
-<text x="32" y="201" fill="#145942" font-size="18" font-weight="bold">Three update cycles after arrival · highest 10-second group CPU with riders</text>
+<text x="32" y="201" fill="#145942" font-size="18" font-weight="bold">Caddy for GPS · highest 10-second group CPU with riders</text>
 <text x="32" y="241" fill="#152439" font-size="19">1,000 / 300</text>
-<rect x="248" y="229" width="98.800" height="12" fill="#145942"/>
+<rect x="248" y="229" width="59.280" height="12" fill="#145942"/>
 <text x="432" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1.425</text>
-<rect x="448" y="229" width="36.287" height="12" fill="#0b777b"/>
+<rect x="448" y="229" width="28.398" height="12" fill="#0b777b"/>
 <text x="632" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">31.4</text>
-<rect x="648" y="229" width="21.772" height="12" fill="#984c0b"/>
+<rect x="648" y="229" width="19.051" height="12" fill="#984c0b"/>
 <text x="832" y="241" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">293</text>
 <text x="32" y="281" fill="#152439" font-size="19">10,000 / 300</text>
-<rect x="248" y="269" width="54.773" height="12" fill="#145942"/>
+<rect x="248" y="269" width="32.864" height="12" fill="#145942"/>
 <text x="432" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.790</text>
-<rect x="448" y="269" width="93.731" height="12" fill="#0b777b"/>
+<rect x="448" y="269" width="73.354" height="12" fill="#0b777b"/>
 <text x="632" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">81.1</text>
-<rect x="648" y="269" width="102.152" height="12" fill="#984c0b"/>
+<rect x="648" y="269" width="89.383" height="12" fill="#984c0b"/>
 <text x="832" y="281" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1,375</text>
-<text x="32" y="321" fill="#152439" font-size="19">6,000 / 2,000</text>
-<rect x="248" y="309" width="73.147" height="12" fill="#145942"/>
-<text x="432" y="321" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1.055</text>
-<rect x="448" y="309" width="82.497" height="12" fill="#0b777b"/>
-<text x="632" y="321" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">71.4</text>
-<rect x="648" y="309" width="100.193" height="12" fill="#984c0b"/>
-<text x="832" y="321" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1,349</text>
-<rect x="32" y="349" width="816.000" height="1" fill="#dfe6e1"/>
-<text x="32" y="379" fill="#465b60" font-size="18">Both clients count toward the peak. Only the first row used a five-second arrival window.</text>
+<text x="32" y="321" fill="#152439" font-size="19">10,000 / 300 · repeat</text>
+<rect x="248" y="309" width="32.781" height="12" fill="#145942"/>
+<text x="432" y="321" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.788</text>
+<rect x="448" y="309" width="70.182" height="12" fill="#0b777b"/>
+<text x="632" y="321" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">77.6</text>
+<rect x="648" y="309" width="94.249" height="12" fill="#984c0b"/>
+<text x="832" y="321" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1,450</text>
+<text x="32" y="361" fill="#152439" font-size="19">6,000 / 2,000</text>
+<rect x="248" y="349" width="43.888" height="12" fill="#145942"/>
+<text x="432" y="361" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1.055</text>
+<rect x="448" y="349" width="64.563" height="12" fill="#0b777b"/>
+<text x="632" y="361" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">71.4</text>
+<rect x="648" y="349" width="87.669" height="12" fill="#984c0b"/>
+<text x="832" y="361" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1,349</text>
+<rect x="22" y="388" width="836.000" height="34" fill="#e9f1ea"/>
+<text x="32" y="411" fill="#145942" font-size="18" font-weight="bold">nginx for GPS · highest 10-second group CPU with riders</text>
+<text x="32" y="451" fill="#152439" font-size="19">1,000 / 300</text>
+<rect x="248" y="439" width="48.464" height="12" fill="#145942"/>
+<text x="432" y="451" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1.165</text>
+<rect x="448" y="439" width="22.863" height="12" fill="#0b777b"/>
+<text x="632" y="451" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">25.3</text>
+<rect x="648" y="439" width="18.934" height="12" fill="#984c0b"/>
+<text x="832" y="451" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">291</text>
+<text x="32" y="491" fill="#152439" font-size="19">10,000 / 300</text>
+<rect x="248" y="479" width="26.458" height="12" fill="#145942"/>
+<text x="432" y="491" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.636</text>
+<rect x="448" y="479" width="61.062" height="12" fill="#0b777b"/>
+<text x="632" y="491" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">67.5</text>
+<rect x="648" y="479" width="93.185" height="12" fill="#984c0b"/>
+<text x="832" y="491" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1,434</text>
+<text x="32" y="531" fill="#152439" font-size="19">10,000 / 300 · repeat</text>
+<rect x="248" y="519" width="27.082" height="12" fill="#145942"/>
+<text x="432" y="531" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.651</text>
+<rect x="448" y="519" width="63.494" height="12" fill="#0b777b"/>
+<text x="632" y="531" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">70.2</text>
+<rect x="648" y="519" width="88.391" height="12" fill="#984c0b"/>
+<text x="832" y="531" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1,360</text>
+<text x="32" y="571" fill="#152439" font-size="19">6,000 / 2,000</text>
+<rect x="248" y="559" width="38.854" height="12" fill="#145942"/>
+<text x="432" y="571" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">0.934</text>
+<rect x="448" y="559" width="55.750" height="12" fill="#0b777b"/>
+<text x="632" y="571" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">61.6</text>
+<rect x="648" y="559" width="82.594" height="12" fill="#984c0b"/>
+<text x="832" y="571" fill="#152439" font-size="19" font-weight="bold" text-anchor="end">1,271</text>
+<rect x="32" y="599" width="816.000" height="1" fill="#dfe6e1"/>
+<text x="32" y="629" fill="#465b60" font-size="18">Peak includes both clients. Riders arrived over 5 seconds for 1,000 and 15 seconds otherwise.</text>
 </g>
 </svg>

@@ -102,7 +102,7 @@ function track(call: Stream, write: Write) {
   });
 }
 
-/** Loopback HTTP/2 upstream for the client-authenticated Caddy site only. */
+/** Loopback HTTP/2 upstream for the client-authenticated GPS site only. */
 export async function listen(port: number, write: Write) {
   const rpc = new Server({
     "grpc.max_receive_message_length": 1024,

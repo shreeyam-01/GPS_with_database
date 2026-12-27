@@ -95,7 +95,7 @@ export async function start(
         }
       }
       if (api.gps && config.gpsPort) {
-        // Private upstream for the client-authenticated Caddy site only.
+        // Private upstream for the client-authenticated GPS site only.
         ingest = Bun.serve({
           hostname: "127.0.0.1",
           port: config.gpsPort,

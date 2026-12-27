@@ -81,10 +81,11 @@ generator itself used 0.39 cores in the direct trial. The timed bodies
 alone needed 523–525 Mbit/s. The initial bodies over nginx needed
 **1,372 Mbit/s**. Faster TLS does little for a saturated link.
 
-**Decision.** Choose [nginx for rider HTTPS](../deployment.md#nginx-for-riders).
+**Decision at this stage.** Choose [nginx for rider HTTPS](../deployment.md#nginx-for-riders).
 At 120,000 riders it saved about 1.45 cores in the proxy processes while retaining
 HTTP/2, upstream reuse, request limits, a separate TLS boundary and timing
-logs. Keep Caddy for hardware mTLS and gRPC. The [nginx trial](../../tools/benchmarks/nginx.ts)
+logs. We kept Caddy for hardware mTLS and gRPC in this round, then
+[tested nginx on both sites](nginx.md). The [nginx trial](../../tools/benchmarks/nginx.ts)
 uses one foreground process on loopback. The host must also provide certificate
 renewal, monitoring and file descriptors for independent connections.
 Keep Caddy for both sites where automatic issuance matters more than the
@@ -112,7 +113,7 @@ Use one test client certificate, a distinct token for every tracker and
 a new timestamp at a fixed position every ten seconds. Check every
 receipt against SQLite, including integrity and the stored coordinates.
 
-![With separate sockets, 10,000 riders and 300 trackers peaked at 1,375 MiB. 6,000 riders and 2,000 trackers peaked at 1,349 MiB.](sockets.svg)
+![Separate sockets through nginx for riders and either Caddy or nginx for GPS. With Caddy, the original 10,000 / 300 and 6,000 / 2,000 runs peaked at 1,375 and 1,349 MiB.](sockets.svg)
 
 | Riders / GPS | Arrival s | First GET p95 ms | Update p95 / max ms | Highest GPS p95 ms | Peak MiB |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -120,13 +121,16 @@ receipt against SQLite, including integrity and the stored coordinates.
 | 10,000 / 300 | 15 | 3.033 | 0.790 / 3.590 | 1.782 | 1,375 |
 | 6,000 / 2,000 | 15 | 2.834 | 1.055 / 12.615 | 1.472 | 1,349 |
 
-Across the [three runs](connections.csv), riders received 17,000 full
+Across the [three original split runs](connections.csv) (`gps_proxy=caddy`,
+`run=1`), riders received 17,000 full
 fleets and 16,001 updates during arrival, then 51,000 updates on their
 original connections. All 10,100 GPS receipts matched. GPS p95 is the
 highest of the ten-second windows with riders present. No window had
 CPU throttling. The group peak includes both Go generators. The tests use
 gzip with no guest assets or link cap. The moving-fleet gateway runs below
 share connections and answer a separate question about request rates.
+The [follow-up](nginx.md#individual-connections) includes the nginx GPS
+rows in the chart and the repeat with 10,000 riders.
 
 ## The generator queue
 
@@ -196,6 +200,9 @@ queue peaked at 165 / 158 jobs. The full wave still needed 679–684 Mbit/s
 for response bodies alone.
 
 ![Completed reads, group CPU and memory, queue peaks and missed slots in the one-minute trials. An incomplete bar means the trial stopped early.](minutes.svg)
+
+The final groups in this chart come from the [later one-proxy comparison](nginx.md).
+The split runs in this section used Caddy for GPS.
 
 **A scheduling experiment we dropped.** Give the event loop a turn with
 `setImmediate` after 96 consecutive dispatches without sleeping. Keep
@@ -272,7 +279,7 @@ measures how quickly a local group can serve shared reads. The initial
 body rate alone is over twice a 1 Gbit/s link.
 
 **Return to 160,000 for two minutes in separate processes.** This is the
-highest rate we repeated for a minute: **32,000 GET/s and 30 GPS
+highest rate we repeated for a minute in this round: **32,000 GET/s and 30 GPS
 reports/s**. Each pass completed 160,000 full fleets during startup, then
 1,920,000 updates and 1,800 GPS receipts. No slots were lost. All 300
 final capture times matched SQLite in both runs. The earlier 96-request
@@ -738,6 +745,11 @@ previous release. `optimized` groups the successive changes described
 above; use the trial labels to distinguish the experiments.
 
 ```sh
+python3 tools/benchmarks/run.py single --list
+python3 tools/benchmarks/run.py shared --list
+python3 tools/benchmarks/run.py fleet --list
+python3 tools/benchmarks/run.py dense --list
+python3 tools/benchmarks/run.py sustained --list
 python3 tools/benchmarks/run.py together --list
 python3 tools/benchmarks/run.py tls --list
 python3 tools/benchmarks/run.py gps --list
