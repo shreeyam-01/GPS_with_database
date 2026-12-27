@@ -1,16 +1,14 @@
 # <img src="frontend/public/aayo.svg" width="36" alt=""> Aayo · आयो
 
-<img src="frontend/public/valley-ride.svg" align="right" width="160" alt="A blue bus crossing Kathmandu Valley">
+<img src="frontend/public/valley-ride.svg" align="right" width="120" alt="A blue bus crossing Kathmandu Valley">
 
 **Plan a trip across Greater Kathmandu in English or Nepali.** Find where
 to board, compare direct rides and transfers, and follow a vehicle to
 your stop. You can try the map without an account or location permission.
 
-**[Open the map](https://shreyam1008.github.io/aayo/app.html#/)** ·
-**[नेपालीमा हेर्नुहोस्](https://shreyam1008.github.io/aayo/ne.html)** ·
+**[Open map](https://shreyam1008.github.io/aayo/app.html#/)** ·
+**[नेपाली](https://shreyam1008.github.io/aayo/ne.html)** ·
 **[Plan a trip](https://shreyam1008.github.io/aayo/app.html#/plan)**
-
-<br clear="right">
 
 > **The public preview is a simulation.** It runs in your browser on
 > real OpenStreetMap streets. The [42 routes and 209 stop areas](docs/network.md),
