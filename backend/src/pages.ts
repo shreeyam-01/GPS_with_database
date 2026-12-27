@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import type { Roster } from "@aayo/transit";
 import { Hono } from "hono";
 import { pilot, validateCatalogue } from "./catalogue";
 import { roadService } from "./road-service";
@@ -33,7 +34,7 @@ save(
       name: vehicle.name,
       gps: !untracked,
     })),
-  }),
+  } satisfies Roster),
 );
 save(".nojekyll", "");
 renameSync(`${output}index.html`, `${output}app.html`);

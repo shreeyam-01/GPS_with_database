@@ -6,11 +6,14 @@ export type FeedSnapshot = Snapshot & { cursor?: string };
 type Speeds = NonNullable<TrackedVehicle["traffic"]>;
 export const FEED_VERSION = "v2-";
 export const FULL_FORMAT = "columns-v1";
+export const NAME_FORMAT = "names-v1";
 
-// Full-fleet negotiation is independent of the cursor. After a fleet edit
-// even a reader with a valid old cursor needs a self-contained response.
-export function feedHeaders(cursor?: string): Record<string, string> {
-  return { "Aayo-Full": FULL_FORMAT, ...(cursor && { "Aayo-Base": cursor }) };
+// Old servers ignore Aayo-Delta and send a full replacement on an edit.
+export function feedHeaders(cursor?: string, names = true): Record<string, string> {
+  return {
+    "Aayo-Full": FULL_FORMAT,
+    ...(cursor && { "Aayo-Base": cursor, ...(names && { "Aayo-Delta": NAME_FORMAT }) }),
+  };
 }
 
 /** A client can still read full fleets from a different server release. */
@@ -88,6 +91,7 @@ function unpack({ time, networkVersion, columns: c, traffic, departures, suggest
 // speed or heading may be fractional; never quantize a phone's measurement.
 export type FeedDelta = Omit<Snapshot, "vehicles"> & {
   base: string;
+  names?: Record<number, string>;
   changes: number[];
   elapsed: number[];
   dx: number[];
@@ -126,6 +130,23 @@ export function restoreFeed(
     throw new Error("GPS update does not match the last snapshot.");
 
   const vehicles = previous.vehicles.slice();
+  // A stationary vehicle can be renamed without a new GPS capture.
+  if (data.names !== undefined) {
+    if (!data.names || typeof data.names !== "object" || Array.isArray(data.names))
+      throw new Error("Invalid vehicle names.");
+    for (const [key, name] of Object.entries(data.names)) {
+      const index = Number(key);
+      if (
+        !Number.isInteger(index) ||
+        String(index) !== key ||
+        !vehicles[index] ||
+        typeof name !== "string" ||
+        !name.trim()
+      )
+        throw new Error("Invalid vehicle name.");
+      vehicles[index] = { ...vehicles[index], name };
+    }
+  }
   const traffic = feedTraffic(previous);
   for (const [key, patch] of Object.entries(data.traffic)) {
     if (patch === null) {

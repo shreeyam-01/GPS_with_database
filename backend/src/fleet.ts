@@ -109,7 +109,9 @@ const snapshotSql = `
           f.lon, f.lat, f.speed, f.heading, f.distance, f.direction, f.off_route AS offRoute, b.id AS suggestionBox
   FROM fixes f JOIN devices d ON d.id=f.device_id JOIN vehicles v ON v.id=d.vehicle_id
   LEFT JOIN suggestion_boxes b ON b.vehicle_id=v.id AND b.public_key IS NOT NULL
-  WHERE d.enabled=1 AND f.recorded_at >= ? ORDER BY v.id`;
+  WHERE d.enabled=1 AND f.recorded_at >= ?`;
+const allFixes = `${snapshotSql} ORDER BY v.id`;
+const changedFixes = `${snapshotSql} AND v.id IN (SELECT value FROM json_each(?)) ORDER BY v.id`;
 
 const deviceSql = `
   SELECT d.id, d.revision, d.vehicle_id AS vehicleId, d.enabled, d.simulated,
@@ -135,6 +137,12 @@ type DeviceRow = {
 /** Callers validate the wire format; this layer owns fleet invariants and writes. */
 export class FleetStore {
   revision = 0;
+  // Only a committed same-route vehicle edit may preserve the order and
+  // identity of every previously visible row across a revision change.
+  renameRevision = -1;
+  // Only the current public frame can consume this set. Track IDs, never
+  // coordinates: the enclosing batch may still roll back after an upsert.
+  private changes?: { base: WeakRef<Snapshot>; revision: number; ids: Set<string> };
   // Bounded, operator-only diagnostics; never retain a rejected coordinate.
   private readonly discarded = new Map<
     string,
@@ -285,7 +293,7 @@ export class FleetStore {
   saveVehicle(vehicle: Vehicle, creating: boolean, now: number, expected?: string) {
     const { id, name, routeId } = vehicle;
     const { mode } = this.requireLine(routeId).line.route;
-    this.change(creating ? "Vehicle added" : "Vehicle updated", id, now, () => {
+    const sameRoute = this.change(creating ? "Vehicle added" : "Vehicle updated", id, now, () => {
       if (creating) {
         this.assertEditable("vehicles", id, true);
         this.db.run(
@@ -315,8 +323,11 @@ export class FleetStore {
           "UPDATE vehicles SET name=?,route_id=?,revision=lower(hex(randomblob(16))) WHERE id=?",
           [name, routeId, id],
         );
+        return current.routeId === routeId;
       }
+      return false;
     });
+    if (sameRoute) this.renameRevision = this.revision;
   }
 
   removeVehicle(id: string, now: number, expected?: string) {
@@ -543,6 +554,10 @@ export class FleetStore {
             Number(match.offRoute),
             version,
           );
+        if (this.changes) {
+          this.changes.ids.add(row.vehicleId);
+          if (this.changes.ids.size > 8192) this.changes = undefined;
+        }
         return "accepted";
       })
       .immediate();
@@ -562,36 +577,88 @@ export class FleetStore {
     };
   }
 
+  // A busy map rebuilds every second, but normally only one in ten
+  // vehicles has reported. Reread those rows from committed SQLite. A
+  // missed frame, edit, clock reversal or large batch gets the full query.
+  liveSnapshot(now: number, prior?: Snapshot): Snapshot {
+    const watch = this.changes;
+    const next =
+      (watch &&
+        prior &&
+        watch.base.deref() === prior &&
+        watch.revision === this.revision &&
+        now >= prior.time &&
+        watch.ids.size * 4 <= prior.vehicles.length &&
+        this.refresh(now, prior, watch.ids)) ||
+      this.snapshot(now);
+    this.changes =
+      next.vehicles.length >= 1000
+        ? { base: new WeakRef(next), revision: this.revision, ids: new Set() }
+        : undefined;
+    return next;
+  }
+
+  stopTracking(base: Snapshot) {
+    if (this.changes?.base.deref() === base) this.changes = undefined;
+  }
+
+  private refresh(now: number, prior: Snapshot, ids: Set<string>): Snapshot | undefined {
+    const cutoff = now - EXPIRE_MS;
+    const rows = ids.size
+      ? this.db.query<Row, [number, string]>(changedFixes).all(cutoff, JSON.stringify([...ids]))
+      : [];
+    if (rows.length !== ids.size) return;
+    const speeds = conditions(this.db, this.network.version, now);
+    const vehicles = prior.vehicles.slice();
+    // Both lists have the same SQLite ORDER BY. If a vehicle has just
+    // started reporting, the two lists won't align; rebuild the order.
+    let j = 0;
+    for (let i = 0; i < vehicles.length; i++) {
+      const v = vehicles[i];
+      if (v.id === rows[j]?.id) {
+        vehicles[i] = this.publicVehicle(rows[j++], speeds);
+        continue;
+      }
+      if (v.recordedAt < cutoff) return;
+      if (v.offRoute || this.departures.has(v.id)) continue;
+      const traffic = speeds.get(`${v.routeId}:${v.direction}`);
+      if (traffic !== v.traffic) vehicles[i] = { ...v, traffic };
+    }
+    if (j !== rows.length) return;
+    return { time: now, networkVersion: this.network.version, vehicles };
+  }
+
   snapshot(now: number): Snapshot {
-    const rows = this.db.query<Row, [number]>(snapshotSql).all(now - EXPIRE_MS);
+    const rows = this.db.query<Row, [number]>(allFixes).all(now - EXPIRE_MS);
     const speeds = rows.some((v) => !v.offRoute && !this.departures.has(v.id))
       ? conditions(this.db, this.network.version, now)
       : undefined;
     return {
       time: now,
       networkVersion: this.network.version,
-      // Explicit public fields avoid copying the rest of each SQL row twice
-      // and keep later additions to the query out of the rider response.
-      vehicles: rows.map((v) => {
-        const schedule = this.departures.get(v.id);
-        return {
-          id: v.id,
-          name: v.name,
-          routeId: v.routeId,
-          recordedAt: v.recordedAt,
-          speed: v.speed,
-          heading: v.heading,
-          distance: Math.round(v.distance * 1000) / 1000,
-          direction: v.direction,
-          suggestionBox: v.suggestionBox ?? undefined,
-          point: [v.lon, v.lat],
-          offRoute: Boolean(v.offRoute),
-          simulated: Boolean(v.simulated),
-          unscheduled: v.simulated && !schedule ? true : undefined,
-          traffic: v.offRoute || schedule ? undefined : speeds?.get(`${v.routeId}:${v.direction}`),
-          departAt: v.simulated && v.speed === 0 ? schedule?.(v.recordedAt) : undefined,
-        };
-      }),
+      vehicles: rows.map((v) => this.publicVehicle(v, speeds)),
+    };
+  }
+
+  // Keep later additions to the SQL row out of the public response.
+  private publicVehicle(v: Row, speeds?: ReturnType<typeof conditions>): TrackedVehicle {
+    const schedule = this.departures.get(v.id);
+    return {
+      id: v.id,
+      name: v.name,
+      routeId: v.routeId,
+      recordedAt: v.recordedAt,
+      speed: v.speed,
+      heading: v.heading,
+      distance: Math.round(v.distance * 1000) / 1000,
+      direction: v.direction,
+      suggestionBox: v.suggestionBox ?? undefined,
+      point: [v.lon, v.lat],
+      offRoute: Boolean(v.offRoute),
+      simulated: Boolean(v.simulated),
+      unscheduled: v.simulated && !schedule ? true : undefined,
+      traffic: v.offRoute || schedule ? undefined : speeds?.get(`${v.routeId}:${v.direction}`),
+      departAt: v.simulated && v.speed === 0 ? schedule?.(v.recordedAt) : undefined,
     };
   }
 

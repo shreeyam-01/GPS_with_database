@@ -82,6 +82,26 @@ export type Roster = {
   networkVersion: string;
   vehicles: { routeId: string; name: string; gps: boolean }[];
 };
+
+/** The static preview and live service publish the same public roster. */
+export function readRoster(value: unknown, version: string): Roster {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("networkVersion" in value) ||
+    value.networkVersion !== version ||
+    !("vehicles" in value) ||
+    !Array.isArray(value.vehicles)
+  )
+    throw new Error("Invalid roster or catalogue version.");
+  const vehicles = value.vehicles.map((v) => {
+    if (typeof v?.name !== "string" || typeof v.routeId !== "string" || typeof v.gps !== "boolean")
+      throw new Error("Invalid roster entry.");
+    return { name: v.name, routeId: v.routeId, gps: v.gps };
+  });
+  return { networkVersion: version, vehicles };
+}
+
 export function scheduledUnit(v: TrackedVehicle) {
   return v.simulated && !v.unscheduled;
 }

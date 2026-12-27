@@ -1,10 +1,23 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { brotliCompressSync, constants } from "node:zlib";
+import { brotliCompress, brotliCompressSync, constants } from "node:zlib";
 import type { Context, Hono } from "hono";
 
 function compress(bytes: Uint8Array, quality: number) {
   return brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: quality } });
+}
+
+// For a popular live frame, spend spare CPU on a smaller encoding without
+// making the first readers or the GPS writer wait. No job queue: a busy
+// compressor, an oversized fleet or a failed attempt leaves quality 5 in place.
+let compressing = 0;
+function compact(bytes: Uint8Array, save: (result: Buffer<ArrayBuffer>) => void) {
+  if (compressing >= 2 || bytes.length > 256 * 1024) return;
+  compressing++;
+  brotliCompress(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }, (err, result) => {
+    compressing--;
+    if (!err) save(result);
+  });
 }
 
 /** Share each encoding across readers. Only the largest first-screen assets
@@ -13,11 +26,12 @@ export function resource(
   bytes: Uint8Array<ArrayBuffer>,
   type: string,
   cache = "no-cache",
-  preload = false,
+  strategy: "preload" | "popular" | "lazy" = "lazy",
 ) {
   const etag = `W/"${Bun.hash(bytes).toString(16)}"`;
   const compressible = bytes.length > 1024 && !type.startsWith("font/");
-  let br = compressible && preload ? compress(bytes, 11) : undefined;
+  let br = compressible && strategy === "preload" ? compress(bytes, 11) : undefined;
+  let reads = 0;
   let gzip: Uint8Array<ArrayBuffer> | undefined;
   return (c: Context) => {
     c.header("Cache-Control", cache);
@@ -31,6 +45,13 @@ export function resource(
         c.header("Content-Encoding", encoding);
         if (encoding === "br") {
           br ??= compress(bytes, 5);
+          // The callback owns only this representation. A newer snapshot
+          // gets its own closure, even while a previous job is in flight.
+          if (strategy === "popular" && ++reads === 8) {
+            compact(bytes, (smaller) => {
+              if (br && smaller.length < br.length) br = smaller;
+            });
+          }
           return c.body(br);
         }
         gzip ??= Bun.gzipSync(bytes, { level: 4 });
@@ -56,11 +77,12 @@ function preferredEncoding(value = "") {
   if (gzip > 0) return "gzip";
 }
 
-export function jsonResource(data: unknown, cache?: string) {
+export function jsonResource(data: unknown, cache?: string, strategy?: "popular") {
   return resource(
     new TextEncoder().encode(JSON.stringify(data)),
     "application/json; charset=utf-8",
     cache,
+    strategy,
   );
 }
 
@@ -111,7 +133,7 @@ export async function mountWeb(app: Hono, root: string) {
       }
       const cache = path.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache";
       const preload = /^assets\/(app|valley)-/.test(path);
-      web.set(`/${path}`, resource(bytes, file.type, cache, preload));
+      web.set(`/${path}`, resource(bytes, file.type, cache, preload ? "preload" : "lazy"));
     }),
   );
   for (const url of tiles) if (!web.has(url)) throw new Error(`Missing compiled road tile: ${url}`);

@@ -23,6 +23,7 @@ export async function start(
   config: Settings,
   apiOnly = false,
   grpc?: typeof import("./gps-rpc").listen,
+  tls?: { cert: Bun.BunFile; key: Bun.BunFile },
 ) {
   if (
     config.practice &&
@@ -56,6 +57,7 @@ export async function start(
     const server = Bun.serve({
       hostname: config.host,
       port: config.port,
+      tls,
       maxRequestBodySize: 8192,
       idleTimeout: 15,
       fetch: (req) => {

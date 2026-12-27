@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { brotliDecompressSync } from "node:zlib";
 import {
   type FeedDelta,
   type FeedFull,
@@ -91,6 +92,50 @@ test("reader count and arbitrary base headers cannot trigger extra fleet queries
   }
   expect(tags.size).toBe(2);
   expect(queries).toBe(2);
+});
+
+test("both Brotli encodings belong to exactly one shared frame", async () => {
+  using db = openDatabase(":memory:", true);
+  const store = new FleetStore(db, network);
+  const { registered, senders } = roadService(network, 300, 100, false, false);
+  store.provision(registered);
+  let time = start;
+  const app = createApi(store, await settings({}, true), () => time);
+  const report = () => {
+    for (const unit of senders) store.ingest(sample(unit, time), unit.token, time);
+  };
+  const headers = { ...feedHeaders(), "Accept-Encoding": "br" };
+  const read = async () => {
+    const res = await app.request("/api/live", { headers });
+    expect(res.headers.get("Content-Encoding")).toBe("br");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    const body = await res.bytes();
+    const text = brotliDecompressSync(body).toString();
+    return {
+      size: body.length,
+      text,
+      tag: res.headers.get("ETag"),
+      cursor: feedCursor(res.headers),
+    };
+  };
+  report();
+  for (let i = 0; i < 8; i++) await read();
+  // Invalidate the first frame immediately, including any pending work.
+  time += 5000;
+  report();
+  const initial = await read();
+  expect(JSON.parse(initial.text).time).toBe(time);
+  for (let i = 0; i < 7; i++) expect(await read()).toEqual(initial);
+  const deadline = performance.now() + 2000;
+  let result = initial;
+  while (result.size === initial.size && performance.now() < deadline) {
+    await Bun.sleep(5);
+    result = await read();
+  }
+  expect(result.size).toBeLessThan(initial.size);
+  expect(result).toEqual({ ...initial, size: result.size });
+  const plain = await app.request("/api/live", { headers: feedHeaders() });
+  expect(await plain.text()).toBe(initial.text);
 });
 
 test("riders with different polling phases share a frame but expire independently", async () => {
@@ -267,7 +312,7 @@ test("return a complete fleet after expiry, replacement, withdrawal, clock rollb
   expect((await read(swapped.cursor)).data.vehicles).toEqual([]);
 });
 
-test("an operator edit invalidates every reader's base even if the fix and ID are unchanged", async () => {
+test("a rename replaces every legacy base and updates opted-in readers without a new fix", async () => {
   using db = openDatabase(":memory:", true);
   const store = new FleetStore(db, network);
   const [unit] = roadService(network, 1, 100).senders;
@@ -278,17 +323,117 @@ test("an operator edit invalidates every reader's base even if the fix and ID ar
   let time = start;
   const app = createApi(store, await settings({}, true), () => time);
   const read = (base = "") => app.request("/api/live", { headers: { "Aayo-Base": base } });
-  const first = (await read()).headers.get("Aayo-Cursor") ?? "";
+  const original = await read();
+  const first = original.headers.get("Aayo-Cursor") ?? "";
+  const prior: FeedSnapshot = { ...(await original.json()), cursor: first };
   time += 5000;
   const second = (await read(first)).headers.get("Aayo-Cursor") ?? "";
   expect(second).not.toBe(first);
   const revision = store.fleet(time).vehicles[0].revision;
   store.saveVehicle({ ...vehicle, name: "Renamed" }, false, time, `"${revision}"`);
+  const modern = (cursor: string) => app.request("/api/live", { headers: feedHeaders(cursor) });
+  const patched = await modern(first);
+  const update: FeedDelta = await patched.json();
+  expect(patched.headers.get("Vary")).toContain("Aayo-Delta");
+  expect(update.names).toEqual({ 0: "Renamed" });
+  expect(update.changes).toEqual([]);
+  expect(restoreFeed(update, prior)).toEqual(await (await read()).json());
+  expect(prior.vehicles[0].name).toBe(vehicle.name);
+  for (const names of [null, [], "bus", { "-1": "bus" }, { 1: "bus" }, { 0: false }, { 0: "" }])
+    expect(() => restoreFeed({ ...update, names } as FeedDelta, prior)).toThrow();
   for (const cursor of [first, second]) {
     const result = await read(cursor);
     expect(result.headers.get("Aayo-Cursor")).not.toBe(second);
     expect((await result.json()).vehicles[0].name).toBe("Renamed");
+    const old = await app.request("/api/live", {
+      headers: { ...feedHeaders(cursor), "Aayo-Delta": "unknown" },
+    });
+    expect((await old.json()).columns.name).toEqual(["Renamed"]);
   }
+  const rename = (name: string) => {
+    const rev = store.fleet(time).vehicles[0].revision;
+    store.saveVehicle({ ...vehicle, name }, false, time, `"${rev}"`);
+  };
+  time += 1000;
+  store.ingest({ ...sample(unit, time), deviceId: "gps" }, token, time);
+  rename("सवारी १२");
+  const moving: FeedDelta = await (await modern(first)).json();
+  expect(moving.names).toEqual({ 0: "सवारी १२" });
+  expect(moving.changes).toEqual([1]);
+  expect(JSON.parse(JSON.stringify(restoreFeed(moving, prior)))).toEqual(
+    await (await read()).json(),
+  );
+  // Even edits within one millisecond cannot grow the history unboundedly.
+  for (let i = 0; i < 8; i++) {
+    rename(`Name ${i}`);
+    await (await read()).arrayBuffer();
+  }
+  const evicted = await modern(first);
+  expect((await evicted.json()).columns.name).toEqual(["Name 7"]);
+  // Never bridge an unrelated edit just because the latest edit was a rename.
+  store.addDevice("other", null, time);
+  rename("Last name");
+  const reset = await modern(feedCursor(evicted.headers) ?? "");
+  expect((await reset.json()).columns.name).toEqual(["Last name"]);
+});
+
+test("large live frames reread committed fixes and expire unchanged rows and traffic", () => {
+  using db = openDatabase(":memory:", true);
+  const store = new FleetStore(db, network);
+  const { registered, senders } = roadService(network, 1001, 100, false, false);
+  store.provision(registered);
+  const send = (i: number, t: number) => {
+    const unit = senders[i];
+    store.ingest(sample(unit, t), unit.token, t);
+  };
+  for (let i = 0; i < 1000; i++) send(i, start);
+  const first = store.liveSnapshot(start);
+  const [parked] = first.vehicles;
+  const verify = (prior: Snapshot, t: number) => {
+    const next = store.liveSnapshot(t, prior);
+    expect(next).toEqual(store.snapshot(t));
+    return next;
+  };
+
+  expect(() =>
+    db.transaction(() => {
+      send(2, start + 1000);
+      throw new Error("abort batch");
+    })(),
+  ).toThrow("abort batch");
+  send(3, start + 1000);
+  send(3, start + 1500);
+  const moved = verify(first, start + 2000);
+  expect(moved.vehicles[0]).toBe(parked);
+  expect(moved.vehicles.filter((v) => v.recordedAt !== start)).toHaveLength(1);
+  db.query("INSERT INTO traffic VALUES(?,?,?,?,?,?,36000,4)").run(
+    start,
+    network.version,
+    parked.routeId,
+    parked.direction,
+    0,
+    150,
+  );
+  const traffic = verify(moved, start + 3000);
+  expect(traffic.vehicles[0].traffic).toEqual({ 0: 15 });
+  expect(parked.traffic).toBeUndefined();
+  db.exec("DELETE FROM traffic");
+  const cleared = verify(traffic, start + 4000);
+  expect(cleared.vehicles[0].traffic).toBeUndefined();
+  send(1000, start + 5000);
+  const added = verify(cleared, start + 5000);
+  expect(added.vehicles).toHaveLength(1001);
+  // The previous reader's frame, an old clock and an evicted frame
+  // cannot reuse the change set belonging to a different snapshot.
+  const old = verify(cleared, start + 6000);
+  const rollback = verify(old, start + 5500);
+  store.stopTracking(rollback);
+  send(10, start + 7000);
+  const resumed = verify(rollback, start + 7000);
+  const expired = verify(resumed, start + 300_001);
+  expect(expired.vehicles).toHaveLength(3);
+  store.provision([]);
+  expect(verify(expired, start + 301_000).vehicles).toHaveLength(0);
 });
 
 test("relative coordinates preserve the last binary digit and fractional phone readings", async () => {

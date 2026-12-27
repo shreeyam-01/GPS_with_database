@@ -1,4 +1,4 @@
-"""Run the compiled GPS worker through both deployment templates on loopback."""
+"""Run the compiled GPS worker through the deployment templates on loopback."""
 
 import argparse
 import contextlib
@@ -11,6 +11,7 @@ import queue
 import secrets
 import selectors
 import shutil
+import signal
 import socket
 import ssl
 import subprocess
@@ -197,8 +198,92 @@ def grpc_smoke(call, admin, ingest):
           "JSON retries, mid-stream phone handover and hardware isolation.")
 
 
+def rider_proxy(public, app):
+    binary = shutil.which("nginx")
+    check(binary, "Install nginx on PATH for --nginx")
+    template = (ROOT / "deploy/nginx.conf").read_text()
+    rider = (template.replace("listen 443 ssl", f"listen {HOST}:{public} ssl")
+             .replace("transit.example.org", HOST)
+             .replace(f"{HOST}:3000", f"{HOST}:{app}")
+             .replace("/etc/nginx/aayo/fullchain.pem", "rider.pem")
+             .replace("/etc/nginx/aayo/privkey.pem", "rider.key")
+             .replace("/var/log/nginx/aayo.log", "access.log"))
+    check(rider.count("listen ") == 1 and f"listen {HOST}:{public} ssl" in rider
+          and "example.org" not in rider and f"server {HOST}:{app};" in rider
+          and "/etc/nginx/" not in rider and "/var/log/" not in rider,
+          "Unexpected nginx rider template")
+    for ext in ("pem", "key"):
+        shutil.copyfile(f"server.{ext}", f"rider.{ext}")
+    Path("nginx.conf").write_text("""
+daemon off;
+worker_processes 1;
+pid nginx.pid;
+error_log stderr;
+events { worker_connections 1024; }
+http {
+    client_body_temp_path body;
+    proxy_temp_path proxy;
+    fastcgi_temp_path fastcgi;
+    scgi_temp_path scgi;
+    uwsgi_temp_path uwsgi;
+""" + rider + "}\n")
+    args = nginx_args()
+    subprocess.run([binary, "-t", *args], check=True, timeout=5, stderr=subprocess.DEVNULL)
+    return process(binary, {"HOME": str(Path.cwd())}, args)
+
+
+def nginx_args():
+    return ["-p", str(Path.cwd()), "-e", "stderr", "-c", "nginx.conf"]
+
+
+def rotate_certificate(rider, port):
+    # Leave Caddy's key and the system trust store untouched. Accept either
+    # local certificate while the previous nginx worker drains connections.
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt",
+                    "ec_paramgen_curve:prime256v1", "-nodes", "-days", "1",
+                    "-subj", "/CN=renewed", "-addext", f"subjectAltName=IP:{HOST}",
+                    "-keyout", "renewed.key", "-out", "renewed.pem"],
+                   check=True, timeout=10, stderr=subprocess.DEVNULL)
+    context = ssl.create_default_context(cafile="server.pem")
+    context.load_verify_locations(cafile="renewed.pem")
+    for name in ("renewed", "server"):
+        for ext in ("pem", "key"):
+            # Recent nginx can inherit unchanged SSL objects across a reload.
+            # Give each file a new inode even on two renewals in the same second.
+            shutil.copyfile(f"{name}.{ext}", f"next.{ext}")
+            os.replace(f"next.{ext}", f"rider.{ext}")
+        expected = ssl.PEM_cert_to_DER_cert(Path("rider.pem").read_text())
+        subprocess.run([shutil.which("nginx"), "-t", *nginx_args()],
+                       check=True, timeout=5, stderr=subprocess.DEVNULL)
+        rider.send_signal(signal.SIGHUP)
+        deadline = time.monotonic() + 5
+        observed = None
+        while True:
+            check(time.monotonic() < deadline and rider.poll() is None, "nginx reload failed")
+            with contextlib.closing(http.client.HTTPSConnection(
+                    HOST, port, context=context, timeout=4)) as conn:
+                conn.request("GET", "/api/live")
+                cert = conn.sock.getpeercert(binary_form=True)
+                reply = conn.getresponse()
+                check(reply.status == 200 and "vehicles" in json.loads(reply.read()),
+                      "Rider poll failed during reload")
+                # Both workers can accept new connections briefly. Do not
+                # begin the rollback on the first hit from the new worker.
+                if cert != expected:
+                    observed = None
+                elif observed is None:
+                    observed = time.monotonic()
+                elif time.monotonic() - observed >= 0.25:
+                    break
+            time.sleep(0.02)
+    context.set_alpn_protocols(["h2"])
+    with socket.create_connection((HOST, port), timeout=4) as sock:
+        with context.wrap_socket(sock, server_hostname=HOST) as tls:
+            check(tls.selected_alpn_protocol() == "h2", "HTTP/2 negotiation failed")
+
+
 @contextlib.contextmanager
-def staging(use_grpc=False):
+def staging(use_grpc=False, nginx=False):
     caddy = shutil.which("caddy")
     check(caddy and shutil.which("openssl"), "Install Caddy and OpenSSL on PATH")
     app, gps, public, private, rpc = ports(5)
@@ -221,7 +306,8 @@ def staging(use_grpc=False):
         Path("Caddyfile.grpc").write_text(snippet.replace(f"{HOST}:3002", f"{HOST}:{rpc}"))
     check(all(f"bind {HOST}" in block and "example.org" not in block for block in (site, fleet)),
           "Unexpected proxy template")
-    Path("Caddyfile").write_text("{\n admin off\n auto_https off\n persist_config off\n}\n" + site + fleet)
+    Path("Caddyfile").write_text("{\n admin off\n auto_https off\n persist_config off\n}\n"
+                                 + ("" if nginx else site) + fleet)
     plain = ssl.create_default_context(cafile="server.pem")
     client = client_context()
     untrusted = ssl.create_default_context(cafile="server.pem")
@@ -249,11 +335,14 @@ def staging(use_grpc=False):
         ready(api, f"live GPS · {origin}".encode())
         proxy = stack.enter_context(process(caddy, {"HOME": str(Path.cwd()), "GOMAXPROCS": "2"},
                                             ["run", "--config", "Caddyfile"]))
+        rider = stack.enter_context(rider_proxy(public, app)) if nginx else proxy
         deadline = time.monotonic() + 5
         while True:
-            check(proxy.poll() is None and time.monotonic() < deadline, "Caddy startup failed")
+            check(proxy.poll() is None and rider.poll() is None and time.monotonic() < deadline,
+                  "Proxy startup failed")
             try:
                 check(call("/healthz")[1]["mode"] == "live", "Wrong service")
+                check(call("/api/network", tls=client)[1]["pairingOnly"], "GPS policy missing")
                 break
             except ConnectionRefusedError:
                 time.sleep(0.05)
@@ -270,12 +359,33 @@ def staging(use_grpc=False):
         call("/api/telemetry", 404, tls=client)
         call("/api/telemetry", 401, {}, tls=client)
         session, _ = call("/api/session", body={"username": "admin", "password": password})
+        check("Secure" in session["Set-Cookie"] and "HttpOnly" in session["Set-Cookie"],
+              "Insecure session cookie")
         admin = {"Cookie": session["Set-Cookie"].split(";")[0]}
+        if nginx:
+            with contextlib.closing(http.client.HTTPSConnection(HOST, public, context=plain,
+                                                                timeout=4)) as conn:
+                conn.request("POST", "/api/telemetry", b"x" * 8193)
+                check(conn.getresponse().status == 413, "Missing rider request limit")
+            headers, _ = call("/api/live?check=private")
+            check(headers.get("Cache-Control") == "no-store" and
+                  headers.get("Referrer-Policy") == "no-referrer" and
+                  headers.get("Content-Security-Policy"), "Missing privacy headers")
         yield call, admin, network, ingest
+        if nginx:
+            rotate_certificate(rider, public)
+            call("/api/admin/fleet", headers=admin)
+            call("/api/network", tls=client)
+            entries = Path("access.log").read_text().splitlines()
+            check(entries and all(len(line.split()) == 3 and
+                                  all(field.replace(".", "", 1).isdigit() for field in line.split())
+                                  for line in entries), "Unexpected rider log fields")
+            print("nginx passed: body limit, privacy headers, timing logs, certificate rotation, "
+                  "rollback, HTTP/2 negotiation and session continuity.")
 
 
-def smoke(use_grpc):
-    with staging(use_grpc) as (call, admin, network, ingest):
+def smoke(use_grpc, nginx=False):
+    with staging(use_grpc, nginx) as (call, admin, network, ingest):
         call("/api/admin/vehicles", 201, {"id": "bus1", "name": "Test 1", "routeId": "B1"}, admin)
         _, unit = call("/api/admin/devices", 201, {"id": "gps1", "vehicleId": "bus1"}, admin)
         auth = {"Authorization": "Bearer " + unit["token"]}
@@ -316,9 +426,10 @@ def smoke(use_grpc):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--grpc", action="store_true", help="also check gRPC with grpcio-tools")
+    parser.add_argument("--nginx", action="store_true", help="use nginx for the rider site")
     args = parser.parse_args()
     os.umask(0o077)
     parent = ROOT / ".artifacts" / "mtls" / datetime.date.today().isoformat()
     parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=parent) as work, contextlib.chdir(work):
-        smoke(args.grpc)
+        smoke(args.grpc, args.nginx)

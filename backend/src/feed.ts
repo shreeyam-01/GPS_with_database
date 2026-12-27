@@ -6,6 +6,7 @@ import {
   feedTraffic,
   LAT_SCALE,
   LON_SCALE,
+  NAME_FORMAT,
   SNAPSHOT_CACHE_MS,
   type Snapshot,
 } from "@aayo/transit";
@@ -14,7 +15,7 @@ import type { FleetStore } from "./fleet";
 import { jsonResource } from "./responses";
 
 type Send = ReturnType<typeof jsonResource>;
-type Frame = { snapshot: Snapshot; traffic: ReturnType<typeof feedTraffic> };
+type Frame = { snapshot: Snapshot; traffic: ReturnType<typeof feedTraffic>; revision: number };
 const baseLifetime = 8000;
 
 // Keep a complete fleet independent of all previous frames. A large fleet
@@ -96,7 +97,7 @@ function trafficChanges(next: Frame["traffic"], prior: Frame["traffic"]) {
   return changes;
 }
 
-function delta({ snapshot, traffic: speeds }: Frame, base: string, previous: Frame) {
+function delta({ snapshot, traffic: speeds, revision }: Frame, base: string, previous: Frame) {
   const update: FeedDelta = {
     time: snapshot.time,
     networkVersion: snapshot.networkVersion,
@@ -115,6 +116,10 @@ function delta({ snapshot, traffic: speeds }: Frame, base: string, previous: Fra
   let last = -1;
   for (const [i, v] of snapshot.vehicles.entries()) {
     const prior = previous.snapshot.vehicles[i];
+    if (revision !== previous.revision && prior.name !== v.name) {
+      update.names ??= {};
+      update.names[i] = v.name;
+    }
     if (prior.recordedAt === v.recordedAt) continue;
     update.changes.push(i - last);
     last = i;
@@ -143,39 +148,41 @@ export function liveFeed(store: FleetStore, clock: () => number) {
   let current: Frame | undefined;
   let full: Send | undefined;
   let compact: Send | undefined;
-  let revision = -1;
   let cursor = "";
   let expire: ReturnType<typeof setTimeout> | undefined;
   return (c: Context) => {
     const now = clock();
-    const invalid = revision !== store.revision || (current && now < current.snapshot.time);
+    const invalid = current?.revision !== store.revision || now < current.snapshot.time;
     if (!current || invalid || now - current.snapshot.time >= SNAPSHOT_CACHE_MS) {
-      const next = store.snapshot(now);
+      const next = store.liveSnapshot(now, invalid ? undefined : current?.snapshot);
       const prior = current?.snapshot.vehicles;
       // A new assignment, suggestion link, withdrawal or expired position
       // invalidates all row numbers, including replacements of the same size.
       if (
         !current ||
-        invalid ||
+        now < current.snapshot.time ||
+        (invalid &&
+          (current.revision + 1 !== store.revision || store.renameRevision !== store.revision)) ||
         prior?.length !== next.vehicles.length ||
         next.vehicles.some((v, i) => v.id !== prior[i].id || v.recordedAt < prior[i].recordedAt)
       )
         bases.clear();
       else {
         bases.set(cursor, current);
+        // Rapid renames can rebuild faster than the one-second timer.
         for (const [key, entry] of bases)
-          if (now - entry.snapshot.time > baseLifetime) bases.delete(key);
+          if (bases.size > 8 || now - entry.snapshot.time > baseLifetime) bases.delete(key);
       }
       updates.clear();
       full = undefined;
       compact = undefined;
-      current = { snapshot: next, traffic: feedTraffic(next) };
-      revision = store.revision;
+      current = { snapshot: next, traffic: feedTraffic(next), revision: store.revision };
       cursor = FEED_VERSION + crypto.randomUUID();
       // Drop even the last public coordinates and encoded bodies on a quiet
       // server. The age check below also applies between snapshot rebuilds.
       clearTimeout(expire);
       expire = setTimeout(() => {
+        if (current) store.stopTracking(current.snapshot);
         bases.clear();
         updates.clear();
         current = undefined;
@@ -185,21 +192,26 @@ export function liveFeed(store: FleetStore, clock: () => number) {
     }
     const active = current.snapshot.vehicles.length > 0;
     if (active) {
-      c.header("Vary", "Aayo-Base, Aayo-Full");
+      c.header("Vary", "Aayo-Base, Aayo-Full, Aayo-Delta");
       c.header("Aayo-Cursor", cursor);
     }
     const key = active && c.req.header("Aayo-Base");
     const base = key && bases.get(key);
-    if (key && base && now - base.snapshot.time <= baseLifetime) {
+    if (
+      key &&
+      base &&
+      now - base.snapshot.time <= baseLifetime &&
+      (base.revision === current.revision || c.req.header("Aayo-Delta") === NAME_FORMAT)
+    ) {
       let send = updates.get(key);
       if (!send) {
-        send = jsonResource(delta(current, key, base), "no-store");
+        send = jsonResource(delta(current, key, base), "no-store", "popular");
         updates.set(key, send);
       }
       return send(c);
     }
     if (active && c.req.header("Aayo-Full") === FULL_FORMAT) {
-      compact ??= jsonResource(columns(current), "no-store");
+      compact ??= jsonResource(columns(current), "no-store", "popular");
       return compact(c);
     }
     full ??= jsonResource(current.snapshot, "no-store");

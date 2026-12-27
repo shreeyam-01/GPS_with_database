@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  type FeedDelta,
   indexNetwork,
   type Network,
   type Snapshot,
@@ -38,7 +39,9 @@ async function shuttle(page: Page, simulated = false) {
   };
   const snapshot: Snapshot = { time, networkVersion: network.version, vehicles: [vehicle] };
   await page.route("**/api/network", (r) => r.fulfill({ json: network }));
-  await page.route("**/api/live", (r) => r.fulfill({ json: snapshot }));
+  await page.route("**/api/live", (r) =>
+    r.fulfill({ json: snapshot, headers: { "Aayo-Cursor": "v2-shuttle" } }),
+  );
   await page.clock.install();
   return {
     vehicle,
@@ -143,7 +146,8 @@ test("search marks delayed and off-route signals before a rider opens the vehicl
   await page.goto("/");
   await page.getByRole("button", { name: /Search stops/ }).click();
   const search = page.getByRole("dialog");
-  await search.getByRole("searchbox").fill("shuttle");
+  const field = search.getByRole("searchbox");
+  await field.fill("Valley Shuttle");
   await expect(
     search.getByRole("button", { name: /Valley Shuttle.*Signal delayed/ }),
   ).toBeVisible();
@@ -152,6 +156,37 @@ test("search marks delayed and off-route signals before a rider opens the vehicl
   await page.clock.fastForward(5100);
   await expect(search.getByRole("button", { name: /Valley Shuttle.*Off route/ })).toBeVisible();
   await expect(search.getByText(/Towards/)).toHaveCount(0);
+
+  // A rename changes the search keys even when the ID and fleet size stay the same.
+  await page.route(
+    "**/api/live",
+    (r) => {
+      expect(r.request().headers()["aayo-base"]).toBe("v2-shuttle");
+      expect(r.request().headers()["aayo-delta"]).toBe("names-v1");
+      const update: FeedDelta = {
+        time: vehicle.recordedAt + 5000,
+        networkVersion: "shuttle",
+        base: "v2-shuttle",
+        names: { 0: "Hill Shuttle" },
+        changes: [],
+        elapsed: [],
+        dx: [],
+        dy: [],
+        speed: [],
+        heading: [],
+        mm: [],
+        direction: [],
+        offRoute: [],
+        traffic: {},
+      };
+      return r.fulfill({ json: update, headers: { "Aayo-Cursor": "v2-renamed" } });
+    },
+    { times: 1 },
+  );
+  await page.clock.fastForward(5100);
+  await expect(search.getByText("No results")).toBeVisible();
+  await field.fill("hill");
+  await expect(search.getByRole("button", { name: /Hill Shuttle.*Off route/ })).toBeVisible();
 });
 
 test("offline notice leaves the last route and a small phone's destination field usable", async ({

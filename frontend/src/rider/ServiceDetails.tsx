@@ -1,4 +1,4 @@
-import type { Roster, Route } from "@aayo/transit";
+import { type Route, readRoster } from "@aayo/transit";
 import { useQuery } from "@tanstack/react-query";
 import { showBelow } from "../focus";
 import { asset, preview } from "../site";
@@ -17,7 +17,7 @@ export function ServiceDetails({ route, sections }: Props) {
   const [traffic, setTraffic] = useListOption("traffic", false);
   const roster = useQuery({
     queryKey: ["services", network.version],
-    queryFn: async ({ signal }): Promise<Roster> => {
+    queryFn: async ({ signal }) => {
       const response = await fetch(preview ? asset("/services.json") : "/api/services", {
         credentials: "omit",
         referrerPolicy: "no-referrer",
@@ -25,15 +25,14 @@ export function ServiceDetails({ route, sections }: Props) {
         signal,
       });
       if (!response.ok) throw new Error("Unavailable");
-      return response.json();
+      return readRoster(await response.json(), network.version);
     },
     retry: false,
     refetchInterval: 60_000,
   });
-  const fleet =
-    roster.data?.networkVersion === network.version && roster.isSuccess
-      ? roster.data.vehicles.filter((v) => v.routeId === route.id)
-      : undefined;
+  const fleet = roster.isSuccess
+    ? roster.data.vehicles.filter((v) => v.routeId === route.id)
+    : undefined;
   const without = fleet?.filter((v) => !v.gps) ?? [];
   const f = route.frequency;
   const delay = Math.round(sections.reduce((n, s) => n + s.delay, 0) / 60000);

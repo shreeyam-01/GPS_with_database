@@ -3,7 +3,7 @@ import { useLocation } from "@tanstack/react-router";
 import { CornerUpRight, LocateFixed, Search as Magnifier, MapPin, SearchX, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { matchingStops, normalizeQuery, rank, ranked } from "../search";
+import { matchingStops, normalizeQuery, rank, ranked, vehicleSearch } from "../search";
 import { useAccount } from "./account";
 import { Empty, LoadingVehicles, RouteRow, StopRow, VehicleRow } from "./common";
 import { useLanguage } from "./language";
@@ -214,10 +214,11 @@ export function Search({
       : [];
     return { recent: [], saved: [], stops, lines };
   }, [q, any, index, network, preferences.recent, preferences.saved, otherStop]);
-  const units = useMemo(() => {
-    if (!any || !q) return [];
-    return ranked(vehicles, (v) => Math.min(rank(v.name, q), rank(v.id, q)));
-  }, [q, any, vehicles]);
+  // Skip the fleet for an empty query or a stop picker. A new feed replaces
+  // the search keys and the fixes together, even if the query hasn't changed.
+  const fleet = any && q ? vehicles : undefined;
+  const findVehicles = useMemo(() => fleet && vehicleSearch(fleet), [fleet]);
+  const units = useMemo(() => findVehicles?.(q) ?? [], [findVehicles, q]);
   const stopHeading = useRef<HTMLHeadingElement>(null);
   const routeHeading = useRef<HTMLHeadingElement>(null);
   const vehicleHeading = useRef<HTMLHeadingElement>(null);
