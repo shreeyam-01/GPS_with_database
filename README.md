@@ -105,6 +105,14 @@ memory. These figures include TLS on reused connections. A new connection
 cost about 4.7–5.0 kB including the first reading. See the [comparison
 with one RPC per fix](docs/capacity.md#gps-over-grpc-or-json).
 
+**Should any part move to Go?** [Keep React and the Bun AOT server](docs/architecture.md#where-go-fits).
+In a [matched sender test](docs/capacity.md#bun-and-go-gps-senders),
+Bun and tuned Go both used **144 bytes** per update and reply on an open
+gRPC stream. Go used less memory for a single tracker. With 80 ms of
+simulated round-trip delay, a fresh connection took about **168 ms for
+HTTPS JSON and 250 ms for gRPC** at p95. Try streaming on persistent
+connections and JSON when the modem reconnects for most fixes.
+
 ## Run locally
 
 ### Shared service with an editable fleet

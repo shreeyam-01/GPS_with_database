@@ -1,6 +1,6 @@
 # Capacity on four CPU cores
 
-26 December 2026 · Linux x64, Bun 1.5.0 AOT, React, Hono and SQLite.
+26–27 December 2026 · Linux x64, Bun 1.5.0 AOT, React, Hono and SQLite.
 The [first round](performance.md#riders-and-gps-devices) covers connection
 reuse, SSE, page sizes, map frames and the original incremental format.
 
@@ -9,6 +9,7 @@ reuse, SSE, page sizes, map frames and the original incremental format.
 [More devices](#increasing-gps-independently) ·
 [GPS connections](#mutual-tls-and-connection-reuse) ·
 [gRPC vs JSON](#gps-over-grpc-or-json) ·
+[Bun and Go senders on interrupted connections](#bun-and-go-gps-senders) ·
 [gRPC with riders](#riders-and-a-streaming-gps-gateway) ·
 [Separate rider and GPS connections](#individual-connections-for-both-riders-and-trackers) ·
 [Combined load](#increasing-riders-and-gps-together) ·
@@ -40,6 +41,7 @@ exercised each proposed target. No traffic was sent to a cloud instance.
 | What happens when a fleet is edited or the service restarts? | [Full reads](#allow-for-a-full-refresh) can briefly need almost three times as much bandwidth in the current web app. | Size for the required recovery time and test mass reconnects. |
 | How much can one writer handle? | [5,000 accepted fixes/s](#retest-with-compact-full-fleets) with 1,000 readers for 20 seconds after a full warmup | Close to the client queue limit. Building the public fleet stalls other requests. Check sync latency on the actual disk. |
 | What does the tracker exchange? | [142 bytes per fix and receipt](#flow-control-on-a-dedicated-tracker) with a fixed window in Go, 233 on the default gRPC stream, 345 for JSON | Reused TLS connections. Streaming cost more memory. Check the modem and client library. |
+| Should the server move to Go? | [Keep the Bun server](architecture.md#where-go-fits). The 59% saving compares two ways to send a reading **from Go**. | [The sender comparison](#bun-and-go-gps-senders) varies the client. The server, SQLite writer and proxy stayed the same. |
 | What about rendering? | [Emulated phone](#refreshing-a-visible-map) median refresh at 2,000 devices: 367 → 179 ms. [Stop boards](performance.md#visible-map-updates) avoid unrelated forecasts. | Measure real phones on the intended network. A large server-side stress fleet can overwhelm a handset. |
 
 Treat link, [open connections](#separate-http2-connections), request
@@ -904,7 +906,9 @@ alongside peak rider demand.
 ### GPS over gRPC or JSON?
 
 **Use a long-lived `Track` stream when a native tracker can keep its
-connection open.** With the default Go flow control, a new gRPC call
+connection open.** For a modem that frequently reconnects, see
+[the interrupted connection tests](#bun-and-go-gps-senders).
+With the default Go flow control, a new gRPC call
 for every reading used slightly more data than JSON.
 On 2,000 open connections the default streaming client exchanged about
 **233 bytes per fix including its receipt**, down from 345 for JSON.
@@ -1036,6 +1040,114 @@ version. The [Bun gateway](../backend/src/gps-client.ts) uses grpc-js.
 Check other SDKs independently. The host saves only about 0.11 Mbit/s
 outbound at 2,000 devices with fixed windows, so keep the conservative
 JSON allowance in the [rider budget](#from-a-refresh-to-a-link-budget).
+
+### Bun and Go GPS senders
+
+The earlier **59%** saving compares HTTP/2 JSON and a tuned gRPC stream
+in the **same Go client**. To isolate the sender, the next test used
+the [same Bun AOT server](../backend/src/server.ts), Caddy, SQLite and
+stationary readings for every client. Only the sender implementations
+changed. The [architecture decision](architecture.md#where-go-fits)
+also considers the map, operator tools and practice worker.
+
+**Reused stream:** Bun and tuned Go both exchanged **144 bytes per fix
+and receipt** (99 up, 45 down). The slightly longer device IDs in this
+test account for the difference from 142 bytes above. On this link
+every client took about 86 ms at p95.
+
+**Fresh connection for every fix:** streaming still used slightly fewer
+bytes than JSON, but took about 250 ms at p95. JSON took about 168 ms.
+That gap is about one extra round trip in this test. For a modem
+that often disconnects, try JSON first if time to the next confirmed
+position matters most.
+
+The relay added **40 ms each way**. Start with ten devices per client
+configuration, then 100 per configuration. The table shows the larger
+run, **500 independent connections** in all. Each traffic column is
+the mean of two rounds, including the reply. Each p95 column shows
+the slower of the two rounds. RSS is for one sender process with 100
+devices at the end of the second reused round.
+
+| Sender | Reused bytes | Reused p95 ms | Reopened bytes | Reopened p95 ms | Sender RSS MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Go, HTTP/2 JSON | 346 | 86.5 | 5,022 | 167.6 | 21.6 |
+| Go, default `Track` | 235 | 85.6 | 4,776 | 249.5 | 26.1 |
+| Go, fixed window and 4 KiB buffers | 144 | 85.7 | 4,685 | 249.6 | 23.9 |
+| Bun AOT, `Track` | 144 | 85.9 | 4,695 | 249.7 | 45.3 |
+| Bun AOT, HTTP/2 JSON | 365 | 85.9 | 4,847 | 167.2 | 38.8 |
+
+**One tracker per process:** a separate trial sent ten readings ten seconds
+apart without interruptions. Each process opened one socket. All nine reused
+readings cost 144 bytes apiece on both Bun and tuned Go streams. At
+the end, process RSS was **14.4 MiB for tuned Go and 40.0 MiB for Bun**.
+This makes Go worth a trial on a memory-constrained Linux unit. Those
+figures include each test program and its libraries. The trial used
+Linux x64 and did not measure GPS acquisition, battery life or a phone
+app. A sixth client using Bun `fetch` with JSON averaged 975 bytes on
+reuse (458 up, 517 down), versus 366 for Bun's explicit HTTP/2 client.
+The JSON library and connection settings also affect the result.
+
+**1,000 trackers per process:** compare just tuned Go and Bun `Track`
+with one socket per tracker. Spread starts across eight seconds and
+send three times at ten-second intervals with the same delay. All
+6,000 readings matched SQLite. Both streams still used **144 bytes**
+per reused fix and receipt. The slower reused p95 was 83.8 ms for Go
+and 84.1 ms for Bun. The sender processes ended at 92.2 and 103.2 MiB
+RSS respectively. The single-device memory difference does not scale
+linearly. A [gateway sharing sockets](#more-gps-streams-behind-one-gateway)
+has a different memory profile.
+
+**How often does the modem reconnect?** With one fresh connection per
+six readings (one minute), the Go measurements imply about 901 bytes
+per fix for tuned streaming and 1,126 for JSON, a **20%** saving. With
+a fresh connection every time, the saving falls to **7%**. Estimate
+`(reopened + (readings − 1) × reused) / readings`. This assumes one
+successful exchange per fix. Failed attempts, retries and TLS session
+resumption change the cost.
+
+**Lost uploads and replies:** across the 10- and 100-device groups the
+clients attempted 5,500 sends for 4,400 distinct fixes. The relay caused
+1,100 intentional timeouts. For all 550 lost replies SQLite already held the reading and
+the retry returned `DUPLICATE`. For all 550 lost uploads the previous
+position remained intact and the retry returned `ACCEPTED`. Every
+device then reported a new position. The test used temporary credentials
+and controlled interruptions. A real modem may take longer to detect
+failure, restore service or establish a new connection.
+
+#### How to repeat the comparison
+
+1. Use the [temporary mTLS sites](../tools/mtls-smoke.py) and the
+   [Go settings above](#flow-control-on-a-dedicated-tracker). Run one
+   process per client configuration, all sharing the four-CPU, 8 GiB
+   group with the relay and server. Use a different token and one
+   independent connection for every simulated device. Keep device IDs
+   nine ASCII bytes long; the earlier Go run used variable lengths.
+2. Compile the [Bun gRPC sender](../backend/src/gps-client.ts) with
+   `bun compile` and create one `gateway` per device for this comparison.
+   Use `@grpc/grpc-js` 1.14.7. For an HTTP/2 JSON control, use one
+   `node:http2` session per device on Bun and one `http.Transport` on
+   Go. The [simulator](../backend/src/simulator.ts) normally uses
+   `fetch` and can pool requests across devices.
+3. Give each process a separate loopback TCP relay to the same hardware
+   site. Forward the encrypted bytes unchanged, delaying each direction
+   independently by 40 ms. Count both directions, including TLS and
+   HTTP/2 control traffic. The 80 ms round trip applies to forwarded
+   data. TCP setup, loss recovery and packet headers on the local
+   sockets do not model a cellular network.
+4. Send a new capture every ten seconds, spreading each group across
+   2.2 seconds of that interval. Follow the initial report with two
+   on the same connections, then force fresh connections for each of
+   the next two. Time from preparing the fix to decoding its receipt.
+   Check the connection count and SQLite after each round.
+5. On established sockets, suppress replies during one round and uploads
+   during the next. Allow four seconds for a reply. For each fault the
+   test driver reconnects and retries the identical reading once, 7.05 s
+   after the scheduled send. Verify the capture time, coordinates, speed,
+   heading and `quick_check`. A duplicate must preserve the original
+   server receipt time. Send a final fresh fix on the recovered stream.
+   The driver controls retries here; the staging simulator normally
+   proceeds to its next scheduled reading. See also the
+   [compiled worker recovery check](verification.md#gps-sender-comparison--27-december-2026).
 
 ## Increasing riders and GPS together
 

@@ -6,6 +6,27 @@ process accepts device reports, maintains the fleet and serves the website.
 The same [transit package](../packages/transit/src) defines geometry and units
 on both sides.
 
+## Where Go fits
+
+**Keep the React web app and the Bun AOT server.** Go is an option for
+a standalone GPS sender. The [protocol comparison](capacity.md#gps-over-grpc-or-json)
+changed how a Go client sent fixes. Every request still went through
+Caddy to the same compiled Bun service. No equivalent Go server was
+benchmarked.
+
+| Component | Recommendation | Reason |
+| --- | --- | --- |
+| Rider and operator UI | Keep React and the shared TypeScript transit code. | The browser already plans trips offline. [Smaller updates and less map work](capacity.md#refreshing-a-visible-map) improved rendering. |
+| Live server | Keep Hono, the private gRPC listener and one SQLite writer in Bun. | The [CPU split](capacity.md#what-ran-inside-the-8-gib-limit) and [link tests](capacity.md#limiting-outbound-traffic) point to proxy work and outbound traffic first. A second writer would complicate assignment changes and retries. |
+| Practice and simulation | Keep the Bun worker. | It shares the route geometry and movement model. A live deployment runs without the simulator. |
+| New managed tracker | Try Go on a programmable Linux unit if memory is tight. Use the device's supported SDK on other hardware. | The [sender tests](capacity.md#bun-and-go-gps-senders) separate memory use, traffic and reconnect time. Choose the transport by measuring the radio. |
+| Driver phone | Keep the paired browser sender for foreground use. For a future native app, start with the platform's location and credential APIs. | Background location, permission changes and battery use need physical Android or iOS tests. The [GPS schema](../backend/src/telemetry.proto) works across languages. |
+
+Revisit the server choice if a [trial on the intended host](capacity.md#checks-on-the-intended-host)
+finds the Bun process limiting throughput or delaying fixes. Compare the
+affected path with the same TLS, logging, validation, SQLite transactions
+and rider work. A faster upload client alone cannot predict that result.
+
 ## Deployment and boundaries
 
 ```mermaid

@@ -1,5 +1,29 @@
 # Verify Aayo
 
+## GPS sender comparison · 27 December 2026
+
+[All six checks on `e059a9b`](https://github.com/shreeyam-01/GPS_with_database/actions/runs/51969240283)
+passed, including 231 tests, 748 browser cases, two static previews and
+the Windows Edge walkthrough. The following [sender and reconnect tests](capacity.md#bun-and-go-gps-senders)
+ran separately on Linux with that release.
+
+To check the actual [compiled worker](../backend/src/gps-worker.ts),
+run one process with JSON and one with `GPS_TRANSPORT=grpc` through
+the same temporary mTLS site. Give each ten moving devices and its own
+relay with 40 ms delay each way. After startup, drop all replies from
+7 to 17 seconds, then drop uploads from 27 to 37 seconds. Close the
+affected connections at the end of each outage and once more at 47
+seconds. Leave both workers running throughout.
+
+Both workers logged **20 failed reports each**. SQLite showed why a
+missing reply is ambiguous: all ten positions per worker advanced when
+replies were lost, and none advanced while uploads were blocked. All
+20 positions advanced in the next cycle after each interruption and
+after the final disconnect. `quick_check` passed at every observation.
+The worker sends a fresh reading on its next tick. The separate
+[retry experiment](capacity.md#bun-and-go-gps-senders) covers clients
+that [retry the original capture](devices.md#when-the-connection-drops).
+
 ## Local checks · 26 December 2026
 
 On Linux x64 with Bun 1.5.0, TypeScript, Biome, both catalogue checks and

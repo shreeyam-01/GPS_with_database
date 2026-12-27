@@ -54,7 +54,8 @@ Ask what was hard to use before equipping another vehicle.
 | What you have | What to check before fitting it |
 | --- | --- |
 | A fleet phone | Use the [browser sender](tracker.md). Check power, a secure mount, location accuracy and whether the screen can stay on. Locking it or switching apps stops sharing. |
-| A programmable GPS unit | Confirm it can send [the six JSON fields](#send-a-gps-fix) over HTTPS with the device token in a header. Test one device in each direction while a second person checks the map. |
+| An HTTPS tracker | Confirm it can send [the six JSON fields](#send-a-gps-fix) over HTTPS with the device token in a header. Test one device in each direction while a second person checks the map. |
+| A programmable unit or native driver app | If the connection stays open across readings, try [streaming gRPC](#grpc-for-a-native-tracker). If the modem reconnects for most fixes, test HTTPS JSON first. Check both directions on the intended mobile network. |
 | A USB receiver or an existing tracking service | Identify the receiver's output and who can authorize access. A separate program must read it, translate units and send authenticated reports. Aayo has no built-in serial reader or third-party tracker connector. |
 
 For example, [Traccar Client](https://www.traccar.org/client-configuration/)
@@ -518,6 +519,24 @@ Use the generated client with per-call metadata and `Track` as above.
 The window also affects other streams on that connection. Keep map
 downloads and bulk transfers on separate connections. Test on the
 actual device before selecting buffer sizes.
+
+### When the connection drops
+
+An upload can reach SQLite even if its reply never reaches the tracker.
+Keep at most one unconfirmed fix. On timeout, back off with jitter and
+open a verified connection. If a newer reliable reading is available,
+send that one. Otherwise retry the original once while it is still
+current, preserving every field and the capture timestamp. An identical
+retry of the latest committed fix returns `DUPLICATE` and leaves its age
+unchanged. The same rule applies to [JSON retries](#delivery-and-retries).
+
+During a field trial count fresh connections, timeouts, accepted fixes,
+duplicate receipts and bytes sent **and received** per hour. Watch the
+age of the last confirmed position on the rider map. A gap over 45 seconds
+can interrupt predictions even if the next upload succeeds. Compare
+[reused and reopened connections](capacity.md#bun-and-go-gps-senders)
+before choosing a protocol. Configure it explicitly; a refused certificate
+or token always requires operator attention.
 
 ## Pairing protocol
 
