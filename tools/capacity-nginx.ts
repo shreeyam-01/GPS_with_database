@@ -15,8 +15,6 @@ export function riderConnections(dir: string) {
 // Single-process test fixture so /proc accounts for all proxy work. Keep
 // certificate, PID, temp files and logs local to this disposable trial.
 export function riderProxy(dir: string, origin: string, upstream: string) {
-  const binary = process.env.AAYO_TEST_NGINX;
-  check(binary, "The --nginx comparison requires nginx on PATH.");
   const address = new URL(origin);
   const target = new URL(upstream);
   check(
@@ -51,6 +49,61 @@ export function riderProxy(dir: string, origin: string, upstream: string) {
       site.replace(log, `${log}\n    access_log connections.log aayo_count if=$aayo_first;`),
     ].join("\n");
   }
+  return nginx(dir, site);
+}
+
+// Separate cache in front of the *paced* origin. Only the synthetic guest's
+// fingerprinted assets take this path. Never forward cookies or credentials.
+export type AssetMode = "bypass" | "default" | "25ms";
+export function assetProxy(dir: string, port: number, origin: string, mode: AssetMode) {
+  const upstream = new URL(origin);
+  const bypass = mode === "bypass";
+  check(
+    upstream.hostname === "127.0.0.1" && upstream.protocol === "https:" && upstream.port,
+    "Expected a loopback HTTPS origin.",
+  );
+  return nginx(
+    dir,
+    `access_log off;
+    proxy_cache_path cache keys_zone=assets:1m max_size=16m use_temp_path=off;
+    map $upstream_http_cache_control $skip {
+        default 1;
+        "public, max-age=31536000, immutable" 0;
+    }
+    upstream origin {
+        server 127.0.0.1:${upstream.port};
+        keepalive 96;
+    }
+    server {
+        listen 127.0.0.1:${port} ssl;
+        ssl_certificate direct.crt;
+        ssl_certificate_key direct.key;
+        location / { return 404; }
+        location /assets/ {
+            limit_except GET { deny all; }
+            proxy_http_version 1.1;
+            proxy_pass_request_headers off;
+            proxy_set_header Host 127.0.0.1;
+            proxy_set_header Connection "";
+            proxy_set_header Accept-Encoding $http_accept_encoding;
+            proxy_ssl_name localhost;
+            proxy_ssl_trusted_certificate ../loopback.crt;
+            proxy_ssl_verify on;
+            proxy_cache assets;
+            proxy_cache_lock on;
+            ${mode === "25ms" ? "proxy_cache_lock_timeout 25ms;" : ""}
+            proxy_cache_bypass ${bypass ? 1 : 0};
+            proxy_no_cache $skip ${bypass ? 1 : 0};
+            add_header X-Aayo-Cache $upstream_cache_status;
+            proxy_pass https://origin;
+        }
+    }`,
+  );
+}
+
+function nginx(dir: string, site: string) {
+  const binary = process.env.AAYO_TEST_NGINX;
+  check(binary, "The --nginx comparison requires nginx on PATH.");
   writeFileSync(
     join(dir, "nginx.conf"),
     `daemon off;

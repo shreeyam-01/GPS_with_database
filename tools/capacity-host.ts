@@ -76,11 +76,11 @@ export function budget() {
     return (Number(fields[11]) + Number(fields[12])) / ticks;
   }
   const resident = (pid: number) => counter(`/proc/${pid}/status`, "VmRSS");
-  return (pid: number, proxyPid?: number, gpsPid?: number) => ({
+  return (pid: number, proxyPid?: number, secondProxyPid?: number) => ({
     at: performance.now(),
     cpu: cpu(pid),
     driver: cpu(process.pid),
-    proxy: (proxyPid ? cpu(proxyPid) : 0) + (gpsPid ? cpu(gpsPid) : 0),
+    proxy: (proxyPid ? cpu(proxyPid) : 0) + (secondProxyPid ? cpu(secondProxyPid) : 0),
     groupUs: counter(join(group, "cpu.stat"), "usage_usec"),
     throttles: counter(join(group, "cpu.stat"), "nr_throttled"),
     peakMiB: Number(read(join(group, "memory.peak"))) / 1048576,
@@ -88,7 +88,9 @@ export function budget() {
     writeBytes: counter(`/proc/${pid}/io`, "write_bytes"),
     rssKiB: resident(pid),
     driverRssKiB: resident(process.pid),
-    proxyRssKiB: proxyPid ? resident(proxyPid) + (gpsPid ? resident(gpsPid) : 0) : undefined,
+    proxyRssKiB: proxyPid
+      ? resident(proxyPid) + (secondProxyPid ? resident(secondProxyPid) : 0)
+      : undefined,
   });
 }
 

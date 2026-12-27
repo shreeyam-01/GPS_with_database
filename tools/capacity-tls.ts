@@ -1,13 +1,14 @@
-import { readFileSync, unlinkSync } from "node:fs";
+import { mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientTLS } from "../backend/src/simulator";
-import { riderProxy } from "./capacity-nginx";
+import { type AssetMode, assetProxy, riderProxy } from "./capacity-nginx";
 import { check } from "./live-server";
 
 export type Endpoint = {
   origin: string;
   proxyPid?: number;
-  gpsPid?: number;
+  secondProxyPid?: number;
+  assets?: { origin: string; ca: string };
   ca?: string;
   hardware?: { origin: string; tls: ClientTLS };
 };
@@ -55,6 +56,52 @@ function certificate(dir: string, name: "loopback" | "gateway" | "direct", exten
 
 export function directCertificate(dir: string) {
   return certificate(dir, "direct", `subjectAltName=IP:${host}`).cert;
+}
+
+async function stopProxy(p: Pick<Bun.Subprocess, "kill" | "exited">) {
+  p.kill("SIGTERM");
+  const stop = setTimeout(() => p.kill("SIGKILL"), 4000);
+  await p.exited;
+  clearTimeout(stop);
+}
+
+export async function withAssets(
+  dir: string,
+  endpoint: Endpoint,
+  mode: AssetMode,
+  run: (endpoint: Endpoint) => Promise<void>,
+) {
+  check(endpoint.proxyPid && !endpoint.hardware, "Expected only the rider proxy.");
+  const cache = join(dir, "edge");
+  mkdirSync(cache);
+  const socket = reserve();
+  const port = Number(socket.port);
+  const assets = { origin: `https://${host}:${port}`, ca: directCertificate(cache) };
+  await socket.stop(true);
+  const p = assetProxy(cache, port, endpoint.origin, mode);
+  try {
+    // Check isolation without warming a single asset before the first guest.
+    const deadline = performance.now() + 5000;
+    for (;;) {
+      check(p.exitCode === null && performance.now() < deadline, "Asset proxy startup failed.");
+      const res = await fetch(`${assets.origin}/api/live`, {
+        proxy: false,
+        redirect: "error",
+        tls: { ca: assets.ca },
+        signal: AbortSignal.timeout(1000),
+      }).catch(() => undefined);
+      if (res) {
+        await res.arrayBuffer();
+        check(res.status === 404, "The asset proxy must reject API requests.");
+        break;
+      }
+      await Bun.sleep(50);
+    }
+    unlinkSync(join(cache, "direct.key"));
+    await run({ ...endpoint, assets, secondProxyPid: p.pid });
+  } finally {
+    await stopProxy(p);
+  }
 }
 
 /** Exercise the deployment proxy without a DNS lookup, public listener,
@@ -154,15 +201,8 @@ export async function withProxy(
       await Bun.sleep(50);
     }
     unlinkSync(key);
-    await run({ origin, ca: tls.ca, proxyPid: proxy.pid, gpsPid: gpsProxy?.pid, hardware });
+    await run({ origin, ca: tls.ca, proxyPid: proxy.pid, secondProxyPid: gpsProxy?.pid, hardware });
   } finally {
-    await Promise.all(
-      processes.map(async (p) => {
-        p.kill("SIGTERM");
-        const stop = setTimeout(() => p.kill("SIGKILL"), 4000);
-        await p.exited;
-        clearTimeout(stop);
-      }),
-    );
+    await Promise.all(processes.map(stopProxy));
   }
 }

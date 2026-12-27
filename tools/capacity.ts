@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { brotliDecompressSync } from "node:zlib";
 import { roadService } from "../backend/src/road-service";
@@ -15,7 +15,7 @@ import {
 import { bounded, budget, httpConcurrency, round, summary } from "./capacity-host";
 import { type Link, withLink } from "./capacity-link";
 import { riderConnections } from "./capacity-nginx";
-import { directCertificate, type Endpoint, gpsPorts, withProxy } from "./capacity-tls";
+import { directCertificate, type Endpoint, gpsPorts, withAssets, withProxy } from "./capacity-tls";
 import { check, isolated, live, type RequestApi, signIn } from "./live-server";
 
 const args = process.env.AAYO_CAPACITY ?? (Bun.argv.slice(2).join(":") || "10:100");
@@ -24,9 +24,20 @@ const input = rider === "caddy" ? args : args.slice(0, args.lastIndexOf(":"));
 const [people, devices, profile = "steady", rate] = input.split(":");
 const riders = Number(people);
 const gps = Number(devices);
-const names = profile === "https-rename" || profile === "https-rename-offload";
+const names =
+  profile === "https-rename" ||
+  profile === "https-rename-offload" ||
+  profile === "https-rename-edge";
 const offload = profile === "https-offload" || profile === "https-rename-offload";
-const edit = profile === "https-recovery" || offload || names;
+const bypass = profile === "https-edge-bypass";
+const edge = bypass
+  ? "bypass"
+  : profile === "https-edge-25ms"
+    ? "25ms"
+    : profile === "https-edge" || profile === "https-rename-edge"
+      ? "default"
+      : undefined;
+const edit = profile === "https-recovery" || offload || names || edge !== undefined;
 const mbps = rate === undefined ? undefined : Number(rate);
 const mixed = edit || profile === "mixed" || profile === "https-mixed";
 const cadence = profile === "phones" ? 5000 : 10000;
@@ -63,6 +74,10 @@ const profiles = [
   "https-offload",
   "https-rename",
   "https-rename-offload",
+  "https-edge-bypass",
+  "https-edge",
+  "https-edge-25ms",
+  "https-rename-edge",
   "https-resident",
   "https-resident-minute",
 ];
@@ -70,6 +85,7 @@ if (
   (input !== `${riders}:${gps}` &&
     input !== `${riders}:${gps}:${profile}${mbps === undefined ? "" : `:${mbps}`}`) ||
   (mbps !== undefined && (!edit || (mbps !== 500 && mbps !== 1000))) ||
+  (edge && (rider !== "nginx" || !mbps)) ||
   !profiles.includes(profile) ||
   (rider !== "caddy" && !https) ||
   !Number.isInteger(riders) ||
@@ -81,7 +97,7 @@ if (
   riders * gps > 90_000_000
 ) {
   console.error(
-    `Usage: bun run capacity RIDERS GPS [${profiles.join("|")}] [Mbps] [--nginx|--direct] (1–${riderLimit} riders, ${edit || mutual ? 1 : 0}–${gpsLimit} GPS, product ≤ 90000000). Only fleet edit profiles accept 500 or 1000 Mbit/s. Proxy options require HTTPS.`,
+    `Usage: bun run capacity RIDERS GPS [${profiles.join("|")}] [Mbps] [--nginx|--direct] (1–${riderLimit} riders, ${edit || mutual ? 1 : 0}–${gpsLimit} GPS, product ≤ 90000000). Only fleet edit profiles accept 500 or 1000 Mbit/s. Edge profiles require a rate and --nginx. Proxy options require HTTPS.`,
   );
   process.exit(1);
 }
@@ -198,7 +214,7 @@ async function measure(
   usage: ReturnType<typeof budget>,
   request: RequestApi,
   network: Network,
-  { origin, ca, proxyPid, gpsPid, hardware }: Endpoint,
+  { origin, ca, proxyPid, secondProxyPid, hardware, assets }: Endpoint,
   pid: number,
   link?: Link,
 ) {
@@ -255,6 +271,8 @@ async function measure(
   let extraBytes = 0;
   let extraReads = 0;
   let immutableBytes = 0;
+  const cacheStats = { hits: 0, misses: 0, bypasses: 0, hitBytes: 0, maxHitMs: 0, maxMissMs: 0 };
+  const verified = new Map<string, Buffer>();
   let guestIndex = 0;
   let offloadedReads = 0;
   const starts: number[] = [];
@@ -274,8 +292,11 @@ async function measure(
         offloadedReads++;
         continue;
       }
-      const res = await fetch(origin + path, {
+      const via = asset && assets;
+      const sent = via ? now() : 0;
+      const res = await fetch((via ? via.origin : origin) + path, {
         ...common,
+        tls: via ? { ca: via.ca } : common.tls,
         decompress: false,
         headers: { "Accept-Encoding": encoding },
         signal,
@@ -288,9 +309,34 @@ async function measure(
       // Estimate the portion a static asset cache could keep off the origin.
       // Never count the session, live fleet, HTML or changing catalogue here.
       const cache = res.headers.get("cache-control");
-      if (offload && asset)
+      if (asset && (offload || assets))
         check(cache?.includes("public") && cache.includes("immutable"), "Unexpected cache policy.");
       if (cache?.includes("immutable")) immutableBytes += data.length;
+      if (via) {
+        const ms = now() - sent;
+        const state = res.headers.get("X-Aayo-Cache");
+        check(
+          bypass ? state === "BYPASS" : state === "HIT" || state === "MISS",
+          "Unexpected cache state.",
+        );
+        const prior = verified.get(path);
+        if (prior) check(prior.equals(data), "Cached asset changed.");
+        else {
+          const coding = res.headers.get("content-encoding");
+          const decoded =
+            coding === "br" ? brotliDecompressSync(data) : coding ? Bun.gunzipSync(data) : data;
+          check(readFileSync(join("frontend/dist", path)).equals(decoded), "Incorrect asset body.");
+          verified.set(path, Buffer.from(data));
+        }
+        if (state === "HIT") {
+          cacheStats.hits++;
+          cacheStats.hitBytes += data.length;
+          cacheStats.maxHitMs = Math.max(cacheStats.maxHitMs, ms);
+        } else if (state === "MISS") {
+          cacheStats.misses++;
+          cacheStats.maxMissMs = Math.max(cacheStats.maxMissMs, ms);
+        } else cacheStats.bypasses++;
+      }
     }
     if (replacing) recoveryGuests++;
     starts.push(now() - start);
@@ -506,7 +552,7 @@ async function measure(
     );
     preconnectMs = round(now() - start);
   }
-  const coldStart = usage(pid, proxyPid, gpsPid);
+  const coldStart = usage(pid, proxyPid, secondProxyPid);
   await phase(period, false);
   check(
     !failed && !missed,
@@ -519,14 +565,14 @@ async function measure(
       clients[i] = clients[Math.floor((i * warmupRiders) / riders)];
   }
   maxPending = 0;
-  const warmed = usage(pid, proxyPid, gpsPid);
+  const warmed = usage(pid, proxyPid, secondProxyPid);
   const editMs = rename ? await rename() : undefined;
   if (rename) checked.clear();
-  const before = rename ? usage(pid, proxyPid, gpsPid) : warmed;
+  const before = rename ? usage(pid, proxyPid, secondProxyPid) : warmed;
   const priorBytes = link?.bytes ?? 0;
   if (link) link.firstUntil = before.at + period;
   await phase(duration, true);
-  const after = usage(pid, proxyPid, gpsPid);
+  const after = usage(pid, proxyPid, secondProxyPid);
   const elapsed = after.at - before.at;
   const database = audit(dir, accepted);
   const result = {
@@ -568,6 +614,13 @@ async function measure(
           extraReads,
           extraBytes,
           immutableBytes,
+          cache: assets
+            ? {
+                ...cacheStats,
+                maxHitMs: round(cacheStats.maxHitMs),
+                maxMissMs: round(cacheStats.maxMissMs),
+              }
+            : undefined,
           offloadedReads: offload ? offloadedReads : undefined,
           assetsMs: summary(starts),
         }
@@ -618,6 +671,12 @@ async function measure(
       !missed &&
       poll.length === (duration / period) * riders &&
       extraReads + offloadedReads === starts.length * paths.length &&
+      (!edge ||
+        (verified.size === paths.filter((path) => path.startsWith("/assets/")).length &&
+          (bypass
+            ? cacheStats.bypasses === starts.length * verified.size
+            : cacheStats.misses === verified.size &&
+              cacheStats.hits === (starts.length - 1) * verified.size))) &&
       (!edit ||
         (replacements.length === riders &&
           namePatches === (names ? riders - recoveryGuests : 0) &&
@@ -645,7 +704,14 @@ await isolated("capacity", async (dir) => {
       return withProxy(
         dir,
         origin,
-        (endpoint) => (mbps ? withLink(endpoint, mbps, run) : run(endpoint)),
+        (endpoint) => {
+          if (!mbps) return run(endpoint);
+          return withLink(endpoint, mbps, (limited, link) =>
+            edge
+              ? withAssets(dir, limited, edge, (cached) => run(cached, link))
+              : run(limited, link),
+          );
+        },
         ports,
         site,
       );

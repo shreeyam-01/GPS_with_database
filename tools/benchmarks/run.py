@@ -48,6 +48,18 @@ def series(name):
     elif name == "cache":
         for profile in ("https-recovery", "https-rename", "https-offload", "https-rename-offload"):
             yield 15000, 300, profile, 500, "--nginx"
+    elif name == "edge":
+        # Run the likely overload last so a guard never skips the smaller controls.
+        for riders in (1000, 15000, 20000):
+            if riders < 20000:
+                yield riders, 300, "https-edge-bypass", 500, "--nginx"
+            for profile in ("https-edge", "https-rename-edge"):
+                yield riders, 300, profile, 500, "--nginx"
+        yield 20000, 300, "https-edge-bypass", 500, "--nginx"
+    elif name == "lock":
+        # Repeat in reverse order, always starting with an empty cache.
+        for profile in ("https-edge", "https-edge-25ms", "https-edge-25ms", "https-edge"):
+            yield 20000, 300, profile, 500, "--nginx"
 
 
 def check(data, trial, pool=None):
@@ -58,12 +70,17 @@ def check(data, trial, pool=None):
     if (data["riders"], data["gps"], data["profile"], data.get("riderProxy"),
             data.get("link", {}).get("mbps")) != (readers, gps, profile, proxy, mbps):
         raise ValueError("Result does not match the requested workload.")
+    connections = data.get("newConnections")
     if (data["httpLimit"] != int(pool or 96)
-            or (pool is not None and (proxy != "nginx" or data.get("newConnections", 0) < 1))):
+            or (pool is None and connections is not None)
+            or (pool is not None and (pool not in ("64", "96") or proxy != "nginx"
+                                      or type(connections) is not int or connections < 1))):
         raise ValueError("Unexpected client pool or missing nginx connection count.")
     seconds = 60 if profile.endswith("-minute") else 20
     reads = readers * seconds // 5
-    if (data["missed"] or data["failed"] or data["late"]
+    if (data["missed"] or data["failed"] or data["late"] or data["cadence"] != 10000
+            or data["registered"] != max(530, gps) or data["elapsedMs"] < 1000 * seconds - 1
+            or data["dispatchLagMs"]["count"] != reads + gps * seconds // 10 + (reads // 50 if mbps else 0)
             or data["throttles"] or data["warmupThrottles"]
             or max(data["groupPct"], data["warmupGroupPct"]) > 325
             or data["peakMiB"] > 3000 or data["oldest"] >= 18000
@@ -80,15 +97,30 @@ def check(data, trial, pool=None):
     if mbps:
         # All edit series use multiples of 50, with one cold guest in every 50.
         link = data["link"]
+        arrivals = data["arrivals"]
+        guests = reads // 50
+        # The guest sample contains four ordinary reads and seven immutable files.
+        skipped = (guests - (guests + 9) // 10) * 7 if profile.endswith("offload") else 0
         patches = readers * 49 // 50 if "rename" in profile else 0
         if (not 0 < link["firstMbps"] <= 1.01 * mbps
                 or not 0 < link["timedMbps"] <= 1.01 * mbps
-                or data["arrivals"]["assetsMs"]["count"] != reads // 50
+                or not 0 < arrivals["immutableBytes"] < arrivals["extraBytes"]
+                or arrivals["assetsMs"]["count"] != guests
+                or arrivals["extraReads"] != 11 * guests - skipped
+                or arrivals.get("offloadedReads", 0) != skipped
                 or data["recovery"]["pollMs"]["count"] != readers
                 or data["recovery"]["guests"] != readers // 50
                 or data["recovery"]["namePatches"] != patches
                 or data["deltas"] != (reads - readers) * 49 // 50 + patches):
             raise ValueError("Unexpected link rate, guest count or edit response.")
+        if "edge" in profile:
+            cache = arrivals["cache"]
+            bypass = profile.endswith("-bypass")
+            if (cache["misses"] != (0 if bypass else 7)
+                    or cache["hits"] != (0 if bypass else (guests - 1) * 7)
+                    or cache["bypasses"] != (7 * guests if bypass else 0)
+                    or cache["hitBytes"] * guests != (0 if bypass else arrivals["immutableBytes"] * (guests - 1))):
+                raise ValueError("Unexpected asset cache fills or hit bytes.")
     elif data["deltas"] != reads:
         raise ValueError("Expected an incremental response for every returning rider.")
 
@@ -96,14 +128,19 @@ def check(data, trial, pool=None):
 def summary(data):
     link = data.get("link", {})
     edit = data.get("recovery", {})
+    arrivals = data.get("arrivals", {})
+    cache = arrivals.get("cache", {})
     return {
         "riders": data["riders"], "gps": data["gps"], "profile": data["profile"],
         "proxy": data.get("riderProxy", "none"), "elapsed_ms": data["elapsedMs"],
         "http_limit": data["httpLimit"], "new_connections": data.get("newConnections"),
+        "initial_reads": data["warmupMs"]["count"], "initial_p95_ms": data["warmupMs"]["p95"],
         "reads": data["pollMs"]["count"], "reports": data["uploadMs"]["count"],
         "missed": data["missed"], "failed": data["failed"], "late": data["late"],
-        "get_p95_ms": data["pollMs"]["p95"], "gps_p95_ms": data["uploadMs"]["p95"],
-        "gps_p99_ms": data["uploadMs"]["p99"], "get_max_ms": data["pollMs"]["max"],
+        "get_p50_ms": data["pollMs"]["p50"], "get_p95_ms": data["pollMs"]["p95"],
+        "get_p99_ms": data["pollMs"]["p99"], "get_max_ms": data["pollMs"]["max"],
+        "gps_p50_ms": data["uploadMs"]["p50"], "gps_p95_ms": data["uploadMs"]["p95"],
+        "gps_p99_ms": data["uploadMs"]["p99"], "gps_max_ms": data["uploadMs"]["max"],
         "dispatch_p95_ms": data["dispatchLagMs"]["p95"], "dispatch_max_ms": data["dispatchLagMs"]["max"],
         "bun_pct": data["cpuPct"], "proxy_pct": data.get("proxyPct", 0),
         "generator_pct": data["driverPct"], "total_pct": data["groupPct"],
@@ -113,7 +150,13 @@ def summary(data):
         "initial_bytes": data["bytesPerWarmupRead"], "poll_bytes": data["bytesPerPoll"],
         "body_Mbps": data["bodyMbps"], "br_saved_bytes": data["brotli"]["saved"],
         "br_smaller": data["brotli"]["reads"], "matched": data["database"]["matched"],
-        "deltas": data["deltas"], "guest_requests": data.get("arrivals", {}).get("extraReads"),
+        "deltas": data["deltas"], "guest_requests": arrivals.get("extraReads"),
+        "guests": arrivals.get("assetsMs", {}).get("count"),
+        "guest_p95_ms": arrivals.get("assetsMs", {}).get("p95"),
+        "guest_max_ms": arrivals.get("assetsMs", {}).get("max"),
+        "immutable_bytes": arrivals.get("immutableBytes"), "hit_bytes": cache.get("hitBytes"),
+        "cache_hits": cache.get("hits"), "cache_misses": cache.get("misses"), "bypasses": cache.get("bypasses"),
+        "max_hit_ms": cache.get("maxHitMs"), "max_miss_ms": cache.get("maxMissMs"),
         "link_Mbps": link.get("mbps"), "first_Mbps": link.get("firstMbps"),
         "timed_Mbps": link.get("timedMbps"), "name_patches": edit.get("namePatches"),
         "first_get_p95_ms": edit.get("pollMs", {}).get("p95"),
@@ -123,7 +166,7 @@ def summary(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("series", choices=("together", "tls", "riders", "direct", "streams",
-                                           "gps", "edits", "cache", "minute"))
+                                           "gps", "edits", "cache", "edge", "lock", "minute"))
     parser.add_argument("--list", action="store_true", help="print commands without running them")
     parser.add_argument("--steps", type=int, help="stop after this many trials")
     args = parser.parse_args()
