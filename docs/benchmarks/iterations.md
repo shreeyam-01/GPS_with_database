@@ -67,7 +67,7 @@ This compares configurations, including their logging and TLS libraries.
 Repeat with the updated server and preallocated timing buffers. This
 time the nginx fixture uses the [deployment snippet](../../deploy/nginx.conf)
 with loopback addresses and disposable certificates. The direct control
-uses a [separate compiled entry point](../../tools/capacity-direct.ts).
+uses a [separate compiled entry point](../../tools/benchmarks/direct.ts).
 It serves the same Hono application over verified TLS. The same Caddy
 hardware site checks the client certificate and proxies the GPS streams.
 All six rows passed, including 2.16 million timed GETs and 3,600 receipts.
@@ -84,7 +84,7 @@ alone needed 523–525 Mbit/s. The initial bodies over nginx needed
 **Decision.** Choose [nginx for rider HTTPS](../deployment.md#nginx-for-riders).
 At 120,000 riders it saved about 1.45 cores in the proxy processes while retaining
 HTTP/2, upstream reuse, request limits, a separate TLS boundary and timing
-logs. Keep Caddy for hardware mTLS and gRPC. The [nginx trial](../../tools/capacity-nginx.ts)
+logs. Keep Caddy for hardware mTLS and gRPC. The [nginx trial](../../tools/benchmarks/nginx.ts)
 uses one foreground process on loopback. The host must also provide certificate
 renewal, monitoring and file descriptors for independent connections.
 Keep Caddy for both sites where automatic issuance matters more than the
@@ -299,7 +299,7 @@ the 64-request minutes above also change the client.
 
 To repeat, change only the generator's HTTP limit. Issue the same 96
 health checks and leave the outstanding job cap and absolute deadlines
-unchanged. The [nginx fixture](../../tools/capacity-nginx.ts) has a
+unchanged. The [nginx fixture](../../tools/benchmarks/nginx.ts) has a
 count-only option; it records no request details.
 
 ```sh
@@ -465,7 +465,7 @@ API. Over the next 20 seconds, replace one in 50 readers with a new guest
 each cycle. Each guest requests a full fleet and eleven other files:
 **471,930 immutable bytes** and **22,693 other bytes** in this build.
 The offload test omits the seven immutable requests for nine guests out
-of ten. The [shared link](../../tools/capacity-link.ts) paces encrypted
+of ten. The [shared link](../../tools/benchmarks/link.ts) paces encrypted
 downstream bytes including headers, TLS and GPS replies, plus 6% for
 packets. The trackers here use authenticated JSON on the rider endpoint.
 Keep the same link, guest schedule and GPS count in each pair.
@@ -538,7 +538,7 @@ bun run capacity 20000 300 https-rename 500 --nginx
 
 The 90% scenario above omits requests at a chosen hit rate. To measure
 the cache fills, have every guest actually fetch all eleven files.
-Run a [second nginx process](../../tools/capacity-nginx.ts) on loopback
+Run a [second nginx process](../../tools/benchmarks/nginx.ts) on loopback
 with its own TLS certificate and a new, empty cache for each trial. Route
 only the seven fingerprinted files through it. The other four requests,
 all live reads and every GPS upload still go to the rider origin.
@@ -552,7 +552,7 @@ Guest, rider or GPS → other requests → same 500 Mbit/s link  → rider nginx
 
 Both hops use verified HTTPS. The link limits encrypted responses from
 the origin. Bytes from the asset listener to guests count toward client
-downloads but do not cross the origin link. The [driver](../../tools/capacity.ts)
+downloads but do not cross the origin link. The [driver](../../tools/benchmarks/capacity.ts)
 compares each first decoded file with the build, checks every subsequent
 encoded copy and counts `HIT`, `MISS` and `BYPASS` responses. Cache fills
 use nginx locking. All processes, including the cache, run in the same
@@ -720,7 +720,7 @@ immutable bytes received.
 when a separate local asset proxy is present. The later `wait` trials also
 time the slowest individual hit and miss in `max_hit_ms` and `max_miss_ms`.
 
-The [launcher and driver](../../tools/capacity.ts) have no remote target.
+The [launcher](../../tools/benchmarks/host.ts) and [driver](../../tools/benchmarks/capacity.ts) have no remote target.
 Use the [build and environment instructions](../capacity.md#reproduce-the-experiment),
 then work up from small runs. Each command prints one JSON record on
 success. Check the exit status, expected counts, SQLite audit, oldest
@@ -758,7 +758,7 @@ bun run capacity 100 100 https-grpc-preconnect --nginx
 bun run capacity 1000 1000 https-grpc-preconnect --nginx
 bun run capacity 10 300 https-grpc-preconnect
 bun run capacity 10 300 https-grpc-preconnect --nginx
-bun compile tools/capacity-direct.ts --outfile dist/aayo-direct
+bun run capacity:direct
 bun run capacity 10 300 https-grpc-preconnect --direct
 bun run capacity 100 300 https-grpc-preconnect --nginx
 bun run capacity 1000 300 https-grpc-preconnect --nginx

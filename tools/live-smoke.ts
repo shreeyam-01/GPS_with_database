@@ -56,6 +56,8 @@ await isolated("live-smoke", async (dir) => {
   await launch(dir, "no-password");
   const state = await live(dir, async (request) => {
     const notices = await (await request("/licenses.txt")).text();
+    const license = await Bun.file("LICENSE").text();
+    check(notices.startsWith(`${license}\n# Third-party notices\n`), "Missing Aayo license");
     for (const credit of [
       "Lucide Icons",
       "Inter Project",

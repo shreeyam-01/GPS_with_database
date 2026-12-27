@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { brotliDecompressSync } from "node:zlib";
-import { roadService } from "../backend/src/road-service";
+import { roadService } from "../../backend/src/road-service";
 import {
   type FeedSnapshot,
   type Fleet,
@@ -11,12 +11,12 @@ import {
   indexNetwork,
   type Network,
   restoreFeed,
-} from "../packages/transit/src";
-import { bounded, budget, httpConcurrency, round, summary } from "./capacity-host";
-import { type Link, withLink } from "./capacity-link";
-import { riderConnections } from "./capacity-nginx";
-import { directCertificate, type Endpoint, gpsPorts, withAssets, withProxy } from "./capacity-tls";
-import { check, isolated, live, type RequestApi, signIn } from "./live-server";
+} from "../../packages/transit/src";
+import { check, isolated, live, type RequestApi, signIn } from "../live-server";
+import { bounded, budget, httpConcurrency, round, summary } from "./host";
+import { type Link, withLink } from "./link";
+import { riderConnections } from "./nginx";
+import { directCertificate, type Endpoint, gpsPorts, withAssets, withProxy } from "./tls";
 
 const args = process.env.AAYO_CAPACITY ?? (Bun.argv.slice(2).join(":") || "10:100");
 const rider = args.endsWith(":--nginx") ? "nginx" : args.endsWith(":--direct") ? "direct" : "caddy";
@@ -222,7 +222,7 @@ async function measure(
   check(!!hardware === mutual && !!network.pairingOnly === mutual, "Wrong GPS policy.");
   using gateway =
     grpc && hardware
-      ? (await import("../backend/src/gps-client")).gateway(
+      ? (await import("../../backend/src/gps-client")).gateway(
           new URL(hardware.origin),
           hardware.tls,
           senders,

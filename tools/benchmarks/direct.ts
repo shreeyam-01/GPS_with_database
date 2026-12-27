@@ -1,8 +1,8 @@
 // Alternate entry point for the loopback comparison only. The deployed CLI
 // has no flag or environment variable that enables this listener.
-import { settings } from "../backend/src/config";
-import { listen } from "../backend/src/gps-rpc";
-import { start } from "../backend/src/server";
+import { settings } from "../../backend/src/config";
+import { listen } from "../../backend/src/gps-rpc";
+import { start } from "../../backend/src/server";
 
 process.umask(0o077);
 const config = await settings(process.env, false);

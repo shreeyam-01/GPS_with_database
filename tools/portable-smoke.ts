@@ -28,7 +28,8 @@ async function run() {
     stdout: "pipe",
     stderr: "inherit",
   });
-  const timeout = setTimeout(() => child.kill("SIGKILL"), 90_000);
+  const browserCheck = process.argv.includes("--browser");
+  const timeout = setTimeout(() => child.kill("SIGKILL"), browserCheck ? 135_000 : 90_000);
   try {
     const reader = child.stdout.getReader();
     let line = "";
@@ -112,7 +113,7 @@ async function run() {
       ),
     );
     assert.deepEqual(readdirSync(dir), [name]);
-    if (process.argv.includes("--browser")) {
+    if (browserCheck) {
       const browser = Bun.spawn(["node", "tools/portable-browser.ts", origin], {
         stdout: "inherit",
         stderr: "inherit",

@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import type { ClientTLS } from "../backend/src/simulator";
-import { type AssetMode, assetProxy, riderProxy } from "./capacity-nginx";
-import { check } from "./live-server";
+import type { ClientTLS } from "../../backend/src/simulator";
+import { check } from "../live-server";
+import { type AssetMode, assetProxy, riderProxy } from "./nginx";
 
 export type Endpoint = {
   origin: string;

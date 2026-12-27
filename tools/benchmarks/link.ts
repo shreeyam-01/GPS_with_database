@@ -1,8 +1,8 @@
 import { once } from "node:events";
 import { connect, createServer, type Socket } from "node:net";
 import { pipeline, Transform } from "node:stream";
-import type { Endpoint } from "./capacity-tls";
-import { check } from "./live-server";
+import { check } from "../live-server";
+import type { Endpoint } from "./tls";
 
 export type Link = {
   mbps: number;

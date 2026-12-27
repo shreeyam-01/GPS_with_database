@@ -26,15 +26,20 @@ try {
   await bus.waitFor();
   const position = await bus.evaluate((el) => {
     const { x, y } = el.getBoundingClientRect();
-    return { x, y };
+    return { x, y, id: el.getAttribute("data-vehicle") };
   });
+  assert(position.id);
+  // The initial fix can land just before a 50-second simulated radio gap.
+  // Allow the next ten-second report and rider poll, on the same vehicle.
   await page.waitForFunction(
-    ({ x, y }) => {
-      const current = document.querySelector(".map-bus.active")?.getBoundingClientRect();
-      return current && Math.hypot(current.x - x, current.y - y) > 3;
+    ({ x, y, id }) => {
+      const active = document.querySelector(".map-bus.active");
+      if (!active || active.getAttribute("data-vehicle") !== id) return false;
+      const current = active.getBoundingClientRect();
+      return Math.hypot(current.x - x, current.y - y) > 3;
     },
     position,
-    { timeout: 25000 },
+    { timeout: 70_000 },
   );
   // Follow the rider examples in START-HERE.txt using the embedded catalogue.
   await page.getByRole("button", { name: /Search stops/ }).click();

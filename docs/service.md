@@ -180,8 +180,9 @@ practice, demo and the browser tracker continue to use JSON.
 ## Public web preview
 
 `bun run build:pages` builds `dist/pages/aayo/` for the
-[rider site](https://shreyam1008.github.io/aayo/). Publish only that directory
-at `/aayo/`. The English and Nepali guides, sitemap, public labels and
+[rider site](https://shreyam1008.github.io/aayo/). The official preview
+serves only that directory at `/aayo/`. [Permission](../LICENSE) is required
+to publish a separate copy. The English and Nepali guides, sitemap, public labels and
 catalogue are static files. The browser runs the same variable-speed route
 model in a worker. Traffic summaries use recent readings from that tab.
 Positions can differ between sessions. There is no shared backend on Pages.

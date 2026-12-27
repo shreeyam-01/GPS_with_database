@@ -1,6 +1,6 @@
-import { roadService } from "../backend/src/road-service";
-import { indexNetwork, type Snapshot } from "../packages/transit/src";
-import { check, isolated, live, signIn } from "./live-server";
+import { roadService } from "../../backend/src/road-service";
+import { indexNetwork, type Snapshot } from "../../packages/transit/src";
+import { check, isolated, live, signIn } from "../live-server";
 
 // Use a separate compiled sender process and only the live HTTP interfaces.
 await isolated("load-riders", async (dir) =>

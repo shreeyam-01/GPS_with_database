@@ -1,0 +1,51 @@
+Aayo Evaluation License
+
+Copyright (c) 2026 the respective Aayo contributors. All rights reserved
+except as stated below.
+
+Scope
+
+This license covers the original Aayo application, tools, documentation
+and artwork in this repository, including copies in compiled builds.
+It applies only to rights the respective copyright holders can grant.
+
+What you may do
+
+You may read the source and documentation, use the official public
+preview and download, build, run and test an unmodified copy locally for
+private evaluation. You may make the copies needed for those purposes.
+Keep the copyright and license notices with those copies.
+
+What needs written permission
+
+Any other use of the covered material requires prior written permission
+from the relevant copyright holders. This includes incorporating it into
+another project, modifying it, distributing copies or derivative works,
+publishing or hosting your own version, providing a service to others,
+selling it or using it commercially. This applies to all or part of the
+covered material, even if you give credit or charge no fee.
+
+To request permission, contact the maintainers through
+https://github.com/shreeyam-01/GPS_with_database/issues
+with a brief description of the proposed use. Issues are public. Omit
+private information. Wait for explicit written approval covering your use.
+Silence does not grant permission.
+
+Separate rights
+
+This license does not restrict rights you have under applicable law or
+under GitHub's Terms of Service, including viewing and forking a public
+repository on GitHub.
+
+OpenStreetMap-derived map, walking, stop and route data remain subject
+to the Open Database License 1.0. See docs/geography.md and the Sources
+and rights section of docs/network.md. Third-party software, fonts and
+other separately licensed material retain their own terms. Nothing here
+limits rights granted under those licenses.
+
+Disclaimer
+
+The covered material is provided "as is", without warranty of any kind,
+express or implied, including merchantability, fitness for a particular
+purpose and noninfringement. To the extent permitted by law, the copyright
+holders are not liable for claims or damages arising from its use.

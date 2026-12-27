@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
 for (const width of [390, 1280]) {
@@ -18,6 +19,26 @@ for (const width of [390, 1280]) {
     await expect(page.locator(".route-service")).toContainText("12 registered");
     await expect(page.locator(".map-bus").first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+    const notices = await page.request.get("./licenses.txt");
+    expect(notices.ok()).toBe(true);
+    expect(await notices.text()).toContain(readFileSync("LICENSE", "utf8"));
+    // These are the two trips linked from the public README.
+    await page.goto("./app.html#/plan?from=babar-mahal&to=new-baneshwor&direct=true");
+    await expect(page.getByRole("heading", { name: "5 direct routes" })).toBeVisible();
+    await page.getByRole("button", { name: "Where to board · B12 · Babar Mahal" }).click();
+    const guide = page.getByRole("dialog");
+    await expect(guide).toContainText("Towards Banepa Tindobato");
+    await expect(guide).toContainText("Next: Buddhanagar");
+    await guide.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Swap stops" }).click();
+    const back = page.getByRole("region", { name: "B12 · Ratna Park" });
+    await back
+      .getByRole("button", { name: /KTM .*Departs .*Arrives/ })
+      .nth(1)
+      .click();
+    await expect(page.locator(".vehicle-card")).toContainText("Get off at Babar Mahal");
+    await page.goto("./app.html#/plan?from=sankhu&to=aakashdhara");
+    await expect(page.getByText("Change at Chabahil · allow 4 min")).toBeVisible();
     await page.goto("./app.html#/contribute");
     await expect(page.getByRole("button", { name: "Download draft" })).toBeVisible();
     await page.goto("./app.html#/plan?from=ratna-park&to=panauti");

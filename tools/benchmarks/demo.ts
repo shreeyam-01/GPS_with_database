@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { cpus, release } from "node:os";
 import { resolve } from "node:path";
-import { FRESH_MS, type Snapshot } from "../packages/transit/src/types";
+import { FRESH_MS, type Snapshot } from "../../packages/transit/src/types";
 
 const host = "127.0.0.1";
 const fleet = 600;

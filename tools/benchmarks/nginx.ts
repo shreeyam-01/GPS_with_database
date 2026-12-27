@@ -1,6 +1,6 @@
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { check } from "./live-server";
+import { check } from "../live-server";
 
 // Only the local diagnostic fixture counts connections. Each first request
 // writes "1\n" to a disposable file, including readiness and pool preparation.

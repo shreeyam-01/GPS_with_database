@@ -39,6 +39,8 @@ export default defineConfig({
           const file = bundle[licenses];
           if (file?.type !== "asset" || typeof file.source !== "string")
             throw new Error("Missing browser dependency notices");
+          const application = readFileSync(new URL("../LICENSE", import.meta.url), "utf8");
+          file.source = `${application}\n# Third-party notices\n\n${file.source}`;
           for (const name of [
             "@fontsource-variable/inter",
             "@fontsource-variable/noto-sans-devanagari",

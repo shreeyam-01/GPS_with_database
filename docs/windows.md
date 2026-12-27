@@ -257,5 +257,10 @@ The Simulation panel links to map and route downloads. The archive contains
 the source for this build, browser and font notices, Hono and Zod licenses
 and Bun notices with upstream rebuild and relinking instructions. Bun source:
 https://github.com/oven-sh/bun/tree/bun-v1.5.0
-The application repository has no declared code license. Keep the review
-build and notices together.
+
+The [Aayo Evaluation License](../LICENSE) is also included as `Aayo-LICENSE.txt`.
+You may try the unchanged build locally for private evaluation. Ask for
+written permission before modifying, redistributing, hosting or reusing
+the application. Keep the build and notices together. Third-party terms
+and the ODbL continue to apply separately.
+https://github.com/shreeyam-01/GPS_with_database/issues

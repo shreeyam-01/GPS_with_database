@@ -1,5 +1,8 @@
 # What limits a live bus map?
 
+[Performance report](../performance.md) · [Chart index](#chart-index) ·
+[Trial data](trials.csv) · [Reproduction guide](../performance.md#repeat-the-measurements)
+
 **How could Aayo serve 160,000 rider feeds for a minute yet fail at 20,000?**
 The first test sent small updates over shared local connections. In the
 second, a fleet edit forced a full refresh while new guests downloaded
@@ -13,22 +16,22 @@ requested the same files, so real cache hits need measuring separately.
 
 ![At 15,000 riders, caching public files reduced first-cycle origin traffic from 456 to 214 Mbit/s. Sending the name update as well brought it to 102 Mbit/s.](edge.svg)
 
-[Feed size](#send-only-what-changed) · [Riders](#add-riders) ·
-[GPS](#add-trackers) · [CPU and RAM](#count-both-ends) ·
-[Tracker protocols](#keep-the-connection-open) · [Link limits](#plan-for-a-fleet-edit)
+## Chart index
 
-**[Next round: search, HTTPS and SQLite](iterations.md)** ·
-[115 recorded trials](trials.csv) · [Repeat the tests](../capacity.md#reproduce-the-experiment)
+The middle column opens each of the 27 figures. The last column links
+to the test conditions, interpretation and results behind them.
 
-**Latest results:** [Caddy, nginx and direct TLS](iterations.md#what-if-bun-terminates-tls) ·
-[CPU, memory and missed reads](iterations.md#the-generator-queue) ·
-[Connection reuse](iterations.md#did-tls-connections-get-reused) ·
-[Asset cache fills](iterations.md#an-empty-nginx-cache) ·
-[Slow cache hits](iterations.md#waiting-for-a-cache-fill) ·
-[5,000 GPS writes/s](iterations.md#the-gps-writer-and-the-map) ·
-[Vehicle search](iterations.md#rider-search) ·
-[500 Mbit/s and 1 Gbit/s](iterations.md#when-a-vehicle-changes-its-name) ·
-[Bandwidth calculator](iterations.md#budget-for-a-restart)
+| Question | Charts | Method and results |
+| --- | --- | --- |
+| How do the first 10, 100 and 1,000 users and devices compare? | [Grow both](joint.svg) · [Add riders](riders.svg) · [Add GPS devices](gps.svg) | [Initial trials](iterations.md#start-small) · [Cold starts](#add-riders) · [Large fleets](#add-trackers) |
+| How much work does typing take? | [Vehicle ranking](search.svg) · [Browser keystrokes](typing.svg) | [English and Nepali queries](iterations.md#rider-search) |
+| What reaches the phone? | [Full fleet and updates](feed.svg) · [Refresh time](phone.svg) · [Brotli](compression.svg) | [Same movements, different bytes](#send-only-what-changed) · [Background work](iterations.md#shared-compression) |
+| Where do CPU and RAM go? | [Processes](resources.svg) · [Proxy CPU](proxy.svg) · [Three TLS endpoints](tls.svg) · [Separate sockets](sockets.svg) | [Resource accounting](#count-both-ends) · [Rider HTTPS](iterations.md#rider-https) |
+| Which rates held up? | [Queue and missed work](pressure.svg) · [Connection reuse](reuse.svg) · [One-minute repeats](minutes.svg) | [Failures and controls](iterations.md#the-generator-queue) |
+| How should trackers connect? | [Persistent TLS](connections.svg) · [JSON and gRPC](trackers.svg) · [Reconnections](reconnect.svg) · [Open streams](streams.svg) | [Tracker choices](#keep-the-connection-open) · [Moving devices](iterations.md#the-gps-writer-and-the-map) |
+| Can one writer keep up? | [Frame assembly](refresh.svg) · [Read and write latency](ingest.svg) | [Committed rows and full-query checks](iterations.md#the-gps-writer-and-the-map) |
+| What happens after a fleet edit? | [Full refresh](recovery.svg) · [Rename](rename.svg) · [Modeled cache](cache.svg) | [Link saturation](#plan-for-a-fleet-edit) · [Four matched cases](iterations.md#what-buys-the-most-headroom) |
+| What can a cache save? | [Empty nginx cache](edge.svg) · [Slow hits](wait.svg) · [Restart budget](budget.svg) | [Measured cache fills](iterations.md#an-empty-nginx-cache) · [Bandwidth calculator](iterations.md#budget-for-a-restart) |
 
 Of the [115 timed trials in the second round](iterations.md#how-to-read-the-evidence),
 106 passed. **Nine filled the client queue** even though no HTTP requests

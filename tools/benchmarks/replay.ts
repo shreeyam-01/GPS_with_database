@@ -2,16 +2,16 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { brotliCompress, brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
-import { createApi } from "../backend/src/api";
-import { pilot, validateCatalogue } from "../backend/src/catalogue";
-import { settings } from "../backend/src/config";
-import { openDatabase } from "../backend/src/database";
-import { FleetStore } from "../backend/src/fleet";
-import { digest } from "../backend/src/pairing";
-import { receiver, roadService } from "../backend/src/road-service";
-import { telemetryWriter } from "../backend/src/telemetry";
-import { conditions } from "../backend/src/traffic";
-import { telemetry } from "../backend/src/validation";
+import { createApi } from "../../backend/src/api";
+import { pilot, validateCatalogue } from "../../backend/src/catalogue";
+import { settings } from "../../backend/src/config";
+import { openDatabase } from "../../backend/src/database";
+import { FleetStore } from "../../backend/src/fleet";
+import { digest } from "../../backend/src/pairing";
+import { receiver, roadService } from "../../backend/src/road-service";
+import { telemetryWriter } from "../../backend/src/telemetry";
+import { conditions } from "../../backend/src/traffic";
+import { telemetry } from "../../backend/src/validation";
 import {
   type FeedSnapshot,
   FRESH_MS,
@@ -19,9 +19,9 @@ import {
   feedHeaders,
   restoreFeed,
   type Snapshot,
-} from "../packages/transit/src";
-import { bounded, budget, round, summary } from "./capacity-host";
-import { check, isolated } from "./live-server";
+} from "../../packages/transit/src";
+import { check, isolated } from "../live-server";
+import { bounded, budget, round, summary } from "./host";
 
 // Replay the same captures without wall-clock sleeps or an HTTP client. The
 // file and memory variants must agree before comparing their timings.

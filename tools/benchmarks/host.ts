@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { check } from "./live-server";
+import { check } from "../live-server";
 
 const gib = 1024 ** 3;
 export const httpConcurrency = 96;

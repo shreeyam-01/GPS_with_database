@@ -15,5 +15,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["backend/src", "backend/test", "packages/*/src", "tools/*.ts", "frontend/src", "frontend/vite.config.ts", "e2e", "playwright.config.ts"]
+  "include": ["backend/src", "backend/test", "packages/*/src", "tools/**/*.ts", "frontend/src", "frontend/vite.config.ts", "e2e", "playwright.config.ts"]
 }

@@ -1,5 +1,10 @@
 # Run Aayo on Linux
 
+This guide is for authorized operators. Get [written permission](../LICENSE)
+to run a service and approval from the fleet operator to publish its
+positions. For private evaluation, use the [local simulation](simulation.md)
+or the [rehearsal](simulation.md#rehearse-the-compiled-live-server).
+
 Use one live server on a systemd host with local persistent storage.
 For a busy rider site, put **[nginx on rider HTTPS](#nginx-for-riders)**
 and use Caddy only for [managed GPS](#mutual-tls-for-gps-hardware). A

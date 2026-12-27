@@ -1,6 +1,62 @@
 # Verify Aayo
 
+## Run the release checks
+
+From a trusted checkout on Linux, use Bun 1.5.0, Node.js 24 LTS and Python
+3.12 or later. Start in the repository root with no live credentials or
+operator data in the environment. The tests create their own loopback
+services, temporary credentials and databases.
+
+```sh
+bun install --frozen-lockfile
+bun run verify
+```
+
+`verify` runs the [Linux service checks](../.github/workflows/verify.yml)
+in order and stops at the first failure. It checks types, formatting, map
+data, the network and all published charts. It then runs the workspace
+tests and both timetable comparisons, builds the service, worker and static
+preview, and checks live ingestion, backup, recovery and concurrent reads.
+It leaves the builds in place without starting a permanent service.
+
+To exercise the built sites, install the [Playwright browsers](https://playwright.dev/docs/browsers)
+once per Playwright version. `--with-deps` may require administrator access
+for OS packages. Omit it if those libraries are already installed.
+
+```sh
+bunx playwright install --with-deps chromium firefox webkit
+bun run test:e2e
+bun run test:pages
+```
+
+The first suite runs Chromium, phone emulation, Firefox and WebKit. The
+second opens the static `/aayo/` site and tests offline trips. Windows has
+a [separate build and Edge check](windows.md#verify-or-rebuild). The
+[hardware proxy checks](#what-each-check-establishes) and [capacity trials](performance.md#repeat-the-measurements)
+need extra tools and run separately.
+
+[What each check establishes](#what-each-check-establishes) ·
+[Recorded results](#rider-https-and-live-frames--27-december-2026) ·
+[Before a field trial](#before-a-field-trial)
+
+### Checking a moving vehicle
+
+The [standalone demo test](../tools/portable-browser.ts) follows the same
+vehicle ID until its marker moves more than three pixels. A 25-second
+check once timed out. Replaying the [simulated radio gaps](../backend/src/road-service.ts)
+at ten start times around that run chose `demo-0087` each time. Its first
+report after startup arrived about 33 seconds later. The test now allows
+70 seconds for a possible 50-second gap, the next report and a rider poll.
+The [motion tests](../e2e/motion.spec.ts) separately check animation,
+pause, reduced motion and withdrawals with controlled data.
+
 ## Rider HTTPS and live frames · 27 December 2026
+
+[All six jobs on `6eac04d`](https://github.com/shreeyam-01/GPS_with_database/actions/runs/52055041227)
+passed: 235 workspace tests, 187 cases in each of four browser projects,
+two static preview checks, both journey sweeps and the 530-device recovery
+test. The two Windows builds had identical SHA-256 hashes and the packaged
+demo passed the Edge walkthrough.
 
 The [iteration report](benchmarks/iterations.md) includes the three TLS
 paths, dropped slots, feed checks and repeat commands. The local build
@@ -42,7 +98,7 @@ pool selections before starting the trial. The driver checks also rejected
 45 deliberately altered workload reports and 12 incorrect cache counters
 or byte totals. The [bandwidth calculator](../tools/benchmarks/bandwidth.py)
 was checked at 2,640 combinations including no arrivals and links too
-small even with a perfect cache. All 27 charts rendered in Chromium.
+small even with a perfect cache. All 27 charts rendered in Chromium, Firefox and WebKit.
 `python3 tools/benchmarks/charts.py --check` compares the figures with
 the published data without running a load test. The [115 timed trials](benchmarks/iterations.md#how-to-read-the-evidence)
 include all nine runs that missed scheduled work after warmup.
@@ -339,32 +395,25 @@ pilot in the field. The longer 193-minute drive has not been repeated here.
   [Parked phones](#a-parked-phone-at-ratna-park) ·
   [Delayed GPS](#when-the-next-gps-report-runs-late)
 
-Use a checkout you trust, Bun 1.5.0, Node.js 24 LTS and Python 3.12 or
-newer on Linux. Run from the repository root without production credentials
-or a live database. The [CI workflow](../.github/workflows/verify.yml) runs
-these checks on Ubuntu 24.04:
+To isolate a failure, run the affected step of [the release checks](#run-the-release-checks)
+from the repository root. The [CI workflow](../.github/workflows/verify.yml)
+uses Ubuntu 24.04 for these steps:
 
 ```sh
 bun install --frozen-lockfile
 bun run check
-python3 tools/geography/check.py
-bun run network:check
+bun run check:data
 bun run test:unit
 bun run test:journeys
-bun run test:journeys --practice
-bun run build
-bun run build:server
-bun run build:worker
+bun run test:practice
+bun run build:all
+bun run build:pages
 bun run smoke:live
 bun run rehearse
 bun run test:load
-bunx playwright install --with-deps chromium firefox webkit
-bun run test:e2e
 ```
 
-The Playwright install downloads browsers and can request administrator
-access for OS packages. If the libraries are already present, omit
-`--with-deps`. Run the tests as a normal user. Rebuild `dist/aayo`,
+Run the tests as a normal user. Rebuild `dist/aayo`,
 `dist/aayo-gps` and `frontend/dist` together after editing the server,
 worker, shared package or website.
 
@@ -382,6 +431,7 @@ still require a desktop test.
 | Check | Evidence |
 | --- | --- |
 | `check` | TypeScript checks the workspace and the frontend's own project configuration. Biome checks style and lint rules. |
+| `check:data` | Runs the two checks below and [regenerates the benchmark charts in memory](benchmarks/README.md#add-a-comparison) to catch stale figures and inconsistent trial counts. |
 | [Map validator](../tools/geography/check.py) | Checks bounds, paths, landmarks, place and road labels, coverage and compressed sizes offline. [Rebuild the map](geography.md#rebuild) separately to reproduce the extract. |
 | [Catalogue checker](network.md#supply-an-operator-catalogue) | Validates the bundled or supplied JSON, including IDs, coordinate order, geometry, spacing and display contrast. An operator must verify the actual service. |
 | `test:unit` | Exercises route projection, arrivals, transfers, storage, roles, device changes, cleanup, backup, shutdown, client state and [map placement](../frontend/src/map/markers.test.ts). Some tests start a loopback HTTP service or child process. |
@@ -391,12 +441,12 @@ still require a desktop test.
 | [Optional gRPC smoke test](deployment.md#enable-grpc-for-trackers) | With the same setup plus `grpcio-tools`, `bun run smoke:grpc` exercises the worker and a generated client through Caddy. A JSON retry must return `duplicate` for a committed gRPC fix. |
 | [Riders and a GPS gateway](capacity.md#riders-and-a-streaming-gps-gateway) | Compare `bun run capacity 10 300 https-mtls` and `bun run capacity 10 300 https-grpc` for moving devices on the same ten-second schedule. Both require a client certificate and an individual device token. |
 | [Live rehearsal](simulation.md#rehearse-the-compiled-live-server) | Registers 530 independent test devices on all 42 routes, sends reports over HTTP for six cycles and tests an online backup, restart and restore. The server's simulator is off. |
-| [Optional capacity trial](capacity.md) | On Linux with systemd user services, `bun run capacity 10 300` starts a disposable live server and measures independent rider refreshes and device uploads. The [driver](../tools/capacity.ts) checks freshness, final stored timestamps and SQLite integrity. `bun run capacity:replay` compares WAL with in-memory storage and checks lossless feed reconstruction. |
+| [Optional capacity trial](capacity.md) | On Linux with systemd user services, `bun run capacity 10 300` starts a disposable live server and measures independent rider refreshes and device uploads. The [driver](../tools/benchmarks/capacity.ts) checks freshness, final stored timestamps and SQLite integrity. `bun run capacity:replay` compares WAL with in-memory storage and checks lossless feed reconstruction. |
 | [Recovery with arrivals](capacity.md#fleet-edits-during-guest-arrivals) | With Caddy and OpenSSL installed, `bun run capacity 1000 300 https-recovery` checks that a rename reaches returning riders and new guests. It counts full responses, the extra page traffic and subsequent incremental reads through the proxy. |
 | [Rider HTTPS](deployment.md#nginx-for-riders) | Add nginx with HTTP/2 to `PATH`. Run `bun run smoke:mtls --nginx` and `bun run smoke:grpc --nginx` with the GPS prerequisites. Check the served certificate through reload and rollback, session continuity, HTTP/2 negotiation, request limits, log fields and hardware isolation. |
 | [Same-route rename](architecture.md#caching-and-drawing) | Compare `bun run capacity 1000 300 https-recovery 500 --nginx` with `bun run capacity 1000 300 https-rename 500 --nginx`. Check the new name, count all 1,000 first-cycle reads and require 980 name updates on the second run. |
 | [Shared link](capacity.md#limiting-outbound-traffic) | Append `500` or `1000` to the recovery command to pace encrypted responses across the whole local test. Check the first five seconds separately from the full run. Compare `https-recovery` with [the same load after static caching](capacity.md#serving-immutable-assets-elsewhere) using `https-offload`. |
-| [Fault and storage replays](../tools/capacity-replay.ts) | `bun run capacity:replay --receivers` checks the last accepted capture through drift, gaps, retries and rejected reports. `--checkpoints` compares three WAL thresholds twice and requires equal final fleets and section sample counts. |
+| [Fault and storage replays](../tools/benchmarks/replay.ts) | `bun run capacity:replay --receivers` checks the last accepted capture through drift, gaps, retries and rejected reports. `--checkpoints` compares three WAL thresholds twice and requires equal final fleets and section sample counts. |
 | [Browser journeys](../e2e) | Starts the compiled demo at `127.0.0.1:32921` with in-memory SQLite and 600 simulated units. Exercises the map, boarding and transfers, nearby stops, account sync, the operator, sender pairing, encrypted suggestions and recovery from incomplete feeds. |
 | [Shared local fleet](../e2e/practice.spec.ts) | Starts another compiled server and its supervised GPS worker on a free loopback port. Uses a disposable private data directory, an operator and independent rider profiles. |
 | [Portable smoke test](../tools/portable-smoke.ts) | Runs the executable in a new directory with a broken HTTP proxy and no external assets. Compares every web response with the build. The [browser check](../tools/portable-browser.ts) covers movement, Nagarkot, a destination-first trip to New Baneshwor, the return direction, a change at Chabahil, Nepali times and sender cancellation with GPS off. |

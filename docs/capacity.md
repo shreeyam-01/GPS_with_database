@@ -83,7 +83,7 @@ use more than the remaining recovery budget at either point.
 ### What ran inside the 8 GiB limit?
 
 The [live server](../backend/src/server.ts) ran **without a simulator**.
-The [test driver](../tools/capacity.ts) generated the movements, sent each
+The [test driver](../tools/benchmarks/capacity.ts) generated the movements, sent each
 fix by authenticated `POST /api/telemetry` or, in the gRPC profiles,
 over `Track`, scheduled the rider GETs and checked the replies.
 All of that client work shared the limit
@@ -205,7 +205,7 @@ bun run capacity 2500 300 https-resident
 bun run capacity 2500 300 https-resident-minute
 ```
 
-By default the [proxy fixture](../tools/capacity-tls.ts) uses the repository's
+By default the [proxy fixture](../tools/benchmarks/tls.ts) uses the repository's
 [Caddyfile](../deploy/Caddyfile), replacing the site and upstream with
 ephemeral loopback ports. It disables the admin API, persistent config
 and automatic certificate management. A temporary certificate covers
@@ -216,7 +216,7 @@ discarded. Allow for production log collection separately.
 
 The optional final `--nginx` flag requires nginx with HTTP/2 on `PATH`
 (tested with 1.28.3). It replaces only the rider site with a
-[single-process loopback proxy](../tools/capacity-nginx.ts). The hardware
+[single-process loopback proxy](../tools/benchmarks/nginx.ts). The hardware
 profiles still use Caddy for mTLS, so `proxyPct` and `proxyRssKiB` sum both
 processes in that configuration. This isolates the cost of the two proxy
 configurations, including their logging and connection policies. Neither
@@ -241,14 +241,14 @@ relative to `https-edge`.
 `proxyPct` and `proxyRssKiB` include both nginx processes. The 90% hit
 scenario (`https-offload`) remains a separate model.
 
-For a direct TLS control, compile the [loopback-only test entry point](../tools/capacity-direct.ts)
+For a direct TLS control, compile the [loopback-only test entry point](../tools/benchmarks/direct.ts)
 from the same checkout. It reuses the application startup code and serves
 the rider site with a disposable verified certificate. The normal CLI
 does not expose this option. GPS traffic still goes through Caddy in
 hardware profiles. `proxyPct` then measures just the GPS site.
 
 ```sh
-bun compile tools/capacity-direct.ts --outfile dist/aayo-direct
+bun run capacity:direct
 bun run capacity 10 300 https-grpc-preconnect --direct
 ```
 
@@ -284,7 +284,7 @@ instead. It makes one complete GET, reports that as `initialReadMs`,
 shares its cursor and waits 1.01 seconds before starting the usual
 five-second warmup with individually staggered GPS uploads.
 
-The [launcher](../tools/capacity-host.ts) uses one named transient service.
+The [launcher](../tools/benchmarks/host.ts) uses one named transient service.
 The whole job, including the load generator, runs with **8 GiB maximum,
 6 GiB memory.high, no swap, four CPU equivalents, 256 tasks, nice 10 and
 a 120-second deadline**. It asks for I/O weight 10 where supported. It
@@ -298,7 +298,7 @@ the spare host memory outside the test group. For a VM acceptance test
 use separate generators on a private staging network; the local driver
 only accepts loopback and builds its own database.
 
-The [driver](../tools/capacity.ts) uses the compiled live service on
+The [driver](../tools/benchmarks/capacity.ts) uses the compiled live service on
 loopback. Operator sign-in and provisioning, the first accepted report from
 every device, and five seconds of warmup precede timing. Each steady
 20-second trial requests four updates per rider and two new fixes per
@@ -1500,7 +1500,7 @@ rider ramp. The group peaked at 1,375 and 1,349 MiB respectively.
 
 ## Lossless feed experiments
 
-[Replay](../tools/capacity-replay.ts) starts from 22 December 2026 at
+[Replay](../tools/benchmarks/replay.ts) starts from 22 December 2026 at
 03:15 UTC, advances one half of the fleet per five-second step with 25
 capture offsets, builds five minutes of traffic and measures 60 further
 updates. Each reconstruction is compared with a fresh complete snapshot
@@ -2178,7 +2178,7 @@ during a refresh, even though all local requests completed quickly.
 ### Limiting outbound traffic
 
 Repeat the rename and guest mix with `bun run capacity 10 300 https-recovery 500`.
-The optional [loopback relay](../tools/capacity-link.ts) sits between
+The optional [loopback relay](../tools/benchmarks/link.ts) sits between
 the generator and Caddy. It forwards encrypted requests immediately.
 All responses share one clock: for each chunk reserve
 `bytes × 8 × 1.06 / (1000 × link Mbit/s)` milliseconds, allowing at most

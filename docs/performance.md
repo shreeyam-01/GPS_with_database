@@ -1,13 +1,383 @@
-# Local performance measurements
+# Aayo performance
 
-Start with the [four-core trials](capacity.md) for the current feed, Linux
-resource guards, proxy costs, repeatable storage replay and link estimates.
-The earlier studies below record the baselines used to choose those changes.
+[Project home](../README.md) · [All 27 charts](benchmarks/README.md#chart-index) ·
+[Trial data](benchmarks/trials.csv) · [Independent connections](benchmarks/connections.csv) ·
+[Repeat the measurements](#repeat-the-measurements)
 
-The measurements below describe the builds and datasets named in each
-section. The [default demo](simulation.md) now uses 307 senders.
+With 2,000 vehicles, a smaller feed cut the median refresh request from
+**367 to 179 ms** on an emulated phone. At 24,000 reads/s, changing the
+rider HTTPS proxy reduced combined CPU use from **2.52 to 1.03 cores**.
+Two other limits showed up as we added riders: the test client's queue
+filled during short stalls, and new visitors needed much more bandwidth
+than returning riders.
 
-The [backend benchmark](../tools/benchmark.ts) measures a compiled server
+The highest repeated local rate was **32,000 rider reads/s plus 30 GPS
+reports/s for one minute, twice**. A different test saturated a 500 Mbit/s
+link at just **4,000 scheduled reads/s**. That test included a fleet edit
+and 80 new visitors per second downloading the site.
+
+| Question | Evidence |
+| --- | --- |
+| What did the rider see? | [Map, search and trip planning](#what-changed-for-a-rider) · [Browser methodology](#browser-measurements) |
+| What did we optimize, and by how much? | [Feed size](#a-full-fleet-then-changes) · [GPS writes](#gps-ingestion-and-sqlite) · [HTTPS and connection reuse](#https-and-connection-reuse) |
+| How far did each test go? | [Rider and device counts, CPU, RAM and latency](#measured-load) · [Failures](#where-the-tests-stopped) |
+| How many riders should a host be tested with? | [Bandwidth and recovery](#bandwidth-and-recovery) · [Hosting assumptions and cost](capacity.md#hosting-assumptions) |
+| How can I check the results? | [Step-by-step experiment log](benchmarks/iterations.md) · [Definitions of the CSV columns](benchmarks/iterations.md#how-to-read-the-evidence) · [Historical results](#earlier-measurements) |
+
+## Measured load
+
+**26–27 December 2026.** The [four-core experiments](capacity.md#reproduce-the-experiment)
+used Linux x64, a Core Ultra 7 270K Plus, local NVMe storage, ext4, Bun
+1.5.0 AOT and SQLite in WAL mode. A single control group limited the
+server, database, file cache, proxies and load generators together to
+**four CPU equivalents, 8 GiB RAM and zero swap**. The server ran in live
+mode with synthetic reports. The [published changes](https://github.com/shreeyam-01/GPS_with_database/compare/f9052ef...6eac04d)
+include both application changes and improvements to the test tools.
+
+In the tests below, each visible map polls every five seconds. Each tracker
+reports every ten. **Riders ÷ 5 = scheduled reads/s; trackers ÷ 10 = reports/s.**
+In these trials a rider is a polling schedule. Typing, panning and planning
+run on the device. The drivers use shared connections. The [separate socket
+experiment](#one-connection-per-device) measures a different cost.
+
+### Grow the populations
+
+Start with ten riders and ten trackers. Increase both, then hold one
+population fixed. In the table, **p95** is the time within which 95% of
+completed requests finished. CPU is the group's average during timing;
+peak RAM includes startup. Each row completed every scheduled operation.
+Durations exclude setup and the first five seconds of full fleet downloads.
+
+| Riders / GPS | Reads / fixes per second | GET / GPS p95 (ms) | CPU cores | Peak MiB | Duration |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 10 / 10 | 2 / 1 | 2.39 / 4.35 | 0.015 | 130 | 20 s |
+| 100 / 100 | 20 / 10 | 2.38 / 3.31 | 0.053 | 130 | 20 s |
+| 1,000 / 1,000 | 200 / 100 | 1.89 / 2.09 | 0.28 | 203 | 20 s |
+| 1,000 / 2,000 | 200 / 200 | 1.64 / 1.59 | 0.31 | 315 | 20 s |
+| 1,000 / 5,000 | 200 / 500 | 1.48 / 1.23 | 0.43 | 641 | 20 s |
+| 1,000 / 10,000 | 200 / 1,000 | 1.68 / 1.19 | 0.57 | 1,188 | 20 s |
+| 20,000 / 2,000 | 4,000 / 200 | 0.86 / 0.94 | 0.60 | 383 | 60 s |
+| 120,000 / 300 | 24,000 / 30 | 0.55–0.58 / 1.07–1.19 | 0.95–0.98 | 248–257 | 60 s × 2 |
+| 160,000 / 300 | 32,000 / 30 | 0.64–0.68 / 1.26–1.33 | 1.25–1.28 | 285–305 | 60 s × 2 |
+| 200,000 / 300 | 40,000 / 30 | 0.75 / 1.31 | 1.49 | 245 | 20 s |
+
+These rows use nginx for rider HTTPS and a gateway with one moving gRPC
+stream per tracker through Caddy. The last three rows limit the generator
+to 64 active HTTP requests. To find the rows in [trials.csv](benchmarks/trials.csv),
+look for `both`, `stress`, `citymin20000`, `pool64a120000`, `pool64b120000`,
+`fixedSmallLong` and `fixedSmall200000`. The [50,000-device writer test](#gps-ingestion-and-sqlite)
+uses a different transport.
+
+At 160,000 riders, each minute delivered **1,920,000 updates and 1,800
+acknowledgements**. Both runs matched all 300 final capture times in SQLite.
+The mean rate for response bodies was 744–745 Mbit/s during timing and
+1,835–1,843 Mbit/s at startup. This excludes headers and packet overhead.
+The [CPU breakdown](capacity.md#what-ran-inside-the-8-gib-limit) separates
+the application, proxies and generator.
+
+![Minute trials: nginx completed both 160,000-rider runs at the 64-request limit. Earlier attempts at 96 requests missed work.](benchmarks/minutes.svg)
+
+### One connection per device
+
+In a [separate experiment](benchmarks/iterations.md#one-connection-per-rider-and-tracker),
+every rider kept an HTTP/2 connection and every tracker its own authenticated
+TLS connection. Riders arrived over 15 seconds and then received three
+more updates. The trackers sent fresh timestamps at fixed positions.
+
+| Riders / trackers | Update p95 | Highest GPS p95 | Peak MiB |
+| --- | ---: | ---: | ---: |
+| 10,000 / 300 | 0.790 ms | 1.782 ms | 1,375 |
+| 6,000 / 2,000 | 1.055 ms | 1.472 ms | 1,349 |
+
+The higher memory figures include both client processes. These runs used
+gzip, no guest asset downloads and no bandwidth cap. Anonymous riders
+need no account. The server has a separate limit of [4,096 signed-in
+sessions](capacity.md#what-writes-to-sqlite), including operators.
+
+## What changed for a rider
+
+We measured the operations separately so that a faster search function
+would not be mistaken for a faster screen update.
+
+| Operation | Before → after | What changed |
+| --- | ---: | --- |
+| [Open search](#search), 2,000 synthetic stops | 399 → 38 ms | Show 32 results initially and load more on demand. |
+| [Rank a vehicle ID](benchmarks/iterations.md#rider-search), 2,000 vehicles | 3.183 → 0.694 ms | Reuse normalized names and IDs across the characters of `demo-०००१`. Node.js 24, 30 paired trials. |
+| [Later keystrokes](benchmarks/iterations.md#rider-search), 2,000 vehicles | 5.35 → 4.60 ms | Measure synchronous work in throttled Chromium. A new fleet rebuilds the search keys. |
+| [Build the Ratna Park board](#visible-map-updates), 2,000 vehicles | 1,262 → 243 µs | Forecast only lines serving that stop. The trip planner still has all lines. |
+| [Plan a timed trip](#route-search), 210 stops | 0.393 → 0.206 ms | Skip continuations that cannot improve an already complete trip. |
+| [Draw local roads](#cold-rider-map), 306 senders | 2,616 → 1,902 ms | Start geography earlier and negotiate Brotli. Five cold loads per build and size. |
+| [Refresh the live feed](capacity.md#refreshing-a-visible-map), 300 vehicles | 149 → 119 ms | Send changed positions and traffic. |
+| Same refresh, 2,000 vehicles | 367 → 179 ms | About 47.8 kB less per update on the emulated link. |
+
+For the refresh comparison, Chromium used a 390 × 844 touch viewport,
+4× CPU slowdown, 100 ms network latency and 250 kB/s down. Measure the
+median duration of the three GETs after the first fleet. Both repeat
+runs gave the same medians. A GET duration excludes the wait for the
+next GPS report, the polling interval and time to paint.
+
+![The median refresh GET fell by 30 ms with 300 vehicles and 188 ms with 2,000 vehicles.](benchmarks/phone.svg)
+
+**What stayed the same?** Both search implementations returned the same
+vehicle IDs in the same order after every character. No search text went
+to the server. In the six-pair browser test with 2,000 vehicles, the first
+key took **13.7 → 14.5 ms** and the second animation callback stayed near
+33 ms. The [reference journeys](verification.md#local-checks--26-december-2026)
+cover 43,472 ordered pilot pairs and 43,890 practice pairs. They check the
+model against known schedules. Real arrival accuracy needs field observations.
+
+## A full fleet, then changes
+
+At startup the browser needs the whole fleet for searches and transfers.
+Grouping repeated fields into columns reduces this cost. Returning riders
+can provide the previous cursor and receive only changed positions and
+road speeds. Mean compressed response sizes in bytes, after five simulated
+minutes of traffic and over the next 60 frames:
+
+| GPS devices | Original full | Compact full | Immediate update | Update after background compression |
+| ---: | ---: | ---: | ---: | ---: |
+| 300 | 12,514 | 9,203 | 3,191 | 2,908 |
+| 2,000 | 65,131 | 46,968 | 17,131 | 15,772 |
+
+The first three sizes use [Brotli quality 5](capacity.md#a-smaller-full-fleet).
+At 2,000 devices the compact fleet cuts the initial body by 27.9%.
+Subsequent updates save 73.7% immediately and 75.8% after background
+compression, relative to sending the original full fleet each time.
+
+1. **Group similar values.** Send differences from the last confirmed
+   position in columns. With 2,000 trackers the first incremental format
+   used 27,529 bytes with gzip. [Changing the layout](capacity.md#lossless-feed-experiments)
+   brought it to 18,419 bytes. A binary prototype cost more bytes than
+   JSON columns in a separate comparison.
+2. **Send just the road sections that changed.** Preserve zero speed
+   and explicitly remove expired speeds. The next replay averaged 17,585
+   bytes with gzip level 4. Dropping traffic data would change predictions.
+3. **Share compression work.** A new reader gets an immediate response.
+   On the eighth Brotli read, [background compression](benchmarks/iterations.md#shared-compression)
+   tries quality 11, at most two jobs at once and 256 KiB per input. Keep
+   the result only if smaller. At 120,000 riders, comparing encodings of
+   the same responses showed **109,110,690 fewer body bytes** over 20 seconds.
+
+The [replay](capacity.md#compression-and-traffic-detail) checked all 242
+reconstructed snapshots against complete fleets, including coordinates,
+headings, timestamps and traffic. A server frame can be shared for one
+second, with at most eight previous bases retained for eight seconds.
+A restart, reassignment or expired base requires a full read. A single
+[rename on the same route](benchmarks/iterations.md#when-a-vehicle-changes-its-name)
+can travel with movement updates when the reader sends `Aayo-Delta: names-v1`.
+In six trials, 59,780 returning riders applied that change and 1,220 new
+guests received the whole fleet in the first cycle. The [live endpoint](architecture.md#caching-and-drawing)
+still sends `no-store`.
+
+## GPS ingestion and SQLite
+
+**Separate the radio from the database.** Reusing a connection helped
+when a tracker sent a fix every ten seconds. With 2,000 separate mTLS
+connections, the [Go client](capacity.md#flow-control-on-a-dedicated-tracker)
+exchanged 345 bytes per fix and reply with HTTP/2 JSON, 233 with default
+gRPC streaming and 142 with a fixed receive window. The tuned stream used
+more client memory than JSON. In the [matched sender test](capacity.md#bun-and-go-gps-senders),
+longer IDs brought both Bun and tuned Go to 144 bytes. Both used the same
+Bun server. With 40 ms of delay each way, fresh connections favored JSON:
+168 ms versus 250 ms streaming at p95. Test the modem's reconnect behavior
+before choosing a protocol.
+
+**Reduce pauses in the writer.** Each accepted fix updates a latest-position
+row. Up to 64 queued reports can share a transaction; each keeps its own
+checks and savepoint. Acknowledgements follow commit. For new databases,
+[batching and 1 KiB pages](#sqlite-writes) reduced bytes passed to write
+calls from 98.23 to 24.67 MB for 12,000 reports. Existing files keep their
+page size. Smaller pages cost more on some reads. WAL with `synchronous=NORMAL`
+can lose recent commits on power failure.
+
+At large fleet sizes the synchronous full query was holding up new fixes.
+The next frame now rereads [changed rows after commit](benchmarks/iterations.md#the-gps-writer-and-the-map).
+All 155 frame comparisons matched the full ordered query. The table uses a
+separate 20-second **loopback HTTP** comparison with 1,000 riders, staggered
+authenticated JSON reports and gzip. It excludes proxy and per-stream costs.
+
+| GPS devices | Fixes/s | Read p95 (ms) | GPS p95 (ms) | Peak pending jobs | Peak MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 1,000 | 0.55 → 0.72 | 0.51 → 0.75 | 26 → 23 | 207 → 201 |
+| 40,000 | 4,000 | 19.89 → 5.50 | 21.08 → 8.15 | 311 → 167 | 689 → 610 |
+| 50,000 | 5,000 | 41.51 → 9.22 | 39.72 → 14.38 | 457 → 249 | 878 → 747 |
+
+At 10,000 the p95s rose even as GPS p99 fell from 13.91 to 7.55 ms.
+At 50,000, GPS p99 fell from 75.13 to 37.00 ms. Both builds acknowledged
+all 100,000 reports and delivered 4,000 reads. Every device's final timestamp
+matched SQLite. This checks receipt counts and final state; it does not
+independently prove every intermediate state. A single initial fleet could
+still cost a phone [1.09 MB compressed](capacity.md#retest-with-compact-full-fleets).
+
+## HTTPS and connection reuse
+
+Keep 120,000 rider schedules, 300 moving trackers, the server and the
+database setup fixed. Use the same 96-request generator limit. Change the
+rider HTTPS endpoint; Caddy continues to authenticate managed GPS streams.
+Each [20-second comparison](benchmarks/iterations.md#what-if-bun-terminates-tls)
+delivered 480,000 reads and 600 GPS receipts.
+
+| Rider endpoint | Serving cores | Group cores | Read p95 | GPS p95 | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Caddy | 2.06 | 2.52 | 1.90 ms | 1.95 ms | 255 |
+| nginx | 0.61 | 1.03 | 0.70 ms | 1.44 ms | 211 |
+| Bun TLS | 0.32 | 0.72 | 0.50 ms | 1.51 ms | 212 |
+
+For a busy standalone service, [nginx for riders](deployment.md#nginx-for-riders)
+keeps HTTP/2, request limits, certificate reloads and filtered timing logs.
+The direct TLS control was fastest but omits parts of that setup. Caddy
+can serve both sites where automatic certificate issuance is a priority.
+
+One more change was entirely in the **generator**. Bun 1.5.0 keeps 64
+idle connections in this pool. At 160,000 riders, reducing concurrent
+requests from 96 to 64 cut [connections opened](benchmarks/iterations.md#did-tls-connections-get-reused)
+from 2,169 to 64 and the slowest timed GET from 38.60 to 9.36 ms. Group
+CPU rose from 1.22 to 1.24 cores. Both short tests passed, so they cannot
+establish the cause of earlier misses.
+
+## Where the tests stopped
+
+Of [115 timed trials](benchmarks/trials.csv) in the second round, **106
+passed**. Together the passes delivered 31,690,200 timed reads, 539,820
+GPS receipts, 5,482,550 initial fleets and 290,064 additional guest
+requests. These totals exclude partial results, independent socket tests
+and the earlier studies below.
+
+**Nine failed with zero HTTP errors.** All reached the limit of 512 pending
+jobs. A missed slot means the client could not issue the scheduled work.
+Response latency alone would hide all 188 misses.
+
+| Workload | Timed trials that missed work | Misses |
+| --- | --- | ---: |
+| 120,000 / 300, nginx | `alloc120000`, `cold120000`, `ngmin120000` | 63 |
+| 160,000 or 180,000 / 300, nginx | `premin160000`, `packed180000` | 42 |
+| 200,000 / 300, nginx or direct TLS | `edge200000`, `native200000` | 41 |
+| 20,000 / 300, full refresh at 500 Mbit/s | `over20000`, `realbypass20000` | 42 |
+
+One nginx minute failed only 232 ms into timing. Another had a 0.74 ms
+read p95 yet missed 21 slots. At 40,000 reads/s it takes just 12.8 ms
+to fill an empty 512-job queue. The best 20-second run used **509 slots**.
+That left three free, so we stopped increasing local demand.
+
+**Experiments we set aside:**
+
+- [Yielding the event loop](benchmarks/iterations.md#the-generator-queue)
+  after bursts still lost eleven slots in the 180,000-rider warmup. It
+  never reached timing, so it has no CSV row.
+- [Continuous compressed SSE](capacity.md#polling-versus-a-persistent-stream)
+  saved bytes on a stable connection. Restarting with a full fleet every
+  minute used more bytes than warm Brotli polling in the replay.
+- [Forcing the SQL join order](#sqlite-writes) helped sparse fleets but
+  slowed a fully reporting 2,000-device fleet. We kept SQLite's default.
+- A [25 ms cache lock timeout](benchmarks/iterations.md#waiting-for-a-cache-fill)
+  cut the slowest local guest download from 503–505 to 30–33 ms. The p95
+  showed no consistent gain. Slower upstreams could receive duplicate
+  requests, so this remains an experiment.
+
+## Bandwidth and recovery
+
+**Measured on a simulated 500 Mbit/s link.** With 15,000 riders and 300 GPS
+devices, 60 new guests arrived per second. Each fetched eleven extra files.
+A second nginx instance outside the limited link cached only the seven
+immutable assets. All runs started with an empty cache or bypassed it.
+
+| First five seconds after an edit | Origin Mbit/s | Reduction vs bypass |
+| --- | ---: | ---: |
+| Bypass cache, refresh every fleet | 456.14 | — |
+| Cache immutable files, refresh every fleet | 214.41 | 53.0% |
+| Cache immutable files and send a same-route rename as an update | 101.93 | 77.7% |
+
+Seven fills served 1,200 guests requesting identical assets. That gave
+99.92% hits by immutable bytes. A cache on the origin machine would still
+send the files over its internet link. The [cache experiment](benchmarks/iterations.md#an-empty-nginx-cache)
+used a separate local process to simulate the location of an external
+cache. No production CDN was measured. Keep live and private responses
+out of shared caches.
+
+At **20,000 riders**, bypassing the cache filled the link at 499.55 Mbit/s.
+The test stopped after 3.68 seconds and 21 missed slots. Both cached runs
+finished all 80,000 reads, 600 GPS receipts and 1,600 guest downloads.
+The first five seconds used **284.24 Mbit/s** for a full refresh and
+**136.87 Mbit/s** for a rename.
+
+![On the limited link, an uncached full refresh at 20,000 riders saturated the origin. With caching the first five seconds used 284.24 Mbit/s.](benchmarks/edge.svg)
+
+**Modeled targets for a host trial.** Allow for a full refresh after a
+restart, immediate Brotli, 2% new guests, HTTP/2 overhead, 5,000 additional
+bytes per arrival and a 6% packet allowance. Reserve 30% of the sustained
+link. The [model](../tools/benchmarks/bandwidth.py) uses mature traffic
+history. Its estimates differ from the short runs on fresh databases.
+
+| Link | Immutable bytes served elsewhere | Riders / GPS | Warm Mbit/s | Full refresh Mbit/s | Budget Mbit/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 500 Mbit/s | 0% | 10,000 / 300 | 228.22 | 328.15 | 350 |
+| 500 Mbit/s | 0% | 3,000 / 2,000 | 142.33 | 291.10 | 350 |
+| 500 Mbit/s | 90% | 18,000 / 300 | 151.45 | 331.31 | 350 |
+| 500 Mbit/s | 90% | 4,000 / 2,000 | 132.07 | 330.44 | 350 |
+| 1 Gbit/s | 0% | 20,000 / 300 | 456.41 | 656.26 | 700 |
+| 1 Gbit/s | 0% | 6,000 / 2,000 | 284.46 | 582.00 | 700 |
+
+For example, 18,000 riders generate 3,600 polls/s, including 72 new
+guests/s. At 90% cache hits the full refresh leaves **18.69 Mbit/s** in
+the budget. Just [one offline map download per second](capacity.md#saving-the-map-offline)
+can exceed that margin. At 20,000 riders with the same fleet and link the
+model requires **95.7%** hits.
+
+The first [host comparison](capacity.md#hosting-assumptions) to try is a
+four-vCPU, 8 GiB Linux instance such as `c7i.xlarge` with encrypted gp3
+storage. Those vCPUs share two physical cores. The local quota cannot
+predict that machine's throughput or storage latency. Check cold releases,
+reconnects, disk sync latency, carrier conditions and actual cache hits on
+the [intended host](capacity.md#checks-on-the-intended-host) before increasing
+demand. No cloud host or CDN was provisioned for these tests.
+
+## Repeat the measurements
+
+Check the published figures and vary the link assumptions using only
+Python 3.12+ and the standard library. These commands start no server:
+
+```sh
+python3 tools/benchmarks/charts.py --check
+python3 tools/benchmarks/bandwidth.py 18000 300 500 --hits 90
+python3 tools/benchmarks/run.py together --list
+```
+
+For a new run, start in the repository root with Bun 1.5.0 and Node.js 24.
+The guarded capacity and replay commands require Linux, cgroup v2, systemd
+user services and **more than 12 GiB available on the host**. The job
+itself is capped at 8 GiB. HTTPS comparisons also need Caddy and OpenSSL;
+the `together` series needs nginx with HTTP/2.
+
+```sh
+bun install --frozen-lockfile
+bun run build:all
+node tools/benchmarks/search.mjs
+bun run capacity:replay --refresh
+bun run capacity 10 0
+python3 tools/benchmarks/run.py together --steps 1
+```
+
+`10 0` measures an empty feed. The series starts at 10 riders and 10 GPS
+devices. Expect 10 initial fleets, then 40 reads and 20 receipts over 20
+seconds. Run one job at a time. The [driver](../tools/benchmarks/run.py)
+checks the resource limits, expected counts, latencies and final database.
+Inspect the logs and `passed.csv` under `.artifacts/benchmarks/` before
+proceeding. No command targets an existing server.
+
+Use [the series list](benchmarks/iterations.md#how-to-read-the-evidence)
+for the next steps, [the full setup](capacity.md#reproduce-the-experiment)
+for TLS, faults and storage, or [the browser comparison](benchmarks/iterations.md#rider-search)
+for keystrokes. Different machines, builds and capture times change
+timings. Reproducing the published charts checks the recorded data;
+repeating the workloads produces new observations.
+
+## Earlier measurements
+
+The remaining sections preserve earlier builds, smaller CPU and memory
+budgets, browser diagnostics and the original benchmarks. Each section
+names its workload. The [default demo](simulation.md) now uses 307 senders.
+
+The [backend benchmark](../tools/benchmarks/demo.ts) measures a compiled server
 under a fixed load. The [rider and GPS trials](#riders-and-gps-devices)
 vary the two populations independently. The [browser measurements](#browser-measurements) cover
 cold page loads, search and map gestures. For the default fleet size and
@@ -186,7 +556,7 @@ bun run capacity 1000 300 spread
 bun run capacity 1000 300 minute
 ```
 
-- The [driver](../tools/capacity.ts) starts the compiled **live** service
+- The [driver](../tools/benchmarks/capacity.ts) starts the compiled **live** service
   on an ephemeral loopback port with a fresh file database, registers
   `max(530, devices)` vehicles via the operator API and obtains a separate
   credential for each sender. Registration and the first fixes are untimed.
@@ -294,7 +664,7 @@ These are real local TCP connections with synthetic readers. HTTP headers,
 client memory and socket state differ with TLS, HTTP/2 and a reverse proxy.
 No test opened thousands of graphical browsers.
 
-For a synchronized burst instead, [the worker test](../tools/load-riders.ts)
+For a synchronized burst instead, [the worker test](../tools/benchmarks/load-riders.ts)
 sends 500 concurrent full reads every five seconds for nine rounds.
 In consecutive trials under the same cap, the previous and updated servers
 both completed 4,500 reads with p95 of 36 ms. Maximum latency was 43 and
