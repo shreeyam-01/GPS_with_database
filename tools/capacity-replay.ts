@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { brotliCompressSync, constants } from "node:zlib";
+import { brotliCompress, brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
 import { createApi } from "../backend/src/api";
 import { pilot, validateCatalogue } from "../backend/src/catalogue";
 import { settings } from "../backend/src/config";
@@ -18,6 +18,7 @@ import {
   feedCursor,
   feedHeaders,
   restoreFeed,
+  type Snapshot,
 } from "../packages/transit/src";
 import { bounded, budget, round, summary } from "./capacity-host";
 import { check, isolated } from "./live-server";
@@ -30,6 +31,27 @@ const now = () => performance.now();
 const encoder = new TextEncoder();
 const brotli = (bytes: Uint8Array) =>
   brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } });
+
+// Compare identical mature frames independent of how many readers arrive
+// before a background job finishes. The load trial counts actual savings.
+async function popular(bytes: Uint8Array, initial: number) {
+  const before = now();
+  const pending = new Promise<Buffer>((resolve, reject) => {
+    brotliCompress(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }, (err, result) => {
+      if (err) reject(err);
+      else resolve(result);
+    });
+  });
+  const queued = now();
+  const encoded = await pending;
+  const end = now();
+  check(brotliDecompressSync(encoded).equals(bytes), "Brotli round trip failed.");
+  return {
+    bytes: Math.min(initial, encoded.length),
+    enqueueUs: (queued - before) * 1000,
+    elapsedUs: (end - before) * 1000,
+  };
+}
 const writes = () => Number(readFileSync("/proc/self/io", "utf8").match(/wchar:\s+(\d+)/)?.[1]);
 
 async function ingest(path: string, size: number, pages?: number) {
@@ -235,7 +257,8 @@ async function frames(size: number, radio = false) {
     sample("fullGzip", Bun.gzipSync(complete, { level: 4 }).length);
     sample("fullBrotli", brotli(complete).length);
     sample("compactGzip", Bun.gzipSync(packed, { level: 4 }).length);
-    sample("compactBrotli", brotli(packed).length);
+    const compact = brotli(packed);
+    sample("compactBrotli", compact.length);
     const before = now();
     const gzip = Bun.gzipSync(bytes, { level: 4 });
     const middle = now();
@@ -245,6 +268,14 @@ async function frames(size: number, radio = false) {
     sample("plain", bytes.length);
     sample("gzip", gzip.length);
     sample("brotli", br.length);
+    const fullResult = await popular(packed, compact.length);
+    const deltaResult = await popular(bytes, br.length);
+    sample("popularCompact", fullResult.bytes);
+    sample("popularCompactUs", fullResult.elapsedUs);
+    sample("popularCompactEnqueueUs", fullResult.enqueueUs);
+    sample("popularDelta", deltaResult.bytes);
+    sample("popularDeltaUs", deltaResult.elapsedUs);
+    sample("popularDeltaEnqueueUs", deltaResult.enqueueUs);
   }
   console.log(
     JSON.stringify({
@@ -263,19 +294,64 @@ async function frames(size: number, radio = false) {
   );
 }
 
+// The public frame can change once a second across staggered riders.
+// Alternate query order and check every field before reporting timings.
+async function refresh(size: number) {
+  using db = openDatabase(":memory:", true);
+  const store = new FleetStore(db, network);
+  const { registered, senders } = roadService(network, size, 100, false, false);
+  store.provision(registered);
+  const write = telemetryWriter(store);
+  const full: number[] = [];
+  const live: number[] = [];
+  let prior: Snapshot | undefined;
+  const rounds = size <= 2000 ? 45 : 20;
+  for (let step = 0; step <= rounds; step++) {
+    const time = epoch + step * 1000;
+    const batch = [];
+    for (let i = step % 10; i < size; i += step ? 10 : 1) {
+      const unit = senders[i];
+      check(unit.reading, "Missing road driver.");
+      batch.push(write(unit.reading(time), unit.token, time));
+    }
+    check(
+      (await Promise.all(batch)).every((s) => s === "accepted"),
+      "Unexpected GPS result.",
+    );
+    const measure = (samples: number[], build: () => Snapshot) => {
+      const start = now();
+      const frame = build();
+      if (step > 4) samples.push(now() - start);
+      return frame;
+    };
+    const reference = () => measure(full, () => store.snapshot(time));
+    const update = () => measure(live, () => store.liveSnapshot(time, prior));
+    const [a, b] = step % 2 ? [reference(), update()] : [update(), reference()];
+    check(isDeepStrictEqual(a, b), "Inconsistent public frame.");
+    prior = step % 2 ? b : a;
+  }
+  console.log(
+    JSON.stringify({ size, compared: rounds + 1, fullMs: summary(full), liveMs: summary(live) }),
+  );
+}
+
 if (!process.env.AAYO_CAPACITY) {
   const option = Bun.argv.slice(2);
   if (
     option.length > 1 ||
-    (option.length && !["--checkpoints", "--receivers"].includes(option[0]))
+    (option.length && !["--checkpoints", "--receivers", "--refresh"].includes(option[0]))
   ) {
-    console.error("Usage: bun run capacity:replay [--checkpoints|--receivers]");
+    console.error("Usage: bun run capacity:replay [--checkpoints|--receivers|--refresh]");
     process.exit(1);
   }
   await bounded(import.meta.path, option[0]?.slice(2) ?? "replay");
 }
 await isolated("capacity", async (dir) => {
   budget();
+  if (process.env.AAYO_CAPACITY === "refresh") {
+    for (const size of [300, 2000, 10000, 40000, 50000]) await refresh(size);
+    return;
+  }
   if (process.env.AAYO_CAPACITY === "checkpoints") {
     let reference: Awaited<ReturnType<typeof ingest>> | undefined;
     for (const [i, pages] of [4000, 1000, 16000, 16000, 1000, 4000].entries()) {

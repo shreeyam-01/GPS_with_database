@@ -16,6 +16,7 @@ export async function bounded(script: string, input: string) {
     process.exit(1);
   }
   const caddy = input.includes(":https") && Bun.which("caddy");
+  const nginx = input.endsWith(":--nginx") && Bun.which("nginx");
   const child = Bun.spawn(
     [
       "systemd-run",
@@ -39,6 +40,7 @@ export async function bounded(script: string, input: string) {
       `--working-directory=${process.cwd()}`,
       `--setenv=AAYO_CAPACITY=${input}`,
       ...(caddy ? [`--setenv=AAYO_TEST_CADDY=${caddy}`] : []),
+      ...(nginx ? [`--setenv=AAYO_TEST_NGINX=${nginx}`] : []),
       process.execPath,
       "--no-env-file",
       script,
@@ -68,11 +70,11 @@ export function budget() {
     return (Number(fields[11]) + Number(fields[12])) / ticks;
   }
   const resident = (pid: number) => counter(`/proc/${pid}/status`, "VmRSS");
-  return (pid: number, proxyPid?: number) => ({
+  return (pid: number, proxyPid?: number, gpsPid?: number) => ({
     at: performance.now(),
     cpu: cpu(pid),
     driver: cpu(process.pid),
-    proxy: proxyPid ? cpu(proxyPid) : 0,
+    proxy: (proxyPid ? cpu(proxyPid) : 0) + (gpsPid ? cpu(gpsPid) : 0),
     groupUs: counter(join(group, "cpu.stat"), "usage_usec"),
     throttles: counter(join(group, "cpu.stat"), "nr_throttled"),
     peakMiB: Number(read(join(group, "memory.peak"))) / 1048576,
@@ -80,14 +82,15 @@ export function budget() {
     writeBytes: counter(`/proc/${pid}/io`, "write_bytes"),
     rssKiB: resident(pid),
     driverRssKiB: resident(process.pid),
-    proxyRssKiB: proxyPid ? resident(proxyPid) : undefined,
+    proxyRssKiB: proxyPid ? resident(proxyPid) + (gpsPid ? resident(gpsPid) : 0) : undefined,
   });
 }
 
 export const round = (n: number) => Math.round(n * 100) / 100;
 
-export function summary(samples: number[]) {
-  samples.sort((a, b) => a - b);
+export function summary(samples: number[] | Float64Array) {
+  if (Array.isArray(samples)) samples.sort((a, b) => a - b);
+  else samples.sort();
   const p = (fraction: number) =>
     samples.length ? round(samples[Math.ceil(samples.length * fraction) - 1]) : null;
   return { count: samples.length, p50: p(0.5), p95: p(0.95), p99: p(0.99), max: p(1) };

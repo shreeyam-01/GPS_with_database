@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, unlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Network, Session } from "../packages/transit/src/types";
 
@@ -56,16 +56,23 @@ export async function isolated(
 
 type GpsPorts = { json: number; rpc: number };
 
-export async function launch(dir: string, mode: "live" | "no-password" | "demo", gps?: GpsPorts) {
+export async function launch(
+  dir: string,
+  mode: "live" | "no-password" | "demo",
+  gps?: GpsPorts,
+  directCA?: string,
+) {
   check(!interrupted, "Interrupted.");
   // The CLI requires a nonzero port. Wait for the child's own listening message
   // before sending credentials in case another process claims the released port.
   const reservation = Bun.serve({ hostname: host, port: 0, fetch: () => new Response() });
   const port = String(reservation.port);
-  const origin = `http://${host}:${port}`;
-  const appOrigin = gps ? `https://${host}` : origin;
+  const origin = `${directCA ? "https" : "http"}://${host}:${port}`;
+  const appOrigin = gps && !directCA ? `https://${host}` : origin;
   await reservation.stop(true);
-  const child = Bun.spawn([executable, ...(mode === "demo" ? ["--demo"] : [])], {
+  const binary = directCA ? resolve("dist/aayo-direct") : executable;
+  if (directCA) check(await Bun.file(binary).exists(), "Build dist/aayo-direct for --direct.");
+  const child = Bun.spawn([binary, ...(mode === "demo" ? ["--demo"] : [])], {
     cwd: dir,
     env: {
       HOST: host,
@@ -100,6 +107,7 @@ export async function launch(dir: string, mode: "live" | "no-password" | "demo",
       banner += decoder.decode(value, { stream: true });
     }
     check(banner.includes(`live GPS · ${appOrigin}`), "Unexpected server mode or origin");
+    if (directCA) unlinkSync(join(dir, "direct.key"));
     return { origin, appOrigin, child };
   } catch (error) {
     child.kill("SIGKILL");
@@ -110,7 +118,7 @@ export async function launch(dir: string, mode: "live" | "no-password" | "demo",
   }
 }
 
-function client(origin: string, appOrigin: string) {
+function client(origin: string, appOrigin: string, ca?: string) {
   return async function request(
     path: string,
     status = 200,
@@ -124,6 +132,7 @@ function client(origin: string, appOrigin: string) {
       body: body === undefined ? undefined : JSON.stringify(body),
       headers: { Origin: appOrigin, "Content-Type": "application/json", ...headers },
       redirect: "error",
+      tls: ca ? { ca } : undefined,
       proxy: false,
       verbose: false,
       keepalive: false,
@@ -140,12 +149,13 @@ export async function live<T>(
   dir: string,
   run: (request: RequestApi, network: Network, origin: string, pid: number) => Promise<T>,
   gps?: GpsPorts,
+  directCA?: string,
 ) {
-  const server = await launch(dir, "live", gps);
+  const server = await launch(dir, "live", gps, directCA);
   check(server, "Live process missing");
   const { child, origin } = server;
   try {
-    const request = client(origin, server.appOrigin);
+    const request = client(origin, server.appOrigin, directCA);
     const health = (await (await request("/healthz")).json()) as { status: string; mode: string };
     check(health.status === "ok" && health.mode === "live", "Expected healthy live server");
     check((await request("/")).headers.get("Content-Type")?.includes("text/html"), "Missing UI");

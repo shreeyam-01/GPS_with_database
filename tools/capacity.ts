@@ -14,15 +14,18 @@ import {
 } from "../packages/transit/src";
 import { bounded, budget, httpConcurrency, round, summary } from "./capacity-host";
 import { type Link, withLink } from "./capacity-link";
-import { type Endpoint, gpsPorts, withProxy } from "./capacity-tls";
+import { directCertificate, type Endpoint, gpsPorts, withProxy } from "./capacity-tls";
 import { check, isolated, live, type RequestApi, signIn } from "./live-server";
 
-const input = process.env.AAYO_CAPACITY ?? (Bun.argv.slice(2).join(":") || "10:100");
+const args = process.env.AAYO_CAPACITY ?? (Bun.argv.slice(2).join(":") || "10:100");
+const rider = args.endsWith(":--nginx") ? "nginx" : args.endsWith(":--direct") ? "direct" : "caddy";
+const input = rider === "caddy" ? args : args.slice(0, args.lastIndexOf(":"));
 const [people, devices, profile = "steady", rate] = input.split(":");
 const riders = Number(people);
 const gps = Number(devices);
-const offload = profile === "https-offload";
-const edit = profile === "https-recovery" || offload;
+const names = profile === "https-rename" || profile === "https-rename-offload";
+const offload = profile === "https-offload" || profile === "https-rename-offload";
+const edit = profile === "https-recovery" || offload || names;
 const mbps = rate === undefined ? undefined : Number(rate);
 const mixed = edit || profile === "mixed" || profile === "https-mixed";
 const cadence = profile === "phones" ? 5000 : 10000;
@@ -57,6 +60,8 @@ const profiles = [
   "https-preconnect",
   "https-recovery",
   "https-offload",
+  "https-rename",
+  "https-rename-offload",
   "https-resident",
   "https-resident-minute",
 ];
@@ -65,6 +70,7 @@ if (
     input !== `${riders}:${gps}:${profile}${mbps === undefined ? "" : `:${mbps}`}`) ||
   (mbps !== undefined && (!edit || (mbps !== 500 && mbps !== 1000))) ||
   !profiles.includes(profile) ||
+  (rider !== "caddy" && !https) ||
   !Number.isInteger(riders) ||
   riders < 1 ||
   riders > riderLimit ||
@@ -74,11 +80,11 @@ if (
   riders * gps > 90_000_000
 ) {
   console.error(
-    `Usage: bun run capacity RIDERS GPS [${profiles.join("|")}] (1–${riderLimit} riders, ${edit || mutual ? 1 : 0}–${gpsLimit} GPS, product ≤ 90000000). Only https-recovery and https-offload accept a final link rate of 500 or 1000 Mbit/s.`,
+    `Usage: bun run capacity RIDERS GPS [${profiles.join("|")}] [Mbps] [--nginx|--direct] (1–${riderLimit} riders, ${edit || mutual ? 1 : 0}–${gpsLimit} GPS, product ≤ 90000000). Only fleet edit profiles accept 500 or 1000 Mbit/s. Proxy options require HTTPS.`,
   );
   process.exit(1);
 }
-if (!process.env.AAYO_CAPACITY) await bounded(import.meta.path, input);
+if (!process.env.AAYO_CAPACITY) await bounded(import.meta.path, args);
 
 const now = () => performance.now();
 const period = 5000;
@@ -89,6 +95,24 @@ const pendingLimit = 512;
 // identical initial frame in the resident profiles only. Every measured
 // slot still fetches independently and carries its own previous cursor.
 const warmupRiders = resident ? Math.min(1000, riders) : riders;
+
+// The offered rate fixes the maximum number of observations. Growing
+// multi-million-entry JS arrays during a run can stall the generator.
+// Count actual samples so an interrupted trial never reports zero padding.
+function timings(capacity: number) {
+  const data = new Float64Array(capacity);
+  let count = 0;
+  return {
+    push(ms: number) {
+      check(count < data.length, "Unexpected extra timing sample.");
+      data[count++] = ms;
+    },
+    summarize: () => summary(data.subarray(0, count)),
+    get length() {
+      return count;
+    },
+  };
+}
 
 async function register(request: RequestApi, network: Network) {
   const { headers } = await signIn(request);
@@ -108,8 +132,8 @@ async function register(request: RequestApi, network: Network) {
   return { senders, headers };
 }
 
-// An authenticated rename preserves the assignment and forces every rider
-// to replace its ordered fleet. Prepare the revision outside the timed run.
+// A same-route rename forces a replacement for legacy clients. The rename
+// profiles opt into the smaller update. Prepare the revision outside timing.
 const newName = "Edited vehicle";
 async function prepareEdit(request: RequestApi, headers: { Cookie: string }) {
   const fleet: Fleet = await (await request("/api/admin/fleet", 200, undefined, headers)).json();
@@ -173,7 +197,7 @@ async function measure(
   usage: ReturnType<typeof budget>,
   request: RequestApi,
   network: Network,
-  { origin, ca, proxyPid, hardware }: Endpoint,
+  { origin, ca, proxyPid, gpsPid, hardware }: Endpoint,
   pid: number,
   link?: Link,
 ) {
@@ -188,12 +212,14 @@ async function measure(
         )
       : undefined;
   const rename = edit && (await prepareEdit(request, headers));
-  const poll: number[] = [];
+  const reads = (riders * duration) / period;
+  const reports = (gps * duration) / cadence;
+  const poll = timings(reads);
   const warmup: number[] = [];
   const first: number[] = [];
-  const shared: number[] = [];
+  const shared = timings(reads);
   const uploads: number[] = [];
-  const lag: number[] = [];
+  const lag = timings(reads + reports + (mixed ? Math.ceil(reads / 50) + duration / period : 0));
   const initial = new Map<string, number>();
   const advanced = new Set<string>();
   const accepted = new Map<string, number>();
@@ -212,7 +238,17 @@ async function measure(
   let late = 0;
   let maxPending = 0;
   const clients: (FeedSnapshot | undefined)[] = [];
-  const checked = new Map<string, { base?: string; value: FeedSnapshot; earliest: number }>();
+  const checked = new Map<
+    string,
+    {
+      base?: string;
+      value: FeedSnapshot;
+      earliest: number;
+      largeBytes: number;
+      smallBytes?: number;
+    }
+  >();
+  const brotli = { warmupReads: 0, warmupSaved: 0, reads: 0, saved: 0 };
   let deltas = 0;
   const paths = mixed ? landingPage() : [];
   let extraBytes = 0;
@@ -222,6 +258,7 @@ async function measure(
   let offloadedReads = 0;
   const starts: number[] = [];
   const replacements: number[] = [];
+  let namePatches = 0;
   let recoveryBytes = 0;
   let recoveryGuests = 0;
   async function arrival(replacing: boolean) {
@@ -288,7 +325,7 @@ async function measure(
     const previous = clients[i];
     const headers: Record<string, string> = {
       "Accept-Encoding": encoding,
-      ...(profile !== "full" && feedHeaders(previous?.cursor)),
+      ...(profile !== "full" && feedHeaders(previous?.cursor, !edit || names)),
     };
     const start = now();
     const res = await fetch(`${origin}/api/live`, {
@@ -303,18 +340,44 @@ async function measure(
     const latency = now() - start;
     const known = checked.get(tag);
     if (replacing) {
+      if (names && previous?.cursor) namePatches++;
       replacements.push(latency);
       recoveryBytes += body.length;
     }
     if (measured) {
       poll.push(latency);
-      (known ? shared : first).push(latency);
+      if (known) shared.push(latency);
+      else first.push(latency);
       bytes += body.length;
     } else {
       warmup.push(latency);
       warmupBytes += body.length;
     }
     if (known) {
+      if (replacing)
+        check(!!known.base === (names && !!previous?.cursor), "Wrong fleet edit response.");
+      // A popular Brotli response can shrink without changing the weak
+      // ETag. Verify the second representation once, then count the bytes
+      // saved after observing both sizes. Responses may arrive out of order.
+      if (body.length !== known.largeBytes && body.length !== known.smallBytes) {
+        check(
+          res.headers.get("content-encoding") === "br" && known.smallBytes === undefined,
+          "Unexpected encoding change.",
+        );
+        const decoded = brotliDecompressSync(body);
+        check(tag === `W/"${Bun.hash(decoded).toString(16)}"`, "Compressed frame mismatch.");
+        known.smallBytes = Math.min(known.largeBytes, body.length);
+        known.largeBytes = Math.max(known.largeBytes, body.length);
+      }
+      if (known.smallBytes === body.length) {
+        if (measured) {
+          brotli.reads++;
+          brotli.saved += known.largeBytes - body.length;
+        } else {
+          brotli.warmupReads++;
+          brotli.warmupSaved += known.largeBytes - body.length;
+        }
+      }
       oldest = Math.max(oldest, Date.now() - known.earliest);
       if (known.base) {
         check(known.base === headers["Aayo-Base"], "Mismatched GPS update.");
@@ -331,8 +394,9 @@ async function measure(
     const snapshot: FeedSnapshot = restoreFeed(payload, previous);
     if (replacing)
       check(
-        payload.columns && snapshot.vehicles.some((v) => v.id === "load-0" && v.name === newName),
-        "Expected a compact fleet with the updated name.",
+        (names && previous?.cursor ? payload.names && payload.base : payload.columns) &&
+          snapshot.vehicles.some((v) => v.id === "load-0" && v.name === newName),
+        "Expected the updated vehicle name in the negotiated format.",
       );
     snapshot.cursor = feedCursor(res.headers);
     check(
@@ -348,7 +412,7 @@ async function measure(
     }
     oldest = Math.max(oldest, Date.now() - earliest);
     clients[i] = snapshot;
-    checked.set(tag, { base: payload.base, value: snapshot, earliest });
+    checked.set(tag, { base: payload.base, value: snapshot, earliest, largeBytes: body.length });
     if (checked.size > 32) checked.delete(checked.keys().next().value ?? "");
   }
 
@@ -440,7 +504,7 @@ async function measure(
     );
     preconnectMs = round(now() - start);
   }
-  const coldStart = usage(pid, proxyPid);
+  const coldStart = usage(pid, proxyPid, gpsPid);
   await phase(period, false);
   check(
     !failed && !missed,
@@ -453,14 +517,14 @@ async function measure(
       clients[i] = clients[Math.floor((i * warmupRiders) / riders)];
   }
   maxPending = 0;
-  const warmed = usage(pid, proxyPid);
+  const warmed = usage(pid, proxyPid, gpsPid);
   const editMs = rename ? await rename() : undefined;
   if (rename) checked.clear();
-  const before = rename ? usage(pid, proxyPid) : warmed;
+  const before = rename ? usage(pid, proxyPid, gpsPid) : warmed;
   const priorBytes = link?.bytes ?? 0;
   if (link) link.firstUntil = before.at + period;
   await phase(duration, true);
-  const after = usage(pid, proxyPid);
+  const after = usage(pid, proxyPid, gpsPid);
   const elapsed = after.at - before.at;
   const database = audit(dir, accepted);
   const result = {
@@ -468,8 +532,10 @@ async function measure(
     gps,
     registered: Math.max(530, gps),
     profile,
+    riderProxy: https ? rider : undefined,
     cadence,
     deltas,
+    brotli,
     elapsedMs: round(elapsed),
     failed,
     missed,
@@ -487,10 +553,10 @@ async function measure(
     bytesPerWarmupRead: round(warmupBytes / warmup.length),
     warmupMs: summary(warmup),
     firstSeenMs: summary(first),
-    sharedMs: summary(shared),
-    pollMs: summary(poll),
+    sharedMs: shared.summarize(),
+    pollMs: poll.summarize(),
     uploadMs: summary(uploads),
-    dispatchLagMs: summary(lag),
+    dispatchLagMs: lag.summarize(),
     bytesPerPoll: round(bytes / poll.length),
     bytesPerUpload: !grpc && uploads.length ? round(posted / uploads.length) : null,
     arrivals: mixed
@@ -505,7 +571,13 @@ async function measure(
     // Count all bytes for slots offered in the first five seconds, even if
     // the client's final page request finishes just after the next cycle.
     recovery: edit
-      ? { editMs, guests: recoveryGuests, bytes: recoveryBytes, pollMs: summary(replacements) }
+      ? {
+          editMs,
+          guests: recoveryGuests,
+          namePatches,
+          bytes: recoveryBytes,
+          pollMs: summary(replacements),
+        }
       : undefined,
     bodyMbps: round(((bytes + extraBytes) * 0.008) / elapsed),
     link: link
@@ -544,7 +616,8 @@ async function measure(
       extraReads + offloadedReads === starts.length * paths.length &&
       (!edit ||
         (replacements.length === riders &&
-          deltas === poll.length - riders - (starts.length - recoveryGuests))) &&
+          namePatches === (names ? riders - recoveryGuests : 0) &&
+          deltas === poll.length - riders + namePatches - (starts.length - recoveryGuests))) &&
       uploads.length === (duration / cadence) * gps &&
       advanced.size === gps &&
       oldest < 18000 &&
@@ -558,6 +631,7 @@ async function measure(
 await isolated("capacity", async (dir) => {
   const usage = budget();
   const ports = mutual ? await gpsPorts() : undefined;
+  const site = rider === "direct" ? { ca: directCertificate(dir) } : rider;
   await live(
     dir,
     (request, network, origin, pid) => {
@@ -569,8 +643,10 @@ await isolated("capacity", async (dir) => {
         origin,
         (endpoint) => (mbps ? withLink(endpoint, mbps, run) : run(endpoint)),
         ports,
+        site,
       );
     },
     ports,
+    typeof site === "object" ? site.ca : undefined,
   );
 });

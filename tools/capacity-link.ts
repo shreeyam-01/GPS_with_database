@@ -14,7 +14,7 @@ export type Link = {
 };
 
 /** Pace all downstream TLS bytes on one shared link. The client still verifies
- * Caddy's certificate. No OS network settings or external addresses are used. */
+ * the server certificate. No OS network settings or external addresses are used. */
 export async function withLink(
   endpoint: Endpoint,
   mbps: number,

@@ -1,11 +1,13 @@
 import { readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientTLS } from "../backend/src/simulator";
+import { riderProxy } from "./capacity-nginx";
 import { check } from "./live-server";
 
 export type Endpoint = {
   origin: string;
   proxyPid?: number;
+  gpsPid?: number;
   ca?: string;
   hardware?: { origin: string; tls: ClientTLS };
 };
@@ -21,7 +23,7 @@ export async function gpsPorts() {
   return ports;
 }
 
-function certificate(dir: string, name: "loopback" | "gateway", extension: string) {
+function certificate(dir: string, name: "loopback" | "gateway" | "direct", extension: string) {
   const cert = join(dir, `${name}.crt`);
   const key = join(dir, `${name}.key`);
   const generated = Bun.spawnSync(
@@ -51,6 +53,10 @@ function certificate(dir: string, name: "loopback" | "gateway", extension: strin
   return { cert: readFileSync(cert, "utf8"), key };
 }
 
+export function directCertificate(dir: string) {
+  return certificate(dir, "direct", `subjectAltName=IP:${host}`).cert;
+}
+
 /** Exercise the deployment proxy without a DNS lookup, public listener,
  * installed trust root or production key. Only this client trusts the
  * one-off certificate. Caddy keeps its state in the disposable run folder. */
@@ -59,11 +65,13 @@ export async function withProxy(
   upstream: string,
   run: (endpoint: Endpoint) => Promise<void>,
   gps?: Awaited<ReturnType<typeof gpsPorts>>,
+  rider: "caddy" | "nginx" | { ca: string } = "caddy",
 ) {
+  const direct = typeof rider === "object";
+  if (direct && !gps) return run({ origin: upstream, ca: rider.ca });
   const caddy = process.env.AAYO_TEST_CADDY;
-  check(caddy, "The https profile requires caddy on PATH.");
   const socket = reserve();
-  const origin = `https://${host}:${socket.port}`;
+  const origin = direct ? upstream : `https://${host}:${socket.port}`;
   const fleet = gps ? reserve() : undefined;
   const privateOrigin = `https://localhost:${fleet?.port}`;
   await socket.stop(true);
@@ -76,7 +84,7 @@ export async function withProxy(
     site.includes(`bind ${host}`) && site.includes(`reverse_proxy ${new URL(upstream).host}`),
     "Expected the loopback proxy template.",
   );
-  let config = `{\n admin off\n persist_config off\n auto_https off\n}\n${site}`;
+  let config = `{\n admin off\n persist_config off\n auto_https off\n}\n${rider === "caddy" ? site : ""}`;
   let hardware: Endpoint["hardware"];
   if (gps) {
     const client = certificate(dir, "gateway", "extendedKeyUsage=clientAuth");
@@ -102,18 +110,30 @@ export async function withProxy(
     );
     config += `\n${gpsSite}`;
   }
-  const proxy = Bun.spawn([caddy, "run", "--config", "-", "--adapter", "caddyfile"], {
-    cwd: dir,
-    env: { HOME: dir, XDG_DATA_HOME: dir, XDG_CONFIG_HOME: dir, GOMAXPROCS: "4" },
-    stdin: new TextEncoder().encode(config),
-    stdout: "ignore",
-    stderr: "ignore",
-  });
+  function startCaddy() {
+    check(caddy, "This HTTPS profile requires caddy on PATH.");
+    return Bun.spawn([caddy, "run", "--config", "-", "--adapter", "caddyfile"], {
+      cwd: dir,
+      env: { HOME: dir, XDG_DATA_HOME: dir, XDG_CONFIG_HOME: dir, GOMAXPROCS: "4" },
+      stdin: new TextEncoder().encode(config),
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+  }
+  // Direct Bun TLS with hardware has just the GPS proxy. Charge it once.
+  const proxy = rider === "nginx" ? riderProxy(dir, origin, upstream) : startCaddy();
+  const processes = [proxy];
   try {
-    const tls = { ca };
+    // A rider proxy comparison never changes the mTLS ingress for trackers.
+    const gpsProxy = rider === "nginx" && hardware ? startCaddy() : undefined;
+    if (gpsProxy) processes.push(gpsProxy);
+    const tls = direct ? rider : { ca };
     const deadline = performance.now() + 5000;
     for (;;) {
-      check(proxy.exitCode === null && performance.now() < deadline, "Local HTTPS startup failed.");
+      check(
+        processes.every((p) => p.exitCode === null) && performance.now() < deadline,
+        "Local HTTPS startup failed.",
+      );
       const res = await fetch(`${origin}/healthz`, {
         proxy: false,
         redirect: "error",
@@ -121,15 +141,28 @@ export async function withProxy(
         tls,
         signal: AbortSignal.timeout(1000),
       }).catch(() => undefined);
-      if (res?.ok && (await res.json()).mode === "live") break;
+      if (res?.ok && (await res.json()).mode === "live") {
+        if (rider === "caddy" || !hardware) break;
+        const fleet = await fetch(`${hardware.origin}/api/network`, {
+          proxy: false,
+          redirect: "error",
+          tls: hardware.tls,
+          signal: AbortSignal.timeout(1000),
+        }).catch(() => undefined);
+        if (fleet?.ok && (await fleet.json()).pairingOnly) break;
+      }
       await Bun.sleep(50);
     }
     unlinkSync(key);
-    await run({ origin, ca, proxyPid: proxy.pid, hardware });
+    await run({ origin, ca: tls.ca, proxyPid: proxy.pid, gpsPid: gpsProxy?.pid, hardware });
   } finally {
-    proxy.kill("SIGTERM");
-    const stop = setTimeout(() => proxy.kill("SIGKILL"), 4000);
-    await proxy.exited;
-    clearTimeout(stop);
+    await Promise.all(
+      processes.map(async (p) => {
+        p.kill("SIGTERM");
+        const stop = setTimeout(() => p.kill("SIGKILL"), 4000);
+        await p.exited;
+        clearTimeout(stop);
+      }),
+    );
   }
 }
