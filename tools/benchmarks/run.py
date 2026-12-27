@@ -4,6 +4,7 @@ import argparse
 import csv
 from datetime import date
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -49,7 +50,7 @@ def series(name):
             yield 15000, 300, profile, 500, "--nginx"
 
 
-def check(data, trial):
+def check(data, trial, pool=None):
     """Also reject valid HTTP results that exceeded the experiment's budget."""
     readers, gps, profile, *options = trial
     proxy = (options[-1][2:] if options else "caddy") if profile.startswith("https") else None
@@ -57,6 +58,9 @@ def check(data, trial):
     if (data["riders"], data["gps"], data["profile"], data.get("riderProxy"),
             data.get("link", {}).get("mbps")) != (readers, gps, profile, proxy, mbps):
         raise ValueError("Result does not match the requested workload.")
+    if (data["httpLimit"] != int(pool or 96)
+            or (pool is not None and (proxy != "nginx" or data.get("newConnections", 0) < 1))):
+        raise ValueError("Unexpected client pool or missing nginx connection count.")
     seconds = 60 if profile.endswith("-minute") else 20
     reads = readers * seconds // 5
     if (data["missed"] or data["failed"] or data["late"]
@@ -80,6 +84,8 @@ def check(data, trial):
         if (not 0 < link["firstMbps"] <= 1.01 * mbps
                 or not 0 < link["timedMbps"] <= 1.01 * mbps
                 or data["arrivals"]["assetsMs"]["count"] != reads // 50
+                or data["recovery"]["pollMs"]["count"] != readers
+                or data["recovery"]["guests"] != readers // 50
                 or data["recovery"]["namePatches"] != patches
                 or data["deltas"] != (reads - readers) * 49 // 50 + patches):
             raise ValueError("Unexpected link rate, guest count or edit response.")
@@ -88,20 +94,29 @@ def check(data, trial):
 
 
 def summary(data):
+    link = data.get("link", {})
+    edit = data.get("recovery", {})
     return {
         "riders": data["riders"], "gps": data["gps"], "profile": data["profile"],
         "proxy": data.get("riderProxy", "none"), "elapsed_ms": data["elapsedMs"],
+        "http_limit": data["httpLimit"], "new_connections": data.get("newConnections"),
         "reads": data["pollMs"]["count"], "reports": data["uploadMs"]["count"],
         "missed": data["missed"], "failed": data["failed"], "late": data["late"],
         "get_p95_ms": data["pollMs"]["p95"], "gps_p95_ms": data["uploadMs"]["p95"],
+        "gps_p99_ms": data["uploadMs"]["p99"], "get_max_ms": data["pollMs"]["max"],
+        "dispatch_p95_ms": data["dispatchLagMs"]["p95"], "dispatch_max_ms": data["dispatchLagMs"]["max"],
         "bun_pct": data["cpuPct"], "proxy_pct": data.get("proxyPct", 0),
         "generator_pct": data["driverPct"], "total_pct": data["groupPct"],
         "warmup_pct": data["warmupGroupPct"], "peak_MiB": data["peakMiB"],
         "warmup_pending": data["warmupPending"], "pending": data["maxPending"],
         "throttles": data["throttles"] + data["warmupThrottles"],
-        "body_Mbps": data["bodyMbps"], "link_Mbps": data.get("link", {}).get("mbps"),
-        "first_Mbps": data.get("link", {}).get("firstMbps"),
-        "name_patches": data.get("recovery", {}).get("namePatches"),
+        "initial_bytes": data["bytesPerWarmupRead"], "poll_bytes": data["bytesPerPoll"],
+        "body_Mbps": data["bodyMbps"], "br_saved_bytes": data["brotli"]["saved"],
+        "br_smaller": data["brotli"]["reads"], "matched": data["database"]["matched"],
+        "deltas": data["deltas"], "guest_requests": data.get("arrivals", {}).get("extraReads"),
+        "link_Mbps": link.get("mbps"), "first_Mbps": link.get("firstMbps"),
+        "timed_Mbps": link.get("timedMbps"), "name_patches": edit.get("namePatches"),
+        "first_get_p95_ms": edit.get("pollMs", {}).get("p95"),
     }
 
 
@@ -135,7 +150,7 @@ def main():
         if result.returncode or "status=0/SUCCESS" not in result.stderr:
             sys.exit(f"Stopped at step {i}. See {out / f'{i:02d}.log'}")
         data = json.loads(result.stdout)
-        check(data, trial)
+        check(data, trial, os.environ.get("AAYO_NGINX_POOL"))
         row = summary(data)
         with (out / "passed.csv").open("a", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=row.keys(), lineterminator="\n")

@@ -1,6 +1,16 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { check } from "./live-server";
+
+// Only the local diagnostic fixture counts connections. Each first request
+// writes "1\n" to a disposable file, including readiness and pool preparation.
+const count = Boolean(process.env.AAYO_NGINX_POOL);
+export function riderConnections(dir: string) {
+  if (!count) return;
+  const total = statSync(join(dir, "connections.log")).size / 2;
+  check(total > 0 && Number.isInteger(total), "Missing nginx connection count.");
+  return total;
+}
 
 // Single-process test fixture so /proc accounts for all proxy work. Keep
 // certificate, PID, temp files and logs local to this disposable trial.
@@ -16,7 +26,7 @@ export function riderProxy(dir: string, origin: string, upstream: string) {
       target.port,
     "Expected two loopback ports.",
   );
-  const site = readFileSync("deploy/nginx.conf", "utf8")
+  let site = readFileSync("deploy/nginx.conf", "utf8")
     .replace("listen 443 ssl", `listen ${address.host} ssl`)
     .replaceAll("transit.example.org", address.hostname)
     .replace("127.0.0.1:3000", target.host)
@@ -32,6 +42,15 @@ export function riderProxy(dir: string, origin: string, upstream: string) {
       !site.includes("/var/log/"),
     "Expected the loopback nginx template.",
   );
+  if (count) {
+    const log = "access_log /dev/null aayo_timing;";
+    check(site.includes(log), "Missing nginx timing log.");
+    site = [
+      "map $connection_requests $aayo_first { 1 1; default 0; }",
+      "log_format aayo_count '1';",
+      site.replace(log, `${log}\n    access_log connections.log aayo_count if=$aayo_first;`),
+    ].join("\n");
+  }
   writeFileSync(
     join(dir, "nginx.conf"),
     `daemon off;

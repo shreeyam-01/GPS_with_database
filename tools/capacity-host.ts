@@ -17,6 +17,11 @@ export async function bounded(script: string, input: string) {
   }
   const caddy = input.includes(":https") && Bun.which("caddy");
   const nginx = input.endsWith(":--nginx") && Bun.which("nginx");
+  const probe = process.env.AAYO_NGINX_POOL;
+  if (probe !== undefined && (!input.endsWith(":--nginx") || (probe !== "64" && probe !== "96"))) {
+    console.error("AAYO_NGINX_POOL requires --nginx and a limit of 64 or 96.");
+    process.exit(1);
+  }
   const child = Bun.spawn(
     [
       "systemd-run",
@@ -36,7 +41,8 @@ export async function bounded(script: string, input: string) {
       // A cold TLS burst should queue in the measured client rather than
       // opening a fresh socket for every pending request. Only the generator
       // inherits this setting; the live process has its own clean environment.
-      `--setenv=BUN_CONFIG_MAX_HTTP_REQUESTS=${httpConcurrency}`,
+      `--setenv=BUN_CONFIG_MAX_HTTP_REQUESTS=${probe ?? httpConcurrency}`,
+      `--setenv=AAYO_NGINX_POOL=${probe ?? ""}`,
       `--working-directory=${process.cwd()}`,
       `--setenv=AAYO_CAPACITY=${input}`,
       ...(caddy ? [`--setenv=AAYO_TEST_CADDY=${caddy}`] : []),

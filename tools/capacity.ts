@@ -14,6 +14,7 @@ import {
 } from "../packages/transit/src";
 import { bounded, budget, httpConcurrency, round, summary } from "./capacity-host";
 import { type Link, withLink } from "./capacity-link";
+import { riderConnections } from "./capacity-nginx";
 import { directCertificate, type Endpoint, gpsPorts, withProxy } from "./capacity-tls";
 import { check, isolated, live, type RequestApi, signIn } from "./live-server";
 
@@ -489,6 +490,7 @@ async function measure(
     if (failed + missed <= 20) await Bun.sleep(Math.max(0, start + ms - now()));
   }
   // Exercise the client's TLS pool without ever requesting a live frame.
+  // Keep the same 96 checks even when comparing a lower active HTTP limit.
   // Every rider still needs its own full GET during the initial wave.
   let preconnectMs: number | undefined;
   if (profile.includes("-preconnect")) {
@@ -533,6 +535,8 @@ async function measure(
     registered: Math.max(530, gps),
     profile,
     riderProxy: https ? rider : undefined,
+    httpLimit: Number(process.env.BUN_CONFIG_MAX_HTTP_REQUESTS),
+    newConnections: riderConnections(dir),
     cadence,
     deltas,
     brotli,
