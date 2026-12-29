@@ -7,7 +7,8 @@ assert(destination, "Usage: bun tools/source-archive.ts OUTPUT_DIRECTORY");
 const source = join(destination, "source");
 mkdirSync(source);
 const zip = join(destination, "source.zip");
-const git = async (...args: string[]) => (await Bun.$`git ${args}`.quiet()).text();
+// Git writes ZIP timestamps in local time. Match the Windows runner on every host.
+const git = async (...args: string[]) => (await Bun.$`TZ=UTC git ${args}`.quiet()).text();
 const revision = (await git("rev-parse", "HEAD")).trim();
 // Git selects committed blobs (including dotfiles) and records the commit in
 // the ZIP comment. Never glob a checkout containing local fleet state.

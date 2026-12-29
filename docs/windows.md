@@ -217,7 +217,8 @@ The Windows USB driver, cable and physical phone still need a hands-on test.
 
 ## Verify or rebuild
 
-Git selects the committed sources for `source.zip`. The workflow uses
+Git selects the committed sources for `source.zip` and records file times
+in UTC so a local time zone change won't alter the ZIP. The workflow uses
 `Bun.Archive` to extract them and check every file against the checkout.
 It builds the demo twice on one runner, checks that both files match,
 tests the demo in Edge, then creates and verifies the nine entries in
