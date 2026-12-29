@@ -239,9 +239,11 @@ The browser check uses Edge. `Aayo-Demo.exe --no-browser` leaves the
 browser closed. Bun's experimental ahead-of-time compiler targets the system
 it runs on. Build the Windows version on Windows. Before compilation the
 build resets the generated website files' timestamps to 1 January 2000 UTC
-because Bun embeds them in the executable. Different operating systems or
-toolchains can still produce different checksums. For a persistent database
-or a custom route catalogue use the separate server in `README.md`.
+because Bun embeds them in the executable. Compare repeat builds in the
+same directory. AOT binaries can include absolute source paths, so a
+different build directory, OS or toolchain can change the checksum.
+For a persistent database or a custom route catalogue, use the separate
+server in `README.md`.
 
 ## Data and software
 
