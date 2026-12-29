@@ -380,8 +380,9 @@ demand. No cloud host or CDN was provisioned for these tests.
 
 ## Bun toolchain recheck
 
-**29 December 2026.** [All 35 runs](benchmarks/bun-tools.csv) include four
-failures. `ebe627f` is the previous release; `native` is the Bun tooling
+**29 December 2026.** [All 49 runs](benchmarks/bun-tools.csv) include
+35 comparison trials and 14 release trials. Five failed. The comparison
+uses `ebe627f`, the previous release, and `native`, the Bun tooling
 candidate measured before the last account and phone validation edits.
 Both used Bun 1.5.0 AOT and one nginx process with 64 rider connections,
 the same local database setup, moving GPS streams, a five-second warmup
@@ -413,6 +414,21 @@ The 100 ms dispatch deadline and queue limit stayed in force. Keep the
 [earlier six passing minutes](benchmarks/nginx.md#sustained-rider-rates)
 as historical evidence. Use [link budgets](#bandwidth-and-recovery)
 and fresh trials on the actual host for deployment.
+
+**Release check.** [`ada2619`](https://github.com/shreeyam-01/GPS_with_database/commit/ada261992e1debb9fb19f8627e30f42332cac05a)
+passed all nine small steps and the 40,000-rider / 2,000-tracker control.
+In the first minute the queue reached 512 and the client missed six
+reads. We stopped that sequence, repeated the 20-second control and ran
+two more minutes. Each minute delivered 12,000 GPS receipts, with all
+2,000 final capture times matching SQLite, no HTTP errors and no CPU
+throttling. Even the successful runs required about 1.07 Gbit/s for
+steady response bodies alone.
+
+| Minute | Completed / scheduled reads | GET / GPS p95, ms | Group CPU | Peak MiB | Peak pending |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First, failed | 479,994 / 480,000 | 1.01 / 1.58 | 92.11% | 338 | 512 |
+| Repeat 1 | 480,000 / 480,000 | 1.59 / 1.95 | 115.31% | 328 | 217 |
+| Repeat 2 | 480,000 / 480,000 | 0.85 / 1.22 | 92.69% | 334 | 128 |
 
 To repeat, use the first three steps of `single`, `shared` and `fleet`
 below with `AAYO_NGINX_POOL=64`. The paired rows use `single` step 5,

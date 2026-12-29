@@ -122,7 +122,7 @@ function checkSingle(row: Row, repeat: boolean) {
   const n = (key: string) => metric(row, key);
   assert(
     (repeat
-      ? ["ebe627f", "native"].includes(row.server) &&
+      ? ["ebe627f", "native", "ada2619"].includes(row.server) &&
         row.proxy === "nginx-only" &&
         n("new_connections") === 64
       : ["631371c", "offers"].includes(row.server)) &&

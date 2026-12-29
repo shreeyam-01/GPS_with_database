@@ -111,10 +111,11 @@ respectively. With the same load generator and Caddy on GPS, two more
 minutes passed at 34,000 reads/s. In [separate tests](docs/benchmarks/nginx.md#individual-connections),
 10,000 riders and 300 trackers each had their own TLS connection.
 
-**[29 December repeat](docs/performance.md#bun-toolchain-recheck):** Both
-builds completed two minutes each at 8,000 reads/s with 2,000 trackers.
-At 34,000 reads/s, both filled the test client’s queue and missed reads.
-Treat that rate as a historical local result when sizing a host.
+**[29 December repeat](docs/performance.md#bun-toolchain-recheck):** With
+2,000 trackers the release missed six of 480,000 reads in one minute,
+then completed two full minutes at 8,000 reads/s. At 34,000 reads/s
+both comparison builds filled the test client’s queue and missed reads.
+Use the bandwidth estimates below when sizing a host.
 
 **Why bandwidth matters:** On a simulated 500 Mbit/s link, a fleet edit
 with 15,000 riders and 300 trackers used 456 Mbit/s in the first five
@@ -124,7 +125,7 @@ change brought it to 102 Mbit/s. Real cache hit rates still need measuring.
 
 **[Performance report](docs/performance.md)** · [28 charts](docs/benchmarks/README.md) ·
 [One nginx service](docs/benchmarks/nginx.md) ·
-[35 repeats](docs/benchmarks/bun-tools.csv) · [49 proxy trials](docs/benchmarks/single-proxy.csv) · [115 earlier trials](docs/benchmarks/trials.csv) ·
+[49 repeats](docs/benchmarks/bun-tools.csv) · [49 proxy trials](docs/benchmarks/single-proxy.csv) · [115 earlier trials](docs/benchmarks/trials.csv) ·
 [500 Mbit/s and 1 Gbit/s estimates](docs/performance.md#bandwidth-and-recovery)
 
 ## Code and checks

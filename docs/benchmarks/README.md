@@ -3,7 +3,7 @@
 [Performance report](../performance.md) · [Chart index](#chart-index) ·
 [One-proxy data](single-proxy.csv) · [Earlier trials](trials.csv) · [Reproduction guide](../performance.md#repeat-the-measurements)
 
-[29 December recheck](../performance.md#bun-toolchain-recheck) · [35 additional runs](bun-tools.csv).
+[29 December recheck](../performance.md#bun-toolchain-recheck) · [49 additional runs](bun-tools.csv).
 The tables and charts below preserve the 26–27 December results.
 
 **How could Aayo serve 170,000 rider feeds for a minute yet fail at 20,000?**

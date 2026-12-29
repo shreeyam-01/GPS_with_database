@@ -104,9 +104,9 @@ test("cache misses and immutable bytes must reconcile with the number of new gue
   }
 });
 
-test("both toolchains have matched small ramps, the dense minutes and the missed slots", async () => {
+test("the toolchain comparison and release runs preserve the ramps, minutes and misses", async () => {
   const rows = Object.values(await trials("bun-tools.csv"));
-  for (const server of ["ebe627f", "native"]) {
+  for (const server of ["ebe627f", "native", "ada2619"]) {
     const group = rows.filter((row) => row.server === server);
     for (const name of ["single", "fleet", "shared"]) {
       const ramp = group.filter((row) => row.trial.startsWith(`${server}-${name}-`));
@@ -115,11 +115,25 @@ test("both toolchains have matched small ramps, the dense minutes and the missed
       );
     }
     const minutes = group.filter((row) => row.profile.endsWith("minute") && row.gps === "2000");
-    expect(minutes.map((row) => [+row.reads, +row.reports, row.result])).toEqual([
-      [480000, 12000, "passed"],
-      [480000, 12000, "passed"],
-    ]);
     const failures = group.filter((row) => row.result === "missed");
+    const passed = minutes.filter((row) => row.result === "passed");
+    expect(passed.map((row) => [+row.reads, +row.reports])).toEqual([
+      [480000, 12000],
+      [480000, 12000],
+    ]);
+    if (server === "ada2619") {
+      expect(failures).toEqual([minutes[0]]);
+      expect(failures[0]).toMatchObject({
+        reads: "479994",
+        reports: "12000",
+        pending: "512",
+        missed: "6",
+        matched: "2000",
+        failed: "0",
+        throttles: "0",
+      });
+      continue;
+    }
     expect(failures.length).toBe(2);
     for (const row of failures)
       expect(row).toMatchObject({
