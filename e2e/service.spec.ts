@@ -592,6 +592,28 @@ test("rider pages start one live read while the catalogue is in flight", async (
   expect(reads).toBe(1);
 });
 
+test("the first departure cannot put Track under a tap meant for Save trip", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const release = await hold(page, "**/api/live");
+  const save = page.getByRole("button", { name: "Save trip on device" });
+  let point: { x: number; y: number };
+  try {
+    await page.goto("/plan?from=babar-mahal&to=new-baneshwor&direct=true");
+    await expect(page.locator(".trip-meta")).toContainText("Checking departures");
+    await page.evaluate(() => document.fonts.ready);
+    await save.scrollIntoViewIfNeeded();
+    point = await save.evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    });
+  } finally {
+    release();
+  }
+  await expect(page.locator(".track-trip")).toBeVisible();
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByRole("button", { name: "Remove saved trip" })).toBeVisible();
+});
+
 test("a slow first report keeps directions usable without claiming the feed is empty", async ({
   page,
 }) => {

@@ -242,7 +242,7 @@ export function Planner({
               })}
             </div>
           )}
-          <div className="trip-meta" ref={summary} tabIndex={-1}>
+          <div className="trip-meta" ref={summary} tabIndex={-1} data-loading={loading}>
             <h2>
               {current.arrival !== null && `${t("Total", "जम्मा")} `}
               {duration(current)}{" "}

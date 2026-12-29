@@ -1231,17 +1231,26 @@
   color: #456089;
   margin-top: 4px;
 }
+/* Reserve the departure row so Track doesn't replace Save trip under a tap. */
+.trip-meta[data-loading="true"]::after {
+  content: "";
+  display: block;
+  background: #e2edff;
+}
+.trip-meta[data-loading="true"]::after,
+.track-trip {
+  min-height: 44px;
+  margin-top: 11px;
+  border-radius: 11px;
+}
 .track-trip {
   display: flex;
   width: 100%;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
-  margin-top: 11px;
   padding: 8px 11px;
   color: white;
   background: var(--color-accent);
-  border-radius: 11px;
   text-align: left;
   font-size: 14px;
   font-weight: 630;
@@ -1303,6 +1312,7 @@
   .rider .trip-meta p {
     line-height: 1.35;
   }
+  .rider .trip-meta[data-loading="true"]::after,
   .rider .track-trip {
     margin-top: 6px;
   }

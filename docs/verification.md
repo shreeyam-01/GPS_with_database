@@ -84,6 +84,14 @@ and all 28 SVGs. [New measurements](performance.md#bun-toolchain-recheck)
 are separate from those historical charts. The static preview now asks
 the OS for a loopback port after the previous fixed port was unavailable.
 
+In Firefox the first departure could put **Track** where the rider was
+about to tap **Save trip**. The [browser test](../e2e/service.spec.ts)
+holds the first report, records the save button's center and taps there
+after the report arrives. With space reserved for the departure row it
+passed in Chromium, phone emulation, Firefox and WebKit. After closing
+the local static server and relaunching each browser with its saved
+profile offline, both README journeys reopened with the map and fares.
+
 ## One proxy for both sites · 27 December 2026
 
 The [nginx comparison](benchmarks/nginx.md) uses the application from
