@@ -1,7 +1,7 @@
-import { createHash } from "node:crypto";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { renameSync } from "node:fs";
 import type { Roster } from "@aayo/transit";
 import { Hono } from "hono";
+import { manifestFiles } from "../../frontend/src/offline/files";
 import { pilot, validateCatalogue } from "./catalogue";
 import { roadService } from "./road-service";
 import { website } from "./website";
@@ -14,8 +14,8 @@ const network = validateCatalogue(pilot, true);
 const { registered } = roadService(network, 530);
 const app = new Hono();
 await website(app, network, origin);
-const save = (path: string, data: string) => writeFileSync(output + path, data);
-save(
+const save = (path: string, data: string) => Bun.write(output + path, data);
+await save(
   "network.json",
   JSON.stringify({
     routes: network.routes,
@@ -25,7 +25,7 @@ save(
     version: network.version,
   }),
 );
-save(
+await save(
   "services.json",
   JSON.stringify({
     networkVersion: network.version,
@@ -36,26 +36,22 @@ save(
     })),
   } satisfies Roster),
 );
-save(".nojekyll", "");
+await save(".nojekyll", "");
 renameSync(`${output}index.html`, `${output}app.html`);
-const shell = readFileSync(`${output}app.html`, "utf8")
+const shell = (await Bun.file(`${output}app.html`).text())
   .replaceAll('href="/about"', 'href="/aayo/"')
   .replaceAll('href="/ne"', 'href="/aayo/ne.html"');
-save("app.html", shell);
-const manifest = JSON.parse(readFileSync(`${output}offline.json`, "utf8")) as {
-  path: string;
-  hash: string;
-  bytes: number;
-}[];
+await save("app.html", shell);
+const manifest = manifestFiles(await Bun.file(`${output}offline.json`).json());
 for (const file of manifest) {
   if (file.path === "/index.html") {
     file.path = "/app.html";
     file.bytes = Buffer.byteLength(shell);
-    file.hash = createHash("sha256").update(shell).digest("hex");
+    file.hash = Bun.SHA256.hash(shell, "hex");
   }
   file.path = `/aayo${file.path}`;
 }
-save("offline.json", JSON.stringify(manifest));
+await save("offline.json", JSON.stringify(manifest));
 for (const path of ["/about", "/ne", "/sitemap.xml"]) {
   const html = (await (await app.request(path)).text())
     .replaceAll(`${origin}/about`, `${origin}/`)
@@ -75,5 +71,5 @@ for (const path of ["/about", "/ne", "/sitemap.xml"]) {
       "समीक्षाका लागि बिसौनी, मार्ग वा समय पठाउनुहोस्।",
       "यही उपकरणमा बिसौनी वा मार्गको विवरण तयार गर्नुहोस्।",
     );
-  save(path === "/about" ? "index.html" : path === "/ne" ? "ne.html" : "sitemap.xml", html);
+  await save(path === "/about" ? "index.html" : path === "/ne" ? "ne.html" : "sitemap.xml", html);
 }

@@ -50,7 +50,7 @@ async function fixture() {
         headers,
         options,
         (error, receipt) => {
-          if (error || !receipt) reject(error);
+          if (error || !receipt) reject(error ?? new Error("Missing GPS receipt"));
           else resolve(receipt);
         },
       );

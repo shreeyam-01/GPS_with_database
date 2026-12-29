@@ -729,7 +729,10 @@ async function measure(
       database.quickCheck === "ok",
     "Trial failed.",
   );
+  return result;
 }
+
+export type Report = Awaited<ReturnType<typeof measure>>;
 
 await isolated("capacity", async (dir) => {
   const usage = budget();
@@ -738,8 +741,9 @@ await isolated("capacity", async (dir) => {
   await live(
     dir,
     (request, network, origin, pid) => {
-      const run = (endpoint: Endpoint, link?: Link) =>
-        measure(dir, usage, request, network, endpoint, pid, link);
+      const run = async (endpoint: Endpoint, link?: Link) => {
+        await measure(dir, usage, request, network, endpoint, pid, link);
+      };
       if (!https) return run({ origin });
       return withProxy(
         dir,

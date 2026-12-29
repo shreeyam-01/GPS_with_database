@@ -30,7 +30,9 @@ export default function AccountPage({ next }: Destination) {
               </button>
             </>
           ) : (
-            <p role="status">{t("Reconnect to load your account.", "खाता हेर्न इन्टरनेट जोड्नुहोस्।")}</p>
+            <p role="status">
+              {t("Reconnect to load your account.", "खाता हेर्न इन्टरनेट जोड्नुहोस्।")}
+            </p>
           )}
         </div>
       ) : session?.user ? (
@@ -47,7 +49,9 @@ function Login({ next, back, demo }: Destination & { back: string; demo: boolean
   const [register, setRegister] = useState(false);
   const operator = next === "/admin";
   const { run, busy, online, feedback, reset } = useAction();
-  const submit = register ? t("Create account", "खाता बनाउनुहोस्") : t("Sign in", "साइन इन गर्नुहोस्");
+  const submit = register
+    ? t("Create account", "खाता बनाउनुहोस्")
+    : t("Sign in", "साइन इन गर्नुहोस्");
   const usernameHint = t(
     "Use 3–32 letters (A–Z), numbers, underscores or hyphens. Start with a letter or number.",
     "३–३२ वटा अङ्ग्रेजी अक्षर, अङ्क, _ वा - राख्नुहोस्। अक्षर वा अङ्कबाट सुरु गर्नुहोस्।",
@@ -64,7 +68,9 @@ function Login({ next, back, demo }: Destination & { back: string; demo: boolean
         ...(register && { language: ne ? "ne" : "en" }),
       });
       if (!user)
-        throw new Error(t("Couldn’t sign in. Try again.", "साइन इन हुन सकेन। फेरि प्रयास गर्नुहोस्।"));
+        throw new Error(
+          t("Couldn’t sign in. Try again.", "साइन इन हुन सकेन। फेरि प्रयास गर्नुहोस्।"),
+        );
       window.location.replace(
         user.role === "admin" ? "/admin" : next === "/admin" ? "/saved" : next,
       );
@@ -121,7 +127,10 @@ function Login({ next, back, demo }: Destination & { back: string; demo: boolean
           onSubmit={(event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
-            authenticate(String(data.get("username")).trim(), String(data.get("password")));
+            const username = data.get("username");
+            const password = data.get("password");
+            if (typeof username === "string" && typeof password === "string")
+              authenticate(username.trim(), password);
           }}
         >
           <fieldset className="grid gap-4" disabled={busy}>

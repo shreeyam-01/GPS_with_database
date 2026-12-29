@@ -130,7 +130,7 @@ export function createSender(
         accepted(Date.now());
         status("accepted");
       } else if (response.status === 422) {
-        const { code } = await response.json();
+        const { code } = (await response.json()) as { code?: string };
         if (!visible()) return;
         if (code === "accuracy" || code === "jump") {
           course = undefined;

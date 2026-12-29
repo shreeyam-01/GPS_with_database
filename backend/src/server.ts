@@ -137,8 +137,14 @@ export async function start(
       }
       finish(code);
     };
-    process.on("SIGINT", shutdown);
-    process.on("SIGTERM", shutdown);
+    const onSignal = () => {
+      void shutdown().catch(() => {
+        console.error("Server cleanup failed.");
+        finish(1);
+      });
+    };
+    process.on("SIGINT", onSignal);
+    process.on("SIGTERM", onSignal);
     const mode = config.demo
       ? `demo · ${units.length} simulated vehicle${units.length === 1 ? "" : "s"}`
       : config.practice

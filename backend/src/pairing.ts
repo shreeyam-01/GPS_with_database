@@ -100,9 +100,11 @@ export class Pairing {
       .transaction(() => {
         const codeHash = digest(code);
         const row = this.db
-          .query<Assigned, [string, number]>(`${assigned}
+          .query<Assigned, [string, number]>(
+            `${assigned}
         AND EXISTS (SELECT 1 FROM temp.sender_codes c WHERE c.device_id=d.id
-          AND c.revision=d.revision AND c.code_hash=? AND c.expires_at>?)`)
+          AND c.revision=d.revision AND c.code_hash=? AND c.expires_at>?)`,
+          )
           .get(codeHash, now);
         if (!row) {
           this.failures.push(now);

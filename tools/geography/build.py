@@ -10,14 +10,14 @@ from collections import defaultdict
 from math import atan2, degrees, hypot
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 import osmium
 import shapely as geo
 
-from check import BOUNDS, check
-
-SOURCE_SHA256 = "c90d8c81a7c0b57a7220799fddcd4b90f6c0597c13034b9f2eb5653353aa7bd0"
+SNAPSHOT = json.loads(Path(__file__).with_name("snapshot.json").read_text())
+BOUNDS = SNAPSHOT["bounds"]
 BOX = geo.box(*BOUNDS)
 # Use city detail in both the Valley and the Banepa–Panauti–Dhulikhel area.
 CORE = geo.MultiPolygon([geo.box(85.23, 27.615, 85.46, 27.79),
@@ -370,11 +370,13 @@ if __name__ == "__main__":
         raise SystemExit("Usage: uv run tools/geography/build.py nepal-260101.osm.pbf")
     source = Path(sys.argv[1])
     with source.open("rb") as file:
-        if hashlib.file_digest(file, "sha256").hexdigest() != SOURCE_SHA256:
+        if hashlib.file_digest(file, "sha256").hexdigest() != SNAPSHOT["sha256"]:
             raise SystemExit("Expected the 2026-01-01 Geofabrik Nepal extract")
     data = build(list(features(source)))
     base, detail = [(json.dumps(d, separators=(",", ":")) + "\n").encode() for d in data]
-    check(base, detail)
+    # Validate both layers before replacing the last good pair.
+    subprocess.run(["bun", Path(__file__).with_name("check.ts"), "--layers"],
+                   input=base + detail, check=True)
     OUTPUT.mkdir(parents=True, exist_ok=True)
     (OUTPUT / "valley.json").write_bytes(base)
     (OUTPUT / "streets.json").write_bytes(detail)

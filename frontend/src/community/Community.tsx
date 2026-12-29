@@ -71,7 +71,10 @@ function Contribute() {
     via: t("Koteshwor, Bhaktapur", "कोटेश्वर, भक्तपुर"),
     route: t("B1 or Ratna Park – Bhaktapur", "B1 वा रत्नपार्क – भक्तपुर"),
     stop: t("New Baneshwor", "नयाँ बानेश्वर"),
-    location: t("East bay by the shelter, towards Tinkune", "तीनकुनेतर्फ, प्रतीक्षालय छेउको पूर्वी बिसौनी"),
+    location: t(
+      "East bay by the shelter, towards Tinkune",
+      "तीनकुनेतर्फ, प्रतीक्षालय छेउको पूर्वी बिसौनी",
+    ),
     change: t("Now stops at Buddhanagar", "अब बुद्धनगरमा पनि रोकिन्छ"),
     intervalMinutes: t("15", "१५"),
     period: t("Weekday mornings", "कार्यालय खुल्ने दिन बिहान"),
@@ -84,7 +87,8 @@ function Contribute() {
     const values = new FormData(form);
     const body: Record<string, string | number> = { kind };
     for (const field of inputs[kind]) {
-      const raw = String(values.get(field) ?? "").trim();
+      const input = values.get(field);
+      const raw = typeof input === "string" ? input.trim() : "";
       if (!raw && optional[kind].includes(field)) continue;
       if (field === "intervalMinutes") {
         const minutes = raw.replace(/[०-९]/g, (n) => String(n.charCodeAt(0) - 0x966));
@@ -125,7 +129,11 @@ function Contribute() {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(12_000),
       });
-      if (result.status === 202 && (await result.json()).received) setStatus("sent");
+      if (
+        result.status === 202 &&
+        ((await result.json()) as { received?: boolean }).received === true
+      )
+        setStatus("sent");
       else if (result.status === 429) setStatus("limit");
       else setStatus(result.status === 422 ? "invalid" : "error");
     } catch {
@@ -232,7 +240,10 @@ function Contribute() {
                 {invalid === field && (
                   <p ref={showFeedback} id="field-error" role="alert">
                     {minutes
-                      ? t("Enter a whole number from 1 to 360.", "१ देखि ३६० सम्मको पूर्ण अङ्क लेख्नुहोस्।")
+                      ? t(
+                          "Enter a whole number from 1 to 360.",
+                          "१ देखि ३६० सम्मको पूर्ण अङ्क लेख्नुहोस्।",
+                        )
                       : t("Use words or numbers here.", "यहाँ शब्द वा अङ्क लेख्नुहोस्।")}
                   </p>
                 )}

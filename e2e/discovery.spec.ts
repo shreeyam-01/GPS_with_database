@@ -1677,7 +1677,9 @@ for (const language of ["en", "ne"]) {
       release();
     }
     // The vehicle card mounts in the background with an up-to-date report.
-    const boarding = panel(page).getByText(ne ? "चढ्ने बिसौनी नयाँ बानेश्वर" : "Board at New Baneshwor");
+    const boarding = panel(page).getByText(
+      ne ? "चढ्ने बिसौनी नयाँ बानेश्वर" : "Board at New Baneshwor",
+    );
     await renderReport(page, boarding);
     await setVisible(page, true);
     await page.clock.runFor(250);

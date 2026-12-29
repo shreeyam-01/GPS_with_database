@@ -502,7 +502,9 @@ export function LineDetails({
             {toggleMotion && !stale && !vehicle.offRoute && (
               <button type="button" className="quiet" onClick={toggleMotion}>
                 {animate ? <Pause /> : <Play />}
-                {animate ? t("Pause motion", "चाल रोक्नुहोस्") : t("Resume motion", "चाल देखाउनुहोस्")}
+                {animate
+                  ? t("Pause motion", "चाल रोक्नुहोस्")
+                  : t("Resume motion", "चाल देखाउनुहोस्")}
               </button>
             )}
             {feed.online && vehicle.suggestionBox && (

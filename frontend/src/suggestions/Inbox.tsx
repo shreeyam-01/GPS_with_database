@@ -4,6 +4,7 @@ import { EyeOff, MailOpen, RefreshCw, Trash2, Inbox as Tray } from "lucide-react
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Page } from "../account/Page";
 import { reveal, showFeedback } from "../focus";
+import { privateRequest } from "../private-api";
 import { useLanguage } from "../rider/language";
 import { enrol, readingKey } from "./keys";
 import { unseal } from "./notes";
@@ -16,22 +17,16 @@ async function inbox<T>(
   body?: object,
   signal?: AbortSignal,
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(12_000);
-  const response = await fetch(`/api/inbox/${path}`, {
+  const response = await privateRequest(`inbox/${path}`, {
     method,
-    credentials: "same-origin",
-    mode: "same-origin",
-    redirect: "error",
-    cache: "no-store",
-    referrerPolicy: "origin",
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    signal,
     headers: { "X-Aayo-User": username, ...(body && { "Content-Type": "application/json" }) },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (response.status === 401) window.location.replace("/login?next=%2Finbox");
   if (response.status === 403) window.location.replace("/inbox");
   if (!response.ok) throw new Error("Check account and connection.");
-  return response.json();
+  return response.json() as Promise<T>;
 }
 const secondary = "account-link border border-line";
 
@@ -243,7 +238,9 @@ function Invitation({
   return (
     <fieldset disabled={busy} className="grid gap-3">
       <legend className="mb-2 font-semibold">
-        {waiting ? t("Invitation", "निमन्त्रणा") : t("Receiving suggestions", "सुझाव प्राप्त हुँदैछ")}
+        {waiting
+          ? t("Invitation", "निमन्त्रणा")
+          : t("Receiving suggestions", "सुझाव प्राप्त हुँदैछ")}
       </legend>
       <Vehicle link={link} />
       {waiting ? (
@@ -404,7 +401,9 @@ function Reading({ username }: { username: string }) {
       ) : !notes ? (
         <p role="status">{t("Opening notes…", "सुझाव खोलिँदै छ…")}</p>
       ) : (
-        notes.length === 0 && <p role="status">{t("No suggestions here.", "यहाँ कुनै सुझाव छैन।")}</p>
+        notes.length === 0 && (
+          <p role="status">{t("No suggestions here.", "यहाँ कुनै सुझाव छैन।")}</p>
+        )
       )}
       {notes?.map((note, index) => (
         <article key={note.id} className="grid gap-3 rounded-2xl bg-soft p-4 print:hidden">

@@ -5,6 +5,7 @@
 """Trace illustrative corridors on the Geofabrik Nepal extract. See docs/network.md."""
 
 import csv
+import hashlib
 import json
 import math
 import sys
@@ -153,4 +154,8 @@ export const routes: Route[] = [""")
 
 
 if __name__ == '__main__':
+    snapshot = json.loads((HERE.parent / 'geography/snapshot.json').read_text())
+    with open(sys.argv[1], 'rb') as source:
+        if hashlib.file_digest(source, 'sha256').hexdigest() != snapshot['sha256']:
+            raise SystemExit('Expected the 2026-01-01 Geofabrik Nepal extract')
     build(roads(sys.argv[1]), list(transport_nodes(sys.argv[1])))

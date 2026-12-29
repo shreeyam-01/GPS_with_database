@@ -46,7 +46,7 @@ export function useFootpath(input?: Walk) {
     const timer = setTimeout(finish, 4500);
     try {
       worker = new Worker(new URL("./footpaths.ts", import.meta.url), { type: "module" });
-      worker.onmessage = ({ data }) => finish(data);
+      worker.onmessage = ({ data }: MessageEvent<Footpath | null>) => finish(data);
       worker.onerror = () => finish();
       worker.postMessage({ from: input.point, to: input.stop.point, urls: area(input) });
     } catch {

@@ -57,7 +57,10 @@ function BookmarkSync({ saved, known, readOnly }: Favorites) {
         <button type="button" onClick={copy}>
           {pending.length <= available
             ? t("Copy to my account", "मेरो खातामा राख्नुहोस्")
-            : t(`Copy first ${available} to my account`, `पहिलो ${available} मेरो खातामा राख्नुहोस्`)}
+            : t(
+                `Copy first ${available} to my account`,
+                `पहिलो ${available} मेरो खातामा राख्नुहोस्`,
+              )}
         </button>
       )}
     </div>

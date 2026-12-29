@@ -19,7 +19,7 @@ export function useRiderLocation(
   const [problem, setProblem] = useState<Problem>();
   const [locating, setLocating] = useState(false);
   const [nearby, setNearby] = useState<SearchFor>();
-  const request = useRef(0);
+  const request = useRef<symbol | null>(null);
   const previous = useRef(panelKey);
   useLayoutEffect(() => {
     if (previous.current !== panelKey) {
@@ -29,12 +29,12 @@ export function useRiderLocation(
       setNearby(undefined);
     }
     return () => {
-      request.current++;
+      request.current = null;
     };
   }, [panelKey]);
   useLayoutEffect(() => {
     if (modalOpen) {
-      request.current++;
+      request.current = null;
       setLocating(false);
     }
   }, [modalOpen]);
@@ -47,7 +47,8 @@ export function useRiderLocation(
       setProblem({ target, reason: "unavailable" });
       return;
     }
-    const id = ++request.current;
+    const id = Symbol();
+    request.current = id;
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {

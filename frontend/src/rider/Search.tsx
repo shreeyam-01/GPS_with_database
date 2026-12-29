@@ -353,7 +353,11 @@ export function Search({
         {saved.length > 0 && (
           <>
             <h2 className="section-label">{t("Saved stops", "सुरक्षित बिसौनीहरू")}</h2>
-            <Results items={saved} render={row} more={t("More saved stops", "थप सुरक्षित बिसौनी")} />
+            <Results
+              items={saved}
+              render={row}
+              more={t("More saved stops", "थप सुरक्षित बिसौनी")}
+            />
           </>
         )}
         {stops.length > 0 && (

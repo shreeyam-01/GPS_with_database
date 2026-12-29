@@ -14,11 +14,12 @@ function start(network: Network) {
   const index = indexNetwork(network);
   const { senders } = roadService(index, 530);
   const fixes = new Map<string, TrackedVehicle>();
-  const bins = new Map<number, Map<string, { metres: number; ms: number; samples: number }>>();
+  type Section = { metres: number; ms: number; samples: number };
+  const bins = new Map<number, Map<string, Section>>();
   function advance(now: number) {
     const bucket = Math.floor(now / 300000);
     for (const k of bins.keys()) if (k < bucket - 1) bins.delete(k);
-    const bin = bins.get(bucket) ?? new Map();
+    const bin = bins.get(bucket) ?? new Map<string, Section>();
     bins.set(bucket, bin);
     for (const unit of senders) {
       if (!unit.reading || unit.skip?.(now)) continue;
@@ -56,7 +57,7 @@ function start(network: Network) {
       last += 10000;
       advance(last);
     }
-    const sums = new Map<string, { metres: number; ms: number; samples: number }>();
+    const sums = new Map<string, Section>();
     for (const bin of bins.values())
       for (const [key, row] of bin) {
         const sum = sums.get(key) ?? { metres: 0, ms: 0, samples: 0 };

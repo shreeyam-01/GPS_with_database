@@ -349,38 +349,34 @@ insufficient to confirm boarding.
 Use a **private test deployment** with a disposable assigned device and a
 trusted HTTPS certificate. This posts a synthetic Ratna Park reading stamped
 with the current UTC time. Replace the hostname and device ID first. Run in
-an interactive terminal with Python 3; enter the token only at the hidden
-prompt. The example aborts if hidden input is unavailable.
-It uses the default token-only configuration. For mutual TLS, use the
-GPS hostname and pass a verified client context to `HTTPSConnection`:
-create it with `ssl.create_default_context()`, load the device chain and
-key with `context.load_cert_chain(...)` and pass `context=context`.
+an interactive Bash terminal with Bun 1.5.0. The subshell disables tracing
+and reads the token silently from the terminal. Bun receives it on standard
+input. For mutual TLS use the GPS hostname and add `tls: { cert:
+Bun.file("device.crt"), key: Bun.file("device.key") }` to the fetch options.
 
 ```sh
-python3 -I -B - <<'PY'
-import datetime, getpass, http.client, json, re, warnings
-
-host = "transit.example"
-device = "gps-21"
-warnings.simplefilter("error", getpass.GetPassWarning)
-token = getpass.getpass("Test device token: ")
-if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
-    raise SystemExit("Check the device token.")
-fix = dict(deviceId=device, latitude=27.70615, longitude=85.31622,
-           speedKmph=17, headingDegrees=175,
-           recordedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds"))
-conn = http.client.HTTPSConnection(host, timeout=8)
-try:
-    conn.request("POST", "/api/telemetry", json.dumps(fix), {
-        "Authorization": "Bearer " + token, "Content-Type": "application/json"})
-    response = conn.getresponse()
-    print("HTTP", response.status)
-    if response.status == 202:
-        status = json.load(response)["status"]
-        print(status if status in ("accepted", "duplicate") else "Unexpected status")
-finally:
-    conn.close()
-PY
+(
+  set +x
+  unset token
+  IFS= read -rs -p 'Test device token: ' token </dev/tty || exit 1
+  printf '\n'
+  printf '%s' "$token" | bun --no-env-file -e '
+    const token = await Bun.stdin.text();
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error("Check the device token.");
+    const fix = { deviceId: "gps-21", latitude: 27.70615, longitude: 85.31622,
+      speedKmph: 17, headingDegrees: 175, recordedAt: new Date().toISOString() };
+    const response = await fetch("https://transit.example/api/telemetry", {
+      method: "POST", body: JSON.stringify(fix), redirect: "error", proxy: false,
+      signal: AbortSignal.timeout(8000), verbose: false,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
+    });
+    console.log("HTTP", response.status);
+    if (response.status === 202) {
+      const { status } = await response.json();
+      console.log(["accepted", "duplicate"].includes(status) ? status : "Unexpected status");
+    }
+  '
+)
 ```
 
 ### Delivery and retries
@@ -496,7 +492,7 @@ server ends a stream after 45 seconds of inactivity. After a radio gap
 reconnect using the same trust policy. Never switch off TLS or try a
 hardware token on the public site after a refusal. The [compiled staging
 worker](service.md#standalone-gps-worker) and [independent Python
-client](../tools/mtls-smoke.py) exercise the two RPCs.
+client](../tools/grpc-interop.py) exercise the two RPCs.
 
 **For a dedicated Go tracker:** with grpc-go v1.85.0, the following
 options on `grpc.NewClient` reduced [traffic and client memory](capacity.md#flow-control-on-a-dedicated-tracker).

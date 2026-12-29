@@ -32,6 +32,7 @@ jobs:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: bun run check
+      - run: bun run check:aot
       - name: Check the map, transit catalogue and published benchmark charts
         run: bun run check:data
       - run: bun run test:unit
@@ -90,53 +91,24 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.5.0
-      - name: Extract the source archive that ships with the demo
-        shell: pwsh
-        run: |
-          git archive --format=zip --prefix=Aayo/ -o "$env:RUNNER_TEMP/source.zip" HEAD
-          if ($LASTEXITCODE) { throw 'Could not archive source' }
-          Expand-Archive "$env:RUNNER_TEMP/source.zip" -DestinationPath "$env:RUNNER_TEMP/source"
+      - name: Extract and verify the source archive that ships with the demo
+        run: bun tools/source-archive.ts "$env:RUNNER_TEMP"
       - run: bun install --frozen-lockfile
         working-directory: ${{ runner.temp }}/source/Aayo
       - run: bun run check
         working-directory: ${{ runner.temp }}/source/Aayo
       - name: Build the standalone demo twice on the same runner
-        shell: pwsh
         working-directory: ${{ runner.temp }}/source/Aayo
-        run: |
-          bun run build:portable
-          if ($LASTEXITCODE) { throw 'First portable build failed' }
-          $first = (Get-FileHash dist/Aayo-Demo.exe).Hash
-          bun run build:portable
-          if ($LASTEXITCODE) { throw 'Second portable build failed' }
-          if ((Get-FileHash dist/Aayo-Demo.exe).Hash -ne $first) {
-            throw 'Rebuilding the same demo changed the executable'
-          }
-          "Both Windows builds matched: $first"
+        run: bun tools/portable-release.ts --rebuild
       - run: bun run smoke:portable --browser
         working-directory: ${{ runner.temp }}/source/Aayo
-      - name: Collect the tested executable, source and notices
-        shell: pwsh
+      - name: Package and verify the tested executable, source and notices
         working-directory: ${{ runner.temp }}/source/Aayo
-        run: |
-          New-Item -ItemType Directory -Path dist/review | Out-Null
-          Copy-Item dist/Aayo-Demo.exe dist/review/
-          Copy-Item docs/windows.md dist/review/START-HERE.txt
-          Copy-Item LICENSE dist/review/Aayo-LICENSE.txt
-          Copy-Item frontend/dist/licenses.txt dist/review/
-          Copy-Item backend/node_modules/hono/LICENSE dist/review/Hono-LICENSE.txt
-          Copy-Item backend/node_modules/zod/LICENSE dist/review/Zod-LICENSE.txt
-          Invoke-WebRequest https://raw.githubusercontent.com/oven-sh/bun/bun-v1.5.0/LICENSE.md -OutFile dist/review/Bun-LICENSE.md
-          if ((Get-FileHash dist/review/Bun-LICENSE.md).Hash -ne '16f24303cf09bbea532339982d76693e126fc8baa86238279419fa86926eb1ff') {
-            throw 'Unexpected Bun notices'
-          }
-          Copy-Item "$env:RUNNER_TEMP/source.zip" dist/review/
-          $sha = (Get-FileHash dist/review/Aayo-Demo.exe).Hash
-          "$sha  Aayo-Demo.exe" | Tee-Object -FilePath dist/review/SHA256.txt
+        run: bun tools/portable-release.ts "$env:RUNNER_TEMP/source.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         with:
-          name: Aayo-Windows-x64
-          path: ${{ runner.temp }}/source/Aayo/dist/review/
+          archive: false
+          path: ${{ runner.temp }}/source/Aayo/dist/Aayo-Windows-x64.zip
           if-no-files-found: error
           retention-days: 14

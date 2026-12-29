@@ -1,2 +1,2 @@
-# Match Biome and keep the packaged source identical on Windows and Linux.
+# Keep the packaged source identical on Windows and Linux.
 * text=auto eol=lf

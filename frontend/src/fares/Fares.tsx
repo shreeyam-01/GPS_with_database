@@ -217,7 +217,9 @@ export default function Fares() {
             <a href="tel:103">{t("Traffic control: 103", "ट्राफिक कन्ट्रोल: १०३")}</a>
           </div>
         </section>
-        <small>{t("Sources checked 22 December 2026", "स्रोत जाँचिएको मिति: २२ डिसेम्बर २०२६")}</small>
+        <small>
+          {t("Sources checked 22 December 2026", "स्रोत जाँचिएको मिति: २२ डिसेम्बर २०२६")}
+        </small>
         <button type="button" className="fare-top" onClick={() => jumpTo("fare-title")}>
           <ArrowUp /> {t("Back to top", "माथि जानुहोस्")}
         </button>

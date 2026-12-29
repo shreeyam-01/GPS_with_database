@@ -153,7 +153,7 @@ async function benchmark(dir: string) {
   const deadline = setTimeout(() => controller.abort(new Error("Startup timed out")), 15000);
   process.once("SIGINT", interrupt);
   process.once("SIGTERM", interrupt);
-  child.exited.then((code) => controller.abort(new Error(`Server exited (${code})`)));
+  void child.exited.then((code) => controller.abort(new Error(`Server exited (${code})`)));
   try {
     const ready = async () => {
       const decoder = new TextDecoder();
@@ -167,7 +167,12 @@ async function benchmark(dir: string) {
     await Promise.race([
       ready(),
       new Promise<never>((_, reject) =>
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+        signal.addEventListener(
+          "abort",
+          () =>
+            reject(signal.reason instanceof Error ? signal.reason : new Error("Benchmark aborted")),
+          { once: true },
+        ),
       ),
     ]);
     const initial = await readFleet(origin, signal);

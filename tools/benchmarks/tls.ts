@@ -14,7 +14,7 @@ export type Endpoint = {
 };
 
 const host = "127.0.0.1";
-const reserve = () => Bun.serve({ hostname: host, port: 0, fetch: () => new Response() });
+export const reserve = () => Bun.serve({ hostname: host, port: 0, fetch: () => new Response() });
 
 export async function gpsPorts() {
   const json = reserve();
@@ -24,7 +24,11 @@ export async function gpsPorts() {
   return ports;
 }
 
-function certificate(dir: string, name: "loopback" | "gateway" | "direct", extension: string) {
+export function certificate(
+  dir: string,
+  name: "loopback" | "gateway" | "direct" | "renewed" | "untrusted" | "worker",
+  extension: string,
+) {
   const cert = join(dir, `${name}.crt`);
   const key = join(dir, `${name}.key`);
   const generated = Bun.spawnSync(
@@ -41,6 +45,9 @@ function certificate(dir: string, name: "loopback" | "gateway" | "direct", exten
       "1",
       "-subj",
       `/CN=${name}`,
+      ...(name === "worker"
+        ? ["-CA", join(dir, "gateway.crt"), "-CAkey", join(dir, "gateway.key")]
+        : []),
       "-addext",
       extension,
       "-keyout",
@@ -48,7 +55,7 @@ function certificate(dir: string, name: "loopback" | "gateway" | "direct", exten
       "-out",
       cert,
     ],
-    { stdout: "ignore", stderr: "ignore" },
+    { stdout: "ignore", stderr: "ignore", timeout: 10_000 },
   );
   check(generated.success, "OpenSSL failed to issue the temporary certificate.");
   return { cert: readFileSync(cert, "utf8"), key };
@@ -58,7 +65,7 @@ export function directCertificate(dir: string) {
   return certificate(dir, "direct", `subjectAltName=IP:${host}`).cert;
 }
 
-async function stopProxy(p: Pick<Bun.Subprocess, "kill" | "exited">) {
+export async function stopProxy(p: Pick<Bun.Subprocess, "kill" | "exited">) {
   p.kill("SIGTERM");
   const stop = setTimeout(() => p.kill("SIGKILL"), 4000);
   await p.exited;
@@ -104,6 +111,57 @@ export async function withAssets(
   }
 }
 
+export function caddyProxy(
+  dir: string,
+  upstream: string,
+  origin?: string,
+  gps?: { ingest: string; json: number; rpc?: number },
+) {
+  const caddy = process.env.AAYO_TEST_CADDY ?? Bun.which("caddy");
+  check(caddy, "This HTTPS profile requires caddy on PATH.");
+  let config = "{\n admin off\n persist_config off\n auto_https off\n}\n";
+  if (origin) {
+    const site = readFileSync("deploy/Caddyfile", "utf8")
+      .replace(
+        "transit.example.org {",
+        `${origin} {\n bind ${host}\n tls loopback.crt loopback.key`,
+      )
+      .replace("127.0.0.1:3000", new URL(upstream).host);
+    check(
+      site.includes(`bind ${host}`) &&
+        !site.includes("example.org") &&
+        site.includes(`reverse_proxy ${new URL(upstream).host}`),
+      "Expected the loopback proxy template.",
+    );
+    config += site;
+  }
+  if (gps) {
+    const rpc = gps.rpc ? readFileSync("deploy/Caddyfile.grpc", "utf8") : "";
+    const gpsSite = readFileSync("deploy/Caddyfile.gps", "utf8")
+      .replace("gps.example.org {", `${gps.ingest} {\n bind ${host}`)
+      .replace("tls {", "tls loopback.crt loopback.key {")
+      .replace("/etc/caddy/fleet-ca.pem", "gateway.crt")
+      .replace("# import Caddyfile.grpc", rpc)
+      .replaceAll(`${host}:3001`, `${host}:${gps.json}`)
+      .replaceAll(`${host}:3002`, `${host}:${gps.rpc}`);
+    check(
+      gpsSite.includes(`bind ${host}`) &&
+        !gpsSite.includes("example.org") &&
+        gpsSite.includes("require_and_verify") &&
+        (gps.rpc ? gpsSite.includes(`h2c://${host}:${gps.rpc}`) : !gpsSite.includes("h2c://")),
+      "Expected the private GPS proxy template.",
+    );
+    config += `\n${gpsSite}`;
+  }
+  return Bun.spawn([caddy, "run", "--config", "-", "--adapter", "caddyfile"], {
+    cwd: dir,
+    env: { HOME: dir, XDG_DATA_HOME: dir, XDG_CONFIG_HOME: dir, GOMAXPROCS: "4" },
+    stdin: new TextEncoder().encode(config),
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+}
+
 /** Exercise the deployment proxy without a DNS lookup, public listener,
  * installed trust root or production key. Only this client trusts the
  * one-off certificate. Caddy keeps its state in the disposable run folder. */
@@ -116,7 +174,6 @@ export async function withProxy(
 ) {
   const direct = typeof rider === "object";
   if (direct && !gps) return run({ origin: upstream, ca: rider.ca });
-  const caddy = process.env.AAYO_TEST_CADDY;
   const socket = reserve();
   const origin = direct ? upstream : `https://${host}:${socket.port}`;
   const fleet = gps ? reserve() : undefined;
@@ -134,48 +191,13 @@ export async function withProxy(
     };
     unlinkSync(client.key);
   }
-  function startCaddy() {
-    check(caddy, "This HTTPS profile requires caddy on PATH.");
-    let config = "{\n admin off\n persist_config off\n auto_https off\n}\n";
-    if (rider === "caddy") {
-      const site = readFileSync("deploy/Caddyfile", "utf8")
-        .replace(
-          "transit.example.org {",
-          `${origin} {\n bind ${host}\n tls loopback.crt loopback.key`,
-        )
-        .replace("127.0.0.1:3000", new URL(upstream).host);
-      check(
-        site.includes(`bind ${host}`) && site.includes(`reverse_proxy ${new URL(upstream).host}`),
-        "Expected the loopback proxy template.",
-      );
-      config += site;
-    }
-    if (gps) {
-      const rpc = readFileSync("deploy/Caddyfile.grpc", "utf8");
-      const gpsSite = readFileSync("deploy/Caddyfile.gps", "utf8")
-        .replace("gps.example.org {", `${privateOrigin} {\n bind ${host}`)
-        .replace("tls {", "tls loopback.crt loopback.key {")
-        .replace("/etc/caddy/fleet-ca.pem", "gateway.crt")
-        .replace("# import Caddyfile.grpc", rpc)
-        .replaceAll(`${host}:3001`, `${host}:${gps.json}`)
-        .replaceAll(`${host}:3002`, `${host}:${gps.rpc}`);
-      check(
-        gpsSite.includes(`bind ${host}`) &&
-          !gpsSite.includes("example.org") &&
-          gpsSite.includes("require_and_verify") &&
-          gpsSite.includes(`h2c://${host}:${gps.rpc}`),
-        "Expected the private GPS proxy template.",
-      );
-      config += `\n${gpsSite}`;
-    }
-    return Bun.spawn([caddy, "run", "--config", "-", "--adapter", "caddyfile"], {
-      cwd: dir,
-      env: { HOME: dir, XDG_DATA_HOME: dir, XDG_CONFIG_HOME: dir, GOMAXPROCS: "4" },
-      stdin: new TextEncoder().encode(config),
-      stdout: "ignore",
-      stderr: "ignore",
-    });
-  }
+  const startCaddy = () =>
+    caddyProxy(
+      dir,
+      upstream,
+      rider === "caddy" ? origin : undefined,
+      gps && { ...gps, ingest: privateOrigin },
+    );
   // Save the reserved port before stop() clears it. One nginx process can
   // own both listeners; only the split configuration starts a second proxy.
   const single = rider === "nginx-only";

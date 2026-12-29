@@ -14,9 +14,7 @@ import sys
 
 import osmium
 
-from check import BOUNDS
-
-SOURCE = "c90d8c81a7c0b57a7220799fddcd4b90f6c0597c13034b9f2eb5653353aa7bd0"
+SNAPSHOT = json.loads(Path(__file__).with_name("snapshot.json").read_text())
 ROADS = set("residential living_street service unclassified pedestrian footway steps path tertiary secondary primary".split())
 YES = {"yes", "designated", "permissive", "official"}
 OUT = Path(__file__).resolve().parents[2] / "frontend/walking.json"
@@ -30,12 +28,12 @@ def allowed(tags):
 
 def graph(source):
     with open(source, "rb") as handle:
-        if hashlib.file_digest(handle, "sha256").hexdigest() != SOURCE:
+        if hashlib.file_digest(handle, "sha256").hexdigest() != SNAPSHOT["sha256"]:
             raise ValueError("Unexpected OSM snapshot")
     blocked = set()
     ids = {}
     tiles = defaultdict(list)
-    west, south, east, north = BOUNDS
+    west, south, east, north = SNAPSHOT["bounds"]
     # Preserve shared node identity, including across tile boundaries. A
     # geometric crossing (e.g. a bridge) does not establish connectivity.
     stream = osmium.FileProcessor(source, osmium.osm.NODE | osmium.osm.WAY).with_locations()

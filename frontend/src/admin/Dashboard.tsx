@@ -47,7 +47,12 @@ import { type Edit, Editor } from "./Editor";
 import { Routes, type RouteVisit } from "./Routes";
 import { SuggestionSetup } from "./SuggestionSetup";
 
-type Props = { network: Network; fleet: Fleet; refresh: () => void; onExpired: () => void };
+type Props = {
+  network: Network;
+  fleet: Fleet;
+  refresh: () => Promise<unknown>;
+  onExpired: () => void;
+};
 type View = "Vehicles" | "Devices" | "Routes" | "Events";
 type Notice = { message: string; id?: string; error?: boolean };
 type FleetRow = {
@@ -809,7 +814,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
         <SuggestionSetup
           vehicle={suggestions}
           close={() => {
-            refresh();
+            void refresh();
             setSuggestions(undefined);
           }}
           refresh={refresh}
@@ -824,7 +829,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
           onExpired={onExpired}
           onConflict={() => {
             setEdit(undefined);
-            refresh();
+            void refresh();
           }}
           close={() => setEdit(undefined)}
           saved={(message, created) => {
@@ -835,7 +840,7 @@ export function Dashboard({ network, fleet, refresh, onExpired }: Props) {
             }
             const existing = edit.kind === "vehicle" ? edit.vehicle : edit.device;
             setNotice({ message, id: created ?? existing?.id });
-            refresh();
+            void refresh();
           }}
           refresh={refresh}
         />

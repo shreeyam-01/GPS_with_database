@@ -18,7 +18,8 @@ export function riderProxy(
   dir: string,
   origin: string,
   upstream: string,
-  gps?: { port: number; json: number; rpc: number },
+  gps?: { port: number; json: number; rpc?: number },
+  rehearse = false,
 ) {
   const address = new URL(origin);
   const target = new URL(upstream);
@@ -33,9 +34,9 @@ export function riderProxy(
     .replace("listen 443 ssl", `listen ${address.host} ssl`)
     .replaceAll("transit.example.org", address.hostname)
     .replace("127.0.0.1:3000", target.host)
-    .replace("/etc/nginx/aayo/fullchain.pem", "loopback.crt")
-    .replace("/etc/nginx/aayo/privkey.pem", "loopback.key")
-    .replace("/var/log/nginx/aayo.log", "/dev/null");
+    .replace("/etc/nginx/aayo/fullchain.pem", rehearse ? "rider.crt" : "loopback.crt")
+    .replace("/etc/nginx/aayo/privkey.pem", rehearse ? "rider.key" : "loopback.key")
+    .replace("/var/log/nginx/aayo.log", rehearse ? "access.log" : "/dev/null");
   check(
     site.match(/\blisten\s/g)?.length === 1 &&
       site.includes(`listen ${address.host} ssl`) &&
@@ -45,7 +46,7 @@ export function riderProxy(
       !site.includes("/var/log/"),
     "Expected the loopback nginx template.",
   );
-  if (count) {
+  if (count && !rehearse) {
     const log = "access_log /dev/null aayo_timing;";
     check(site.includes(log), "Missing nginx timing log.");
     site = [
@@ -55,10 +56,12 @@ export function riderProxy(
     ].join("\n");
   }
   if (gps) {
-    const rpc = readFileSync("deploy/nginx.grpc.conf", "utf8").replace(
-      "127.0.0.1:3002",
-      `127.0.0.1:${gps.rpc}`,
-    );
+    const rpc = gps.rpc
+      ? readFileSync("deploy/nginx.grpc.conf", "utf8").replace(
+          "127.0.0.1:3002",
+          `127.0.0.1:${gps.rpc}`,
+        )
+      : "";
     const fleet = readFileSync("deploy/nginx.gps.conf", "utf8")
       .replace("listen 8443 ssl", `listen 127.0.0.1:${gps.port} ssl`)
       .replaceAll("gps.example.org", "localhost")
@@ -71,7 +74,9 @@ export function riderProxy(
       fleet.match(/\blisten\s/g)?.length === 1 &&
         fleet.includes(`listen 127.0.0.1:${gps.port} ssl`) &&
         fleet.includes(`server 127.0.0.1:${gps.json};`) &&
-        fleet.includes(`grpc_pass grpc://127.0.0.1:${gps.rpc};`) &&
+        (gps.rpc
+          ? fleet.includes(`grpc_pass grpc://127.0.0.1:${gps.rpc};`)
+          : !fleet.includes("grpc_pass ")) &&
         fleet.includes("ssl_verify_client on;") &&
         !fleet.includes("example.org") &&
         !fleet.includes("/etc/nginx/"),
@@ -80,7 +85,7 @@ export function riderProxy(
     site += `\n${fleet}`;
   }
   // Each active grpc_pass stream also needs its own upstream socket.
-  return nginx(dir, site, gps ? 16384 : 1024);
+  return nginx(dir, site, gps && !rehearse ? 16384 : 1024, rehearse);
 }
 
 // Separate cache in front of the *paced* origin. Only the synthetic guest's
@@ -132,13 +137,28 @@ export function assetProxy(dir: string, port: number, origin: string, mode: Asse
   );
 }
 
-function nginx(dir: string, site: string, connections = 1024) {
-  const binary = process.env.AAYO_TEST_NGINX;
+function nginxCommand(dir: string) {
+  const binary = process.env.AAYO_TEST_NGINX ?? Bun.which("nginx");
   check(binary, "The --nginx and --nginx-only comparisons require nginx on PATH.");
+  return [binary, "-p", dir, "-c", "nginx.conf", "-e", "stderr"];
+}
+
+export function testNginx(dir: string) {
+  const result = Bun.spawnSync([...nginxCommand(dir), "-t"], {
+    cwd: dir,
+    env: { HOME: dir },
+    timeout: 5000,
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  check(result.success, "nginx configuration check failed.");
+}
+
+function nginx(dir: string, site: string, connections = 1024, rehearse = false) {
   writeFileSync(
     join(dir, "nginx.conf"),
     `daemon off;
-master_process off;
+${rehearse ? "worker_processes 1;" : "master_process off;"}
 pid nginx.pid;
 error_log stderr;
 events { worker_connections ${connections}; }
@@ -151,7 +171,8 @@ http {
 ${site}
 }`,
   );
-  return Bun.spawn([binary, "-p", dir, "-c", "nginx.conf", "-e", "stderr"], {
+  if (rehearse) testNginx(dir);
+  return Bun.spawn(nginxCommand(dir), {
     cwd: dir,
     env: { HOME: dir },
     stdout: "ignore",

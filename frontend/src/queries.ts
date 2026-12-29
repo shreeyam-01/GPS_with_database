@@ -38,7 +38,7 @@ async function previewPositions(signal: AbortSignal) {
     };
     signal.addEventListener("abort", fail, { once: true });
     current.onerror = fail;
-    current.onmessage = ({ data }) => {
+    current.onmessage = ({ data }: MessageEvent<Snapshot>) => {
       signal.removeEventListener("abort", fail);
       resolve(data);
     };
@@ -64,10 +64,10 @@ async function read<K extends keyof Data>(
   });
   if (!res.ok) throw new Error("Check your connection and try again.");
   if (key === "live") {
-    const snapshot = restoreFeed(await res.json(), previous);
+    const snapshot = restoreFeed((await res.json()) as Parameters<typeof restoreFeed>[0], previous);
     return { ...snapshot, cursor: feedCursor(res.headers) } as Data[K];
   }
-  return res.json();
+  return res.json() as Promise<Data[K]>;
 }
 
 export const sessionQuery = queryOptions({

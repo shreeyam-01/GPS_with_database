@@ -7,7 +7,7 @@
 
 1. Sign in to GitHub. Open [successful Verify Aayo runs](https://github.com/shreeyam-01/GPS_with_database/actions/workflows/verify.yml?query=is%3Asuccess)
    and choose the run for the branch and commit you want to try. Under
-   **Artifacts**, download **Aayo-Windows-x64**. Right-click the zip and
+   **Artifacts**, download **Aayo-Windows-x64.zip**. Right-click the zip and
    choose **Extract All**. Already have the extracted folder? Start at step 2.
 2. Double-click **Aayo-Demo.exe** on a 64-bit Intel or AMD Windows PC. No
    installer, Bun, database, GPS receiver or administrator account is needed.
@@ -217,8 +217,11 @@ The Windows USB driver, cable and physical phone still need a hands-on test.
 
 ## Verify or rebuild
 
-The workflow extracts the enclosed `source.zip`, builds the demo twice
-on one runner, checks that both files match and prints the SHA-256 of
+Git selects the committed sources for `source.zip`. The workflow uses
+`Bun.Archive` to extract them and check every file against the checkout.
+It builds the demo twice on one runner, checks that both files match,
+tests the demo in Edge, then creates and verifies the nine entries in
+`Aayo-Windows-x64.zip`. The build log prints the SHA-256 of
 `Aayo-Demo.exe`. Compare it with
 `Get-FileHash .\Aayo-Demo.exe` in PowerShell. Use the checksum from the run
 that produced your download. Artifacts expire after 14 days.

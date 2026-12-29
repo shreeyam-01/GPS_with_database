@@ -15,6 +15,16 @@ const defaults: Preferences = {
 };
 
 const unique = (items: string[]) => [...new Set(items)];
+const mode = z.enum(["all", "bus", "micro", "tempo", "minibus"]);
+// Old catalogues can have different IDs and account limits. Check the stored
+// shape first; normalize against today's catalogue only after parsing it.
+const stored = z.object({
+  saved: z.array(z.string()),
+  recent: z.array(z.string()),
+  language: accountLanguage,
+  homeStop: z.string().nullable(),
+  mode,
+});
 
 function catalogue(network: TransitIndex) {
   const hasStop = (id: string) => network.stops.has(id);
@@ -29,7 +39,7 @@ function catalogue(network: TransitIndex) {
     recent: z.array(stop).max(8).transform(unique),
     language: accountLanguage,
     homeStop: stop.nullable(),
-    mode: z.enum(["all", "bus", "micro", "tempo", "minibus"]).refine(hasMode),
+    mode: mode.refine(hasMode),
   });
   function normalize(p: Preferences): Preferences {
     return {
@@ -61,7 +71,9 @@ export function accounts(db: Database, network: TransitIndex) {
   function get(id: number): Account | null {
     const row = profile.get(id);
     if (!row) return null;
-    const preferences = row.preferences ? normalize(JSON.parse(row.preferences)) : defaults;
+    const preferences = row.preferences
+      ? normalize(stored.parse(JSON.parse(row.preferences)))
+      : defaults;
     return {
       username: row.username,
       role: row.username === "admin" ? "admin" : "user",

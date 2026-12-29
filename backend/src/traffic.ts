@@ -18,9 +18,11 @@ export function observe(
 ) {
   const reading = sectionReading(line, previous, next, elapsed);
   if (!reading) return;
-  db.query(`INSERT INTO traffic VALUES(?,?,?,?,?,?,?,1)
+  db.query(
+    `INSERT INTO traffic VALUES(?,?,?,?,?,?,?,1)
     ON CONFLICT DO UPDATE SET metres=metres+excluded.metres,
-    elapsed=elapsed+excluded.elapsed, samples=samples+1`).run(
+    elapsed=elapsed+excluded.elapsed, samples=samples+1`,
+  ).run(
     Math.floor(recorded / bin) * bin,
     network,
     line.route.id,
@@ -61,10 +63,12 @@ export function conditions(db: Database, network: string, now: number) {
   // Unary + excludes the history index for this text comparison. SQLite
   // otherwise scans 14 days in section order just to avoid a small GROUP BY.
   const rows = db
-    .query<Speed, [string, number, number]>(`
+    .query<Speed, [string, number, number]>(
+      `
     SELECT route,direction,section,SUM(metres)*3600/SUM(elapsed) AS speed FROM traffic
     WHERE +network=? AND bucket BETWEEN ? AND ?
-    GROUP BY route,direction,section HAVING SUM(samples)>=3 AND SUM(elapsed)>=30000`)
+    GROUP BY route,direction,section HAVING SUM(samples)>=3 AND SUM(elapsed)>=30000`,
+    )
     .all(network, current - bin, current);
   const speeds = new Map<string, Record<number, number>>();
   for (const row of rows) {

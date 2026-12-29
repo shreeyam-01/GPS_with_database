@@ -19,31 +19,35 @@ so the input stays fixed across builds. The browser needs only the resulting
 JSON. The build creates the road tiles locally. No third-party map service
 or API key is required.
 
-From the repository root, with `uv` and an existing extract:
+For routine checks, `bun tools/geography/check.ts` reads the checked-in JSON
+offline. To regenerate it, the Python scripts use osmium to decode the PBF
+and Shapely for geometry. [Route generation](network.md) also uses NetworkX.
+All three verify the same [source digest](../tools/geography/snapshot.json).
+Run from the repository root with `uv`, Bun 1.5.0 and an existing extract:
 
 ```sh
 uv run tools/geography/build.py .artifacts/routes/2026-12-20/nepal-260101.osm.pbf
 uv run tools/geography/walking.py .artifacts/routes/2026-12-20/nepal-260101.osm.pbf
-python3 tools/geography/check.py
+bun tools/geography/check.ts
 ```
 
 If needed, download the [exact PBF](https://download.geofabrik.de/asia/nepal/nepal-260101.osm.pbf)
 (~408 MB) and substitute its path above. The generator reads it without
 modification and verifies its SHA-256 before extracting features.
 
-The final command also works offline on the checked-in JSON with Python 3.12
-and the standard library. It checks the schema, bounds, path lengths, polygon
+The [validator](../tools/geography/check.ts) checks the schema, bounds, path lengths, polygon
 closure, named roads, selected landmark and town positions, nearby road
 coverage and size budgets. The base must fit 3,500,000 bytes raw and 650,000
 bytes gzip; detail must fit 1,000,000 bytes gzip.
 
-Linux, Python 3.12 and pinned wheels (GEOS 3.13.1), gzip level 9:
+Linux, pinned generator wheels (GEOS 3.13.1). Both compressors use level 9;
+the SHA-256 identifies the uncompressed JSON.
 
-| Asset | Raw bytes | Gzip bytes | SHA-256 |
-| --- | ---: | ---: | --- |
-| `valley.json` | 2,631,149 | 641,138 | `2d821170e5d5bd7fef25a7958a17cfd5b51bbca1d00563e87ed3d87fe4e58388` |
-| `streets.json` | 2,826,796 | 688,293 | `b4c2345a591ce973cfc543b6271de0c16c7faaf726a5bc52321724c67bd7a6a9` |
-| `walking.json` | 5,169,914 | 1,665,230 | `8ef746769a2d8b9165209d62fc7dca3fc57ec8024ab07277ac34ed4993a8d4b2` |
+| Asset | Raw bytes | Bun 1.5 gzip | Earlier Python 3.12 gzip | SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| `valley.json` | 2,631,149 | 611,438 | 641,138 | `2d821170e5d5bd7fef25a7958a17cfd5b51bbca1d00563e87ed3d87fe4e58388` |
+| `streets.json` | 2,826,796 | 649,485 | 688,293 | `b4c2345a591ce973cfc543b6271de0c16c7faaf726a5bc52321724c67bd7a6a9` |
+| `walking.json` | 5,169,914 | 1,644,617 | 1,665,230 | `8ef746769a2d8b9165209d62fc7dca3fc57ec8024ab07277ac34ed4993a8d4b2` |
 
 ## Walking paths
 
@@ -54,7 +58,7 @@ nodes, and excludes driveways, fords, areas, explicit one-way pedestrian
 restrictions, `foot:conditional` and roads marked `sidewalk=no` or `separate`.
 The graph encodes 536,620 nodes and 548,816 edges across 88 tiles.
 The generator also assigns IDs to 20 isolated nodes that do not appear
-in a tile. `check.py` checks the encoded coordinates, node identity,
+in a tile. `check.ts` checks the encoded coordinates, node identity,
 edge placement and size budget for the entire graph.
 
 **Service information → Walking tiles** downloads `/walking.json`, an

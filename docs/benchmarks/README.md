@@ -3,6 +3,9 @@
 [Performance report](../performance.md) · [Chart index](#chart-index) ·
 [One-proxy data](single-proxy.csv) · [Earlier trials](trials.csv) · [Reproduction guide](../performance.md#repeat-the-measurements)
 
+[29 December recheck](../performance.md#bun-toolchain-recheck) · [35 additional runs](bun-tools.csv).
+The tables and charts below preserve the 26–27 December results.
+
 **How could Aayo serve 170,000 rider feeds for a minute yet fail at 20,000?**
 The first test sent small updates over shared local connections. In the
 second, a fleet edit forced a full refresh while new guests downloaded
@@ -191,20 +194,21 @@ traffic across six matched trials. A restart still needs the full fleet.
 
 ## Add a comparison
 
-In [charts.py](../../tools/benchmarks/charts.py), copy a `compare()` call
+In [charts.ts](../../tools/benchmarks/charts.ts), copy a `compare()` call
 for grouped bars, `ramp()` for a load series or `latency()` for paired
 timings. Supply a unique filename stem, date, units and checked values.
 Link the test conditions here and describe the result in the image’s
 alt text. Regenerate the SVGs from the repository root:
 
 ```sh
-python3 tools/benchmarks/charts.py
-python3 tools/benchmarks/charts.py --check
+bun tools/benchmarks/charts.ts
+bun tools/benchmarks/charts.ts --check
 ```
 
-The script uses only the standard library. Historical values are in the
-script; [trials.csv](trials.csv) holds the second round of load measurements,
+The script runs with Bun alone. [Historical values](../../tools/benchmarks/history.ts)
+use the same [SVG renderer](../../tools/benchmarks/figure.ts).
+[trials.csv](trials.csv) holds the second round of load measurements,
 [single-proxy.csv](single-proxy.csv) covers the GPS proxy comparison, and
 [connections.csv](connections.csv) covers independent connections.
-`--check` validates the counts and compares the generated SVGs with the
+`--check` validates the counts, checks the later repeats separately and compares the generated SVGs with the
 published files byte for byte, without changing them.

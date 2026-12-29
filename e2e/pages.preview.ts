@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
+// Playwright captures the port assigned by the OS when the preview starts.
+test.use({
+  baseURL: async ({}, use) => {
+    await use(`http://127.0.0.1:${process.env.AAYO_PAGES_PORT}/aayo/`);
+  },
+});
+
 for (const width of [390, 1280]) {
   test(`public rider preview works under /aayo/ at ${width}px`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 800 });

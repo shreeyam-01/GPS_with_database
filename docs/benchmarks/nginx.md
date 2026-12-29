@@ -16,6 +16,10 @@ trackers and a [lighter test client](#sustained-rider-rates). We chose
 one nginx for its lower proxy memory and the CPU savings with larger
 fleets. The application binary stayed the same.
 
+The [29 December repeats](../performance.md#bun-toolchain-recheck) hit
+the client queue limit at 34,000 reads/s with both builds. The original
+measurements below describe the 27 December runs.
+
 The rider site serves HTTPS on 443. A second TLS listener on 8443 requires
 a fleet certificate. Only that listener can send hardware reports to the
 private JSON and gRPC ports. Aayo checks the individual device token and
@@ -121,7 +125,7 @@ in both pairs. The slowest reports varied in both directions.
 These are gateway tests. Measure file descriptors, actual cellular
 reconnects and position age before selecting a fleet size. A single
 service also means both sites share a failure and reload boundary. The
-[smoke check](../../tools/mtls-smoke.py) holds a GPS stream open through
+[smoke check](../../tools/mtls-smoke.ts) holds a GPS stream open through
 rider certificate rotation and rollback and requires a new receipt.
 
 ### Individual connections
@@ -161,7 +165,7 @@ The client received **80 bytes through nginx and 45 through Caddy** in
 each reuse window. These are encrypted bytes including connection control
 traffic, excluding packet headers. At one fix per ten seconds, the extra
 35 bytes cost 9.07 MB per device over 30 days of continuous reporting,
-or 0.056 Mbit/s for 2,000 reporting devices. The [link model](../../tools/benchmarks/bandwidth.py)
+or 0.056 Mbit/s for 2,000 reporting devices. The [link model](../../tools/benchmarks/bandwidth.ts)
 already budgets 116 bytes per reply.
 
 The difference is consistent with a 13-byte HTTP/2 window update in a
@@ -366,16 +370,17 @@ bun tools/benchmarks/fixed/run.ts go
 ## Repeat on loopback
 
 Build from a trusted checkout using the [prerequisites](../capacity.md#reproduce-the-experiment).
-Use nginx with HTTP/2 and gRPC support, OpenSSL and Python 3.11+.
-The gRPC smoke test needs `grpcio-tools`. Caddy is required only for the
+Use nginx with HTTP/2 and gRPC support and OpenSSL. The [independent gRPC
+test](../deployment.md#enable-grpc-for-trackers) also needs Python with
+`grpcio-tools`. Caddy is required only for the
 comparison runs that use it. Use one job at a time.
 
 ```sh
 bun run build:all
 bun run smoke:mtls --nginx-only
 bun run smoke:grpc --nginx-only
-python3 tools/benchmarks/run.py single --list
-AAYO_NGINX_POOL=64 python3 tools/benchmarks/run.py single --steps 3
+bun tools/benchmarks/run.ts single --list
+AAYO_NGINX_POOL=64 bun tools/benchmarks/run.ts single --steps 3
 ```
 
 Inspect the saved reports before increasing demand. The full `single`
@@ -396,8 +401,8 @@ before scaling up. Omit `--list` to run the series, using
 `AAYO_NGINX_POOL=64`. Only run a minute after the same short test passes.
 
 ```sh
-python3 tools/benchmarks/run.py fleet --list
-python3 tools/benchmarks/run.py dense --list
+bun tools/benchmarks/run.ts fleet --list
+bun tools/benchmarks/run.ts dense --list
 AAYO_NGINX_POOL=64 bun run capacity 20000 2000 https-grpc-preconnect-minute --nginx-only
 ```
 
@@ -407,11 +412,11 @@ maintained profile adds `-shared` before the optional `-minute` suffix.
 After the short steps pass, repeat the minute in fresh processes.
 
 ```sh
-python3 tools/benchmarks/run.py shared --list
-AAYO_NGINX_POOL=64 python3 tools/benchmarks/run.py shared --steps 3
-python3 tools/benchmarks/run.py sustained --list
+bun tools/benchmarks/run.ts shared --list
+AAYO_NGINX_POOL=64 bun tools/benchmarks/run.ts shared --steps 3
+bun tools/benchmarks/run.ts sustained --list
 # Only after the shared and dense ramps pass:
-AAYO_NGINX_POOL=64 python3 tools/benchmarks/run.py sustained
+AAYO_NGINX_POOL=64 bun tools/benchmarks/run.ts sustained
 ```
 
 `sustained` runs the short trial and both minutes for 170,000 / 300,

@@ -1,5 +1,6 @@
 import type { Network } from "@aayo/transit";
 import { asset, base, preview } from "../site";
+import { type Download, manifestFiles, type OfflineFile, savedDownload } from "./files";
 
 const record = preview ? "aayo-pages-v1" : "aayo-offline-v1";
 const prefix = `${record}-`;
@@ -7,14 +8,11 @@ const manifest = asset("/offline.json");
 const worker = asset("/offline-worker.js");
 const catalogue = preview ? asset("/network.json") : "/api/network";
 const entry = asset(preview ? "/app.html" : "/index.html");
-type File = { path: string; hash: string; bytes: number };
-type Download = {
-  cache: string;
-  version: string;
-  savedAt: number;
-  bytes: number;
-  paths: string[];
-};
+
+async function previousDownload() {
+  const result = await caches.match(manifest, { cacheName: record });
+  return savedDownload(await result?.json().catch(() => undefined), prefix, entry, catalogue);
+}
 
 export function supported() {
   try {
@@ -41,8 +39,7 @@ export async function inspect() {
     estimate?.quota && estimate.usage !== undefined
       ? Math.max(0, estimate.quota - estimate.usage)
       : undefined;
-  const result = await caches.match(manifest, { cacheName: record });
-  const saved: Download | undefined = await result?.json();
+  const saved = await previousDownload();
   const names = await caches.keys();
   const present = names.some((name) => name === record || name.startsWith(prefix));
   if (
@@ -85,7 +82,7 @@ export function currentBuild(paths: string[]) {
 
 export async function plan(network: Network, signal: AbortSignal) {
   const response = await read(manifest, signal);
-  const files: File[] = await response.json();
+  const files = manifestFiles(await response.json());
   const paths = files.map((file) => file.path);
   const asset = /^\/assets\/[\w-]+\.(css|js|woff2|json)$/;
   if (
@@ -109,7 +106,7 @@ export async function plan(network: Network, signal: AbortSignal) {
   return { files, bytes: files.reduce((total, file) => total + file.bytes, 0), version };
 }
 
-async function copy(cache: Cache, file: File, signal: AbortSignal) {
+async function copy(cache: Cache, file: OfflineFile, signal: AbortSignal) {
   const response = await read(file.path, signal);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.length !== file.bytes || (await sha256(bytes)) !== file.hash)
@@ -169,9 +166,7 @@ export function download(
 ) {
   return navigator.locks.request(record, { signal }, async () => {
     const { files, bytes, version } = await plan(network, signal);
-    const previous: Download | undefined = await (
-      await caches.match(manifest, { cacheName: record })
-    )?.json();
+    const previous = await previousDownload();
     await discardExcept(previous?.cache);
     const name = prefix + crypto.randomUUID();
     const cache = await caches.open(name);

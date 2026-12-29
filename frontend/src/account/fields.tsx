@@ -41,7 +41,9 @@ export function Password({
           type="button"
           className="grid size-11 place-items-center rounded-xl hover:text-accent"
           aria-label={
-            visible ? t("Hide password", "पासवर्ड लुकाउनुहोस्") : t("Show password", "पासवर्ड देखाउनुहोस्")
+            visible
+              ? t("Hide password", "पासवर्ड लुकाउनुहोस्")
+              : t("Show password", "पासवर्ड देखाउनुहोस्")
           }
           onClick={() => setVisible(!visible)}
         >
@@ -60,7 +62,8 @@ export function Password({
 const errors: Record<string, string> = {
   "Incorrect username or password.": "प्रयोगकर्ता नाम वा पासवर्ड मिलेन।",
   "Username unavailable.": "यो प्रयोगकर्ता नाम उपलब्ध छैन।",
-  "Too many attempts. Try again in a minute.": "धेरै पटक प्रयास भयो। एक मिनेटपछि फेरि प्रयास गर्नुहोस्।",
+  "Too many attempts. Try again in a minute.":
+    "धेरै पटक प्रयास भयो। एक मिनेटपछि फेरि प्रयास गर्नुहोस्।",
   "Sign in to continue.": "अगाडि बढ्न साइन इन गर्नुहोस्।",
   "The signed-in account changed. Refresh before saving.":
     "खाता फेरिएको छ। सुरक्षित गर्नुअघि पृष्ठ फेरि लोड गर्नुहोस्।",

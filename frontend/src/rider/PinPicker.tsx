@@ -174,7 +174,10 @@ export function PinPicker({ initial, end, close, pick }: Props) {
           </p>
           {!nearest.length && (
             <p className="pin-help">
-              {t("No stops within 5 km. Move the pin.", "५ किमिभित्र बिसौनी छैन। चिन्ह सार्नुहोस्।")}
+              {t(
+                "No stops within 5 km. Move the pin.",
+                "५ किमिभित्र बिसौनी छैन। चिन्ह सार्नुहोस्।",
+              )}
             </p>
           )}
           {nearest.map(({ stop }) => {

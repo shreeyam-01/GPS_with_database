@@ -2,11 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
 import { focusHeading, reveal } from "../focus";
+import { privateRequest } from "../private-api";
 import { useAccount } from "../rider/account";
 import { useLanguage } from "../rider/language";
 import { type Field, type Kind, useLabels } from "./labels";
 
-const queue = "/api/admin/contributions";
+const queue = "admin/contributions";
 type Status = "pending" | "reviewed";
 type Action = "review" | "dismiss";
 type Batch = {
@@ -18,20 +19,15 @@ type Batch = {
   next: number | null;
 };
 
-async function request(path: string, signal?: AbortSignal, body?: object) {
-  const timeout = AbortSignal.timeout(12_000);
-  const res = await fetch(queue + path, {
+async function request<T = unknown>(path: string, signal?: AbortSignal, body?: object) {
+  const res = await privateRequest(queue + path, {
     method: body ? "POST" : "GET",
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body && JSON.stringify(body),
-    cache: "no-store",
-    mode: "same-origin",
-    redirect: "error",
-    referrerPolicy: "origin",
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    signal,
   });
   if (!res.ok) throw new Error(String(res.status));
-  return res.json();
+  return res.json() as Promise<T>;
 }
 
 export function Review() {
@@ -46,7 +42,7 @@ export function Review() {
   const feedback = useRef<HTMLDivElement>(null);
   const query = useQuery<Batch>({
     queryKey: ["admin", "contributions", status, after],
-    queryFn: ({ signal }) => request(`?status=${status}&after=${after}`, signal),
+    queryFn: ({ signal }) => request<Batch>(`?status=${status}&after=${after}`, signal),
     retry: false,
     gcTime: 0,
     networkMode: "always",
@@ -130,7 +126,7 @@ export function Review() {
           {t("Refresh", "फेरि हेर्नुहोस्")}
         </button>
         {!pending && batch && batch.items.length > 0 && (
-          <a className="primary" href={`${queue}/export`} download>
+          <a className="primary" href={`/api/${queue}/export`} download>
             <Download />
             {t("Export all reviewed (JSON)", "जाँचिएका सबै डाउनलोड (JSON)")}
           </a>
@@ -171,7 +167,9 @@ export function Review() {
             )}
             {notice === "review" && <p>{t("Marked as reviewed.", "जाँचिएको सूचीमा राखियो।")}</p>}
             {notice === "dismiss" && <p>{t("Suggestion dismissed.", "सुझाव अस्वीकार गरियो।")}</p>}
-            {batch && !batch.items.length && <p>{t("No suggestions here.", "यहाँ कुनै सुझाव छैन।")}</p>}
+            {batch && !batch.items.length && (
+              <p>{t("No suggestions here.", "यहाँ कुनै सुझाव छैन।")}</p>
+            )}
           </>
         )}
       </div>

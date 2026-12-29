@@ -15,7 +15,7 @@ type Props = {
   cancel: () => void;
   renew: () => void;
   done: () => void;
-  refresh: () => void;
+  refresh: () => Promise<unknown>;
 };
 
 const clock = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kathmandu", timeStyle: "medium" });
@@ -58,7 +58,7 @@ export function Pairing({
   useEffect(() => {
     if (!waiting) return;
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") refresh();
+      if (document.visibilityState === "visible") void refresh();
     }, 3000);
     return () => clearInterval(timer);
   }, [refresh, waiting]);

@@ -78,27 +78,26 @@ function track(call: Stream, write: Write) {
   call.once("end", () => {
     if (!busy) finish();
   });
-  call.on("data", async (fix: Fix) => {
+  async function receive(fix: Fix) {
     if (ended) return;
     // Pause the readable side until the commit and the corresponding
     // response have completed. Never queue an unbounded chain of promises.
     call.pause();
     busy = true;
-    try {
-      device ??= fix.deviceId;
-      if (device !== fix.deviceId) throw new Problem(401, "One device per stream.");
-      const receipt = await report(write, auth, fix);
+    device ??= fix.deviceId;
+    if (device !== fix.deviceId) throw new Problem(401, "One device per stream.");
+    const receipt = await report(write, auth, fix);
+    if (ended) return;
+    call.write(receipt, (error?: Error | null) => {
       if (ended) return;
-      call.write(receipt, (error?: Error | null) => {
-        if (ended) return;
-        busy = false;
-        if (error || call.readableEnded) return finish(error ? failure(error) : undefined);
-        idle.refresh();
-        call.resume();
-      });
-    } catch (error) {
-      finish(failure(error));
-    }
+      busy = false;
+      if (error || call.readableEnded) return finish(error ? failure(error) : undefined);
+      idle.refresh();
+      call.resume();
+    });
+  }
+  call.on("data", (fix: Fix) => {
+    void receive(fix).catch((error) => finish(failure(error)));
   });
 }
 
@@ -110,12 +109,13 @@ export async function listen(port: number, write: Write) {
     "grpc.max_concurrent_streams": 256,
     "grpc.enable_channelz": 0,
   });
-  const single: handleUnaryCall<Fix, Receipt> = async (call, reply) => {
-    try {
-      reply(null, await report(write, credential(call.metadata), call.request));
-    } catch (error) {
-      reply(failure(error));
-    }
+  const single: handleUnaryCall<Fix, Receipt> = (call, reply) => {
+    // Credential parsing can fail before the writer returns a promise.
+    const receive = async () => report(write, credential(call.metadata), call.request);
+    void receive().then(
+      (receipt) => reply(null, receipt),
+      (error) => reply(failure(error)),
+    );
   };
   rpc.addService(service, {
     Report: single,

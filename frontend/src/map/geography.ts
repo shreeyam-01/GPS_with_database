@@ -55,7 +55,7 @@ function cells(lines: Point[][]) {
   return [...index.values()];
 }
 
-async function readLayer(url: string) {
+async function readLayer<T>(url: string) {
   // A road tile can identify the area being viewed. Keep account cookies and
   // the selected stop or trip URL off these public asset requests.
   const response = await fetch(import.meta.env.BASE_URL + url.slice(1), {
@@ -65,20 +65,20 @@ async function readLayer(url: string) {
     signal: AbortSignal.timeout(25_000),
   });
   if (!response.ok) throw new Error("Street map unavailable");
-  return response.json();
+  return response.json() as Promise<T>;
 }
 export async function loadRoads(url: string) {
-  return cells(decode(await readLayer(url)));
+  return cells(decode(await readLayer<number[][]>(url)));
 }
 export async function loadDetail() {
-  const { labels, tiles }: { labels: Label[]; tiles: Tile[] } = await readLayer(
+  const { labels, tiles } = await readLayer<{ labels: Label[]; tiles: Tile[] }>(
     __AAYO_MAPS__.streets,
   );
   return { tiles, labels: labels.map(label) };
 }
 
 export async function loadGeography() {
-  const base: Valley<number[]> & { tiles: Tile[] } = await readLayer(__AAYO_MAPS__.valley);
+  const base = await readLayer<Valley<number[]> & { tiles: Tile[] }>(__AAYO_MAPS__.valley);
   const { roads, parks, airport, water, rivers, labels } = valleyPaths(base, decode);
   return {
     tiles: base.tiles,

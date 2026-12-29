@@ -75,7 +75,10 @@ async function sample(browser, dir, snapshot) {
           const sync = performance.now() - start;
           await frames();
           const secondFrame = performance.now() - start;
-          const rows = Array.from(document.querySelectorAll("dialog .list-row"), (r) => r.dataset.item);
+          const rows = Array.from(
+            document.querySelectorAll("dialog .list-row"),
+            (r) => r.dataset.item,
+          );
           readings.push({ first: text.length === 1, sync, secondFrame, rows });
         }
       }
@@ -109,20 +112,28 @@ async function compare(browser, snapshot) {
   }
   for (const [build, readings] of Object.entries(samples)) {
     assert.equal(readings.length, 72);
-    console.log(JSON.stringify({
-      vehicles: snapshot.vehicles.length,
-      build,
-      firstKeyMs: median(readings.filter((r) => r.first).map((r) => r.sync)),
-      laterKeyMs: median(readings.filter((r) => !r.first).map((r) => r.sync)),
-      secondFrameMs: median(readings.map((r) => r.secondFrame)),
-    }));
+    console.log(
+      JSON.stringify({
+        vehicles: snapshot.vehicles.length,
+        build,
+        firstKeyMs: median(readings.filter((r) => r.first).map((r) => r.sync)),
+        laterKeyMs: median(readings.filter((r) => !r.first).map((r) => r.sync)),
+        secondFrameMs: median(readings.map((r) => r.secondFrame)),
+      }),
+    );
   }
 }
 
 const server = spawn("./dist/aayo", ["--demo"], {
   env: {
-    HOST: host, PORT: port, APP_ORIGIN: baseURL, DB_PATH: ":memory:", WEB_ROOT: after,
-    SIM_FLEET: "2000", SIM_GPS_PERCENT: "100", SIM_GAPS: "0",
+    HOST: host,
+    PORT: port,
+    APP_ORIGIN: baseURL,
+    DB_PATH: ":memory:",
+    WEB_ROOT: after,
+    SIM_FLEET: "2000",
+    SIM_GPS_PERCENT: "100",
+    SIM_GAPS: "0",
   },
   stdio: ["ignore", "pipe", "ignore"],
 });

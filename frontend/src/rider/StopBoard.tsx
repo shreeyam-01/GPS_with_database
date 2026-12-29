@@ -181,7 +181,9 @@ export function StopBoard({
         {moving ? (
           <button type="button" className="watch-unit" onClick={() => watch(moving.vehicle)}>
             <CirclePlay />
-            {moving.bus ? t("Watch a bus", "बस हेर्नुहोस्") : t("Watch a vehicle", "सवारी हेर्नुहोस्")}
+            {moving.bus
+              ? t("Watch a bus", "बस हेर्नुहोस्")
+              : t("Watch a vehicle", "सवारी हेर्नुहोस्")}
           </button>
         ) : (
           <span className={feed.unavailable || (!feed.loading && !groups.size) ? "warning" : ""}>
@@ -199,7 +201,11 @@ export function StopBoard({
         )}
       </div>
       {feed.loading ? (
-        <div className="skeleton" role="status" aria-label={t("Loading departures", "लोड हुँदैछ")} />
+        <div
+          className="skeleton"
+          role="status"
+          aria-label={t("Loading departures", "लोड हुँदैछ")}
+        />
       ) : groups.size > 0 ? (
         [...groups.entries()].map(([key, [a, next]]) => {
           const { route } = a.line;
@@ -269,14 +275,19 @@ export function StopBoard({
                 <strong>{name(end)}</strong>
                 <small>
                   {mode(route.mode)} ·{" "}
-                  {route.frequency ? frequency(route.frequency) : t("View stops", "बिसौनी हेर्नुहोस्")}
+                  {route.frequency
+                    ? frequency(route.frequency)
+                    : t("View stops", "बिसौनी हेर्नुहोस्")}
                 </small>
                 {inbound && (
                   <small className="inbound">
                     <span>{inbound.vehicle.name}</span> ·{" "}
                     {inbound.remaining <= BOARDING_RADIUS
                       ? t("Inbound · near this terminal", "अन्तिम बिसौनी नजिकै आइपुगेको")
-                      : t(`Inbound · arrives ${time(inbound.at)}`, `आइपुग्ने समय ${time(inbound.at)}`)}
+                      : t(
+                          `Inbound · arrives ${time(inbound.at)}`,
+                          `आइपुग्ने समय ${time(inbound.at)}`,
+                        )}
                     <span className="sr-only">
                       {" "}
                       · {t("Departure unconfirmed", "छुट्ने समय पक्का छैन")}

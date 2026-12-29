@@ -193,9 +193,11 @@ export function suggestionRoutes(
     const { vehicle, publicKey } = await jsonBody(c, acceptance);
     await verifyKey(publicKey);
     const result = db
-      .query(`UPDATE suggestion_boxes SET public_key=?
+      .query(
+        `UPDATE suggestion_boxes SET public_key=?
       WHERE id=? AND owner_id=? AND public_key IS NULL AND invited_at>?
-        AND vehicle_id=? AND EXISTS(SELECT 1 FROM vehicles WHERE id=vehicle_id AND name=? AND route_id=?)`)
+        AND vehicle_id=? AND EXISTS(SELECT 1 FROM vehicles WHERE id=vehicle_id AND name=? AND route_id=?)`,
+      )
       .run(
         JSON.stringify(publicKey),
         c.req.param("id"),
@@ -258,7 +260,7 @@ export function suggestionRoutes(
     if (!row?.publicKey) throw missing();
     return c.json({
       ...details(row),
-      publicKey: JSON.parse(row.publicKey),
+      publicKey: key.parse(JSON.parse(row.publicKey)),
     } satisfies SuggestionBox);
   });
   app.post("/api/suggestions/:id", async (c) => {

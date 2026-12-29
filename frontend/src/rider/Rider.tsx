@@ -520,7 +520,9 @@ function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNa
               state={{ fromRider: true }}
               className="profile-link"
               aria-label={
-                user ? `${user.username} · ${t("My account", "मेरो खाता")}` : t("Sign in", "साइन इन")
+                user
+                  ? `${user.username} · ${t("My account", "मेरो खाता")}`
+                  : t("Sign in", "साइन इन")
               }
               title={user?.username ?? t("Sign in", "साइन इन")}
             >
@@ -544,7 +546,10 @@ function RiderScreen({ tab, selection, go }: NonNullable<ReturnType<typeof useNa
             <span className="truncate" id="rider-search-label">
               {picking
                 ? from
-                  ? t(`Search destinations from ${name(from)}`, `${name(from)} बाट गन्तव्य खोज्नुहोस्`)
+                  ? t(
+                      `Search destinations from ${name(from)}`,
+                      `${name(from)} बाट गन्तव्य खोज्नुहोस्`,
+                    )
                   : t("Search starting stops", "सुरु बिसौनी खोज्नुहोस्")
                 : t("Search stops, routes or vehicles", "बिसौनी, मार्ग वा सवारी खोज्नुहोस्")}
             </span>

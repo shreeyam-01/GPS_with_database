@@ -7,7 +7,9 @@ const project = base !== "/";
 
 async function saved(path) {
   try {
-    const record = await caches.match(`${base}offline.json`, { cacheName: project ? "aayo-pages-v1" : "aayo-offline-v1" });
+    const record = await caches.match(`${base}offline.json`, {
+      cacheName: project ? "aayo-pages-v1" : "aayo-offline-v1",
+    });
     if (!record) return;
     const { cache } = await record.json();
     return await caches.match(path, { cacheName: cache });
@@ -30,8 +32,13 @@ async function fresh(request, fallback) {
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (request.method !== "GET" || request.headers.has("authorization") ||
-      request.headers.has("x-aayo-download") || request.headers.has("range")) return;
+  if (
+    request.method !== "GET" ||
+    request.headers.has("authorization") ||
+    request.headers.has("x-aayo-download") ||
+    request.headers.has("range")
+  )
+    return;
   const { origin, pathname, search } = new URL(request.url);
   if (origin !== self.location.origin || !pathname.startsWith(base)) return;
 
@@ -41,7 +48,11 @@ self.addEventListener("fetch", (event) => {
     if (project && pathname === `${base}app.html`) event.respondWith(fresh(request, pathname));
     else if (["/", "/routes", "/plan", "/saved", "/offline", "/fares"].includes(page))
       event.respondWith(fresh(request, "/index.html"));
-  } else if (!search && pathname === (project ? `${base}network.json` : "/api/network") && request.credentials === "omit") {
+  } else if (
+    !search &&
+    pathname === (project ? `${base}network.json` : "/api/network") &&
+    request.credentials === "omit"
+  ) {
     event.respondWith(fresh(request, pathname));
   } else if (!search && (pathname.startsWith(`${base}assets/`) || pathname === `${base}aayo.svg`)) {
     event.respondWith(saved(pathname).then((response) => response ?? fetch(request)));

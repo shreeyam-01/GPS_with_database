@@ -2635,9 +2635,9 @@
   /* Keep search in the corner so both zoom controls and all three layers
      fit even when a notice takes up the bottom of the screen. */
   .rider[data-sheet="normal"]:is(
-    [data-ride="true"],
-    :has(.service-notice, .vehicle-status, .vehicle-card .warning)
-  ) {
+      [data-ride="true"],
+      :has(.service-notice, .vehicle-status, .vehicle-card .warning)
+    ) {
     --sheet: clamp(120px, 100% - 172px, 190px);
     .search-frame {
       right: auto;

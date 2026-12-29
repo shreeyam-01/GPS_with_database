@@ -101,7 +101,7 @@ export function protectAdmin(
     "password",
     "account",
   ]) {
-    app.use(`/api/${path}`, async (c, next) => {
+    app.use(`/api/${path}`, async (c: Context, next) => {
       c.header("Cache-Control", "no-store");
       if (path === "admin/*" && required(c).user.role !== "admin")
         throw new Problem(403, "Operator access required.");

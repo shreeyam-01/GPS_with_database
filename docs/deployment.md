@@ -245,9 +245,9 @@ continues to accept both kinds of tokens over the usual HTTPS site.
    Plan for existing connections and any shared gateway credentials when
    changing trust. Do not switch to unauthenticated HTTP on a TLS error.
 
-**Local rehearsal:** with Python 3.11+, OpenSSL and the selected proxy on
+**Local rehearsal:** with Bun 1.5.0, OpenSSL 3 and the selected proxy on
 `PATH`, run `bun run build:all` and `bun run smoke:mtls --nginx-only`.
-Omit the flag for Caddy. The [test](../tools/mtls-smoke.py) uses disposable certificates,
+Omit the flag for Caddy. The [test](../tools/mtls-smoke.ts) uses disposable certificates,
 both proxy templates, a temporary database and the compiled worker. It
 binds only to loopback. No fleet certificates or DNS changes are needed.
 
@@ -284,17 +284,19 @@ Browsers, accounts, the operator portal and the rider feed need no change.
    reload the proxy and unset only `GPS_GRPC_PORT` before restarting Aayo.
    Keep `GPS_MTLS_PORT` enabled to retain certificate enforcement.
 
-For a local rehearsal, install `grpcio-tools` in an isolated Python
+For a local rehearsal, install `grpcio-tools==1.86.1` in an isolated Python
 environment with nginx (HTTP/2 and gRPC support) and OpenSSL on `PATH`.
 After the web, server and worker builds run `bun run smoke:grpc --nginx-only`.
 Omit the flag for Caddy. With `uv` the nginx command is:
 
 ```sh
-uv run --no-project --with grpcio-tools python tools/mtls-smoke.py --grpc --nginx-only
+uv run --no-project --with grpcio-tools==1.86.1 bun run smoke:grpc --nginx-only
 ```
 
 This includes the original HTTPS checks, a compiled gRPC sender and
-a generated Python client. It checks the server's replies, cross-protocol
+an [independent Python client](../tools/grpc-interop.py). It generates its
+own bindings from `telemetry.proto` so a shared mistake in the Bun worker
+and server cannot mask a wire-format error. It checks replies, cross-protocol
 retries and an active stream losing authorization when a phone takes over.
 On nginx alone, that same stream must also acknowledge a fresh fix after
 the rider certificate changes and rolls back.

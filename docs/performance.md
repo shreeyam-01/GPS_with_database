@@ -14,6 +14,8 @@ than returning riders.
 The [highest repeated local rate](benchmarks/nginx.md#sustained-rider-rates)
 was **34,000 rider reads/s plus 30 GPS reports/s** in four one-minute
 runs with a single nginx service and two with Caddy handling GPS.
+A [later comparison](#bun-toolchain-recheck) found missed reads at this
+rate on both builds.
 A different test saturated a 500 Mbit/s link at just **4,000 scheduled
 reads/s**. That test included a fleet edit
 and 80 new visitors per second downloading the site.
@@ -350,7 +352,7 @@ The first five seconds used **284.24 Mbit/s** for a full refresh and
 **Modeled targets for a host trial.** Allow for a full refresh after a
 restart, immediate Brotli, 2% new guests, HTTP/2 overhead, 5,000 additional
 bytes per arrival and a 6% packet allowance. Reserve 30% of the sustained
-link. The [model](../tools/benchmarks/bandwidth.py) uses mature traffic
+link. The [model](../tools/benchmarks/bandwidth.ts) uses mature traffic
 history. Its estimates differ from the short runs on fresh databases.
 
 | Link | Immutable bytes served elsewhere | Riders / GPS | Warm Mbit/s | Full refresh Mbit/s | Budget Mbit/s |
@@ -376,19 +378,62 @@ reconnects, disk sync latency, carrier conditions and actual cache hits on
 the [intended host](capacity.md#checks-on-the-intended-host) before increasing
 demand. No cloud host or CDN was provisioned for these tests.
 
+## Bun toolchain recheck
+
+**29 December 2026.** [All 35 runs](benchmarks/bun-tools.csv) include four
+failures. `ebe627f` is the previous release; `native` is the Bun tooling
+candidate measured before the last account and phone validation edits.
+Both used Bun 1.5.0 AOT and one nginx process with 64 rider connections,
+the same local database setup, moving GPS streams, a five-second warmup
+and the [same total resource limits](capacity.md#reproduce-the-experiment).
+The runs were sequential on a shared machine. They show variability;
+they do not isolate a speed change caused by the toolchain.
+
+Each build passed nine 20-second ramp steps. We raised both populations
+together through 10, 100 and 1,000. We also varied just the riders with
+300 GPS devices, then just the trackers with 1,000 riders. At 1,000 of
+each the candidate completed 4,000 polls and 2,000 reports per run. The
+joint ramp used 18.96% of one core on average and peaked at 162 MiB.
+
+| Riders / GPS | Duration | Group CPU, previous → candidate | Peak MiB, previous → candidate | Candidate GET / GPS p95, ms |
+| --- | ---: | ---: | ---: | ---: |
+| 20,000 / 2,000 | 20 s | 68.93% → 71.69% | 287 → 302 | 2.49 / 2.70 |
+| 120,000 / 300 | 20 s | 124.65% → 104.44% | 165 → 182 | 0.63 / 1.30 |
+| 40,000 / 2,000 | 20 s | 99.42% → 81.23% | 299 → 312 | 0.70 / 0.86 |
+| 40,000 / 2,000 | 60 s | 102.13% → 83.76% | 327 → 333 | 0.71 / 0.90 |
+| 40,000 / 2,000 | 60 s | 91.87% → 82.47% | 327 → 315 | 0.70 / 0.87 |
+
+Each full minute in the table completed 480,000 reads and 12,000 receipts.
+All 2,000 capture times matched SQLite. At **170,000 / 300**, three short
+runs delivered 680,000 reads apiece. The previous build also stopped
+10.503 s into a short run and 26.896 s into a minute. The candidate stopped
+40.961 s and 12.157 s into its minutes. Every stopped run hit 512 pending
+jobs and missed 21 slots, with zero HTTP errors and zero CPU throttles.
+The 100 ms dispatch deadline and queue limit stayed in force. Keep the
+[earlier six passing minutes](benchmarks/nginx.md#sustained-rider-rates)
+as historical evidence. Use [link budgets](#bandwidth-and-recovery)
+and fresh trials on the actual host for deployment.
+
+To repeat, use the first three steps of `single`, `shared` and `fleet`
+below with `AAYO_NGINX_POOL=64`. The paired rows use `single` step 5,
+`shared` step 5 and the last three commands in `sustained --list`. Run
+those three as a separate sequence if the preceding workload failed.
+Use the first three `sustained` commands for 170,000 / 300. Start each
+sequence with its 20-second control and stop at the first failed step.
+
 ## Repeat the measurements
 
 Check the published figures and vary the link assumptions using only
-Python 3.12+ and the standard library. These commands start no server:
+Bun 1.5.0. These commands start no server:
 
 ```sh
-python3 tools/benchmarks/charts.py --check
-python3 tools/benchmarks/bandwidth.py 18000 300 500 --hits 90
-python3 tools/benchmarks/run.py single --list
-python3 tools/benchmarks/run.py shared --list
-python3 tools/benchmarks/run.py fleet --list
-python3 tools/benchmarks/run.py dense --list
-python3 tools/benchmarks/run.py sustained --list
+bun tools/benchmarks/charts.ts --check
+bun tools/benchmarks/bandwidth.ts 18000 300 500 --hits 90
+bun tools/benchmarks/run.ts single --list
+bun tools/benchmarks/run.ts shared --list
+bun tools/benchmarks/run.ts fleet --list
+bun tools/benchmarks/run.ts dense --list
+bun tools/benchmarks/run.ts sustained --list
 ```
 
 For a new run, start in the repository root with Bun 1.5.0 and Node.js 24.
@@ -403,12 +448,12 @@ bun run build:all
 node tools/benchmarks/search.mjs
 bun run capacity:replay --refresh
 bun run capacity 10 0
-AAYO_NGINX_POOL=64 python3 tools/benchmarks/run.py single --steps 1
+AAYO_NGINX_POOL=64 bun tools/benchmarks/run.ts single --steps 1
 ```
 
 `10 0` measures an empty feed. The series starts at 10 riders and 10 GPS
 devices. Expect 10 initial fleets, then 40 reads and 20 receipts over 20
-seconds. Run one job at a time. The [driver](../tools/benchmarks/run.py)
+seconds. Run one job at a time. The [driver](../tools/benchmarks/run.ts)
 checks the resource limits, expected counts, latencies and final database.
 Inspect the logs and `passed.csv` under `.artifacts/benchmarks/` before
 proceeding. No command targets an existing server.
@@ -1132,7 +1177,7 @@ The smallest tiles (1 KiB or less) use identity encoding.
 Snapshot size changes with vehicle data. Fonts, icons and lazy-loaded screens
 are separate requests. The script, styles and notices were measured with
 additional `Accept-Encoding: gzip` requests to the compiled demo. The server
-uses Bun gzip level 4; [geography checks](geography.md#rebuild) use Python
+uses Bun gzip level 4; [geography checks](geography.md#rebuild) use Bun
 gzip level 9, so their byte counts differ.
 
 The [browser cache test](../e2e/map.spec.ts) opens the default view, zooms

@@ -96,7 +96,7 @@ and a certificate rotation procedure. Plain HTTP stays on loopback.
 **Reload test.** In-place replacement within the same second left the
 old certificate visible in the first local trial. After replacing the files
 with new inodes, one check switched back while both workers could still
-accept requests. The [smoke test](../../tools/mtls-smoke.py) now checks
+accept requests. The [smoke test](../../tools/mtls-smoke.ts) now checks
 the peer certificate on successive live GETs through a reload and a
 rollback. Both HTTPS JSON and gRPC runs passed with verified local
 certificates, an existing operator session, a separate GPS listener and
@@ -312,7 +312,7 @@ count-only option; it records no request details.
 ```sh
 AAYO_NGINX_POOL=96 bun run capacity 1000 300 https-grpc-preconnect --nginx
 AAYO_NGINX_POOL=64 bun run capacity 1000 300 https-grpc-preconnect --nginx
-AAYO_NGINX_POOL=64 python3 tools/benchmarks/run.py riders --steps 6
+AAYO_NGINX_POOL=64 bun tools/benchmarks/run.ts riders --steps 6
 # Only after the preceding rate passes, run this twice:
 AAYO_NGINX_POOL=64 bun run capacity 120000 300 https-grpc-preconnect-minute --nginx
 # After the smaller minutes pass, test 160,000 briefly first:
@@ -567,7 +567,7 @@ four-core, 8 GiB group. Test the bypass and cache at equal demand before
 trying name updates. The series leaves the heaviest bypass for last.
 
 ```sh
-python3 tools/benchmarks/run.py edge --list
+bun tools/benchmarks/run.ts edge --list
 bun run capacity 1000 300 https-edge-bypass 500 --nginx
 bun run capacity 1000 300 https-edge 500 --nginx
 bun run capacity 1000 300 https-rename-edge 500 --nginx
@@ -623,7 +623,7 @@ timeout, a second request can reach it. Check both counts and latency.
 ```sh
 # Only after the smaller cached trials and a full 20,000-rider cache pass:
 bun run capacity 1000 300 https-edge-25ms 500 --nginx
-python3 tools/benchmarks/run.py lock --list
+bun tools/benchmarks/run.ts lock --list
 ```
 
 ![Two default runs had worst hits of 500.94 and 499.84 ms. With a 25 ms timeout the slowest hits took 26.31 and 25.43 ms. All four trials fetched each immutable file once.](wait.svg)
@@ -661,7 +661,7 @@ refresh. Do not count on background compression during a restart.
 Measure cache misses, reconnections and [offline downloads](../capacity.md#saving-the-map-offline)
 at the same time. Keep live and private responses out of shared caches.
 
-The [calculator](../../tools/benchmarks/bandwidth.py) takes riders,
+The [calculator](../../tools/benchmarks/bandwidth.ts) takes riders,
 fleet size and link Mbit/s. `--guests` sets the percentage of polls by
 new visitors, `--hits` the percentage of immutable bytes served off
 the origin. `--promoted` models every response receiving the smaller
@@ -687,10 +687,10 @@ For 15,000 readers with 300 devices, a [warm asset cache](../deployment.md#cachi
 can make the difference. Check a cold release too.
 
 ```sh
-python3 tools/benchmarks/bandwidth.py 10000 300 500
-python3 tools/benchmarks/bandwidth.py 18000 300 500 --hits 90
-python3 tools/benchmarks/bandwidth.py 6000 2000 500 --hits 100
-python3 tools/benchmarks/bandwidth.py 6000 2000 1000 --guests 3
+bun tools/benchmarks/bandwidth.ts 10000 300 500
+bun tools/benchmarks/bandwidth.ts 18000 300 500 --hits 90
+bun tools/benchmarks/bandwidth.ts 6000 2000 500 --hits 100
+bun tools/benchmarks/bandwidth.ts 6000 2000 1000 --guests 3
 ```
 
 ## How to read the evidence
@@ -733,7 +733,7 @@ then work up from small runs. Each command prints one JSON record on
 success. Check the exit status, expected counts, SQLite audit, oldest
 position, CPU, memory and deadlines before increasing demand.
 
-The [series runner](../../tools/benchmarks/run.py) automates these checks.
+The [series runner](../../tools/benchmarks/run.ts) automates these checks.
 Use `--list` to inspect the commands first. Remove it to run each step
 sequentially until a guard fails. Add `--steps 1` to run just the first
 trial. The runner saves raw logs, JSON when
@@ -745,22 +745,22 @@ previous release. `optimized` groups the successive changes described
 above; use the trial labels to distinguish the experiments.
 
 ```sh
-python3 tools/benchmarks/run.py single --list
-python3 tools/benchmarks/run.py shared --list
-python3 tools/benchmarks/run.py fleet --list
-python3 tools/benchmarks/run.py dense --list
-python3 tools/benchmarks/run.py sustained --list
-python3 tools/benchmarks/run.py together --list
-python3 tools/benchmarks/run.py tls --list
-python3 tools/benchmarks/run.py gps --list
-python3 tools/benchmarks/run.py streams --list
-python3 tools/benchmarks/run.py riders --list
-python3 tools/benchmarks/run.py direct --list
-python3 tools/benchmarks/run.py edits --list
-python3 tools/benchmarks/run.py cache --list
-python3 tools/benchmarks/run.py edge --list
-python3 tools/benchmarks/run.py lock --list
-python3 tools/benchmarks/run.py minute --list
+bun tools/benchmarks/run.ts single --list
+bun tools/benchmarks/run.ts shared --list
+bun tools/benchmarks/run.ts fleet --list
+bun tools/benchmarks/run.ts dense --list
+bun tools/benchmarks/run.ts sustained --list
+bun tools/benchmarks/run.ts together --list
+bun tools/benchmarks/run.ts tls --list
+bun tools/benchmarks/run.ts gps --list
+bun tools/benchmarks/run.ts streams --list
+bun tools/benchmarks/run.ts riders --list
+bun tools/benchmarks/run.ts direct --list
+bun tools/benchmarks/run.ts edits --list
+bun tools/benchmarks/run.ts cache --list
+bun tools/benchmarks/run.ts edge --list
+bun tools/benchmarks/run.ts lock --list
+bun tools/benchmarks/run.ts minute --list
 node tools/benchmarks/search.mjs
 bun run capacity:replay --refresh
 bun run capacity:replay

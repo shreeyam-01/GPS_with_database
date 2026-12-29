@@ -10,7 +10,7 @@ import { useFormDialog } from "./useFormDialog";
 type Props = {
   vehicle: FleetVehicle;
   close: () => void;
-  refresh: () => void;
+  refresh: () => Promise<unknown>;
   onExpired: () => void;
 };
 type Response = { link: SuggestionManager | null };
@@ -76,8 +76,7 @@ export function SuggestionSetup({ vehicle, close, refresh, onExpired }: Props) {
       setReview(false);
       setOffice("");
       setUsername("");
-      await query.refetch();
-      refresh();
+      await Promise.all([query.refetch(), refresh()]);
     } catch (err) {
       if (err instanceof SessionExpired) return onExpired();
       setError((err as Error).message);

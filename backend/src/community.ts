@@ -48,8 +48,8 @@ type Row = {
 };
 const select = `SELECT id,submitted_at AS submittedAt,decided_at AS decidedAt,proposal
   FROM contributions`;
-function unpack({ proposal, ...row }: Row) {
-  return { ...row, proposal: JSON.parse(proposal) };
+function unpack({ proposal: stored, ...row }: Row) {
+  return { ...row, proposal: proposal.parse(JSON.parse(stored)) };
 }
 
 function prune(db: Database, now: number) {

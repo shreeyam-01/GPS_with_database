@@ -18,7 +18,7 @@ type Props = {
   onExpired: () => void;
   onConflict: () => void;
   saved: (message: string, created?: string) => void;
-  refresh: () => void;
+  refresh: () => Promise<unknown>;
 };
 
 export function Editor({

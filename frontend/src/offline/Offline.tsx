@@ -208,7 +208,10 @@ export default function Offline() {
             <>
               {!online && (
                 <p>
-                  {t("Connect to download or update.", "डाउनलोड वा अद्यावधिक गर्न इन्टरनेट जोड्नुहोस्।")}
+                  {t(
+                    "Connect to download or update.",
+                    "डाउनलोड वा अद्यावधिक गर्न इन्टरनेट जोड्नुहोस्।",
+                  )}
                 </p>
               )}
               {online && estimate.data !== undefined && (

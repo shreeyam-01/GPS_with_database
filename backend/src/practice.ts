@@ -95,10 +95,12 @@ export function assignments(store: FleetStore, seed: string) {
         recorded: number | null;
       },
       []
-    >(`SELECT d.id AS deviceId,v.route_id AS routeId,d.revision,d.token_hash AS hash,
+    >(
+      `SELECT d.id AS deviceId,v.route_id AS routeId,d.revision,d.token_hash AS hash,
     f.distance,f.direction,f.recorded_at AS recorded FROM devices d
     JOIN vehicles v ON v.id=d.vehicle_id LEFT JOIN fixes f ON f.device_id=d.id AND f.off_route=0
-    WHERE d.enabled=1 ORDER BY d.id`)
+    WHERE d.enabled=1 ORDER BY d.id`,
+    )
     .all();
   return rows.flatMap(({ deviceId, routeId, revision, hash, distance, direction, recorded }) => {
     const token = tokenFor(seed, deviceId);
@@ -220,10 +222,10 @@ export class PracticeWorker {
           });
       }
       const child = this.child;
-      child.stdin.write(
+      const written = child.stdin.write(
         `${JSON.stringify({ origin: this.origin, version: this.store.network.version, devices })}\n`,
       );
-      void Promise.resolve(child.stdin.flush()).catch(() => {
+      void Promise.all([written, child.stdin.flush()]).catch(() => {
         if (this.child === child) this.restart();
       });
     } catch {

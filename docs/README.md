@@ -58,6 +58,8 @@ Other useful commands:
 | `bun run dev` | Hot reload at [127.0.0.1:5173](http://127.0.0.1:5173/) with a watched demo API on port 3000. Stop any other demo first. `bun run dev --port 5174` changes the web port. Use a built site for offline downloads. |
 | `bun run build:pages` | Build the static simulation under `dist/pages/aayo/`. Test locally with `bun run test:pages` after installing Chromium. |
 | `bun run build:portable` | Embed the website in a single demo executable for the current platform. See [Windows packaging](windows.md#verify-or-rebuild). |
+| `bun run check` · `bun run format` | Check both TypeScript projects, lint with zero warnings and check formatting, or apply automatic fixes. [Bun configuration](../bunfig.toml) covers promises, accessibility and unsafe values in application code. |
+| `bun run check:aot` · `bun run check:data` | Check the three native entry points, or validate the bundled maps, catalogue and published figures offline. |
 | `bun run network:check` | Validate the active catalogue. `bun run network:export` prints the bundled pilot as JSON. |
 | `bun run verify` | Run the [Linux release checks](verification.md#run-the-release-checks), including a temporary live server, restart and restore. This does not publish a build. |
 
@@ -99,7 +101,7 @@ without rebuilding the rider app.
 | Save offline files | [Map assets](../frontend/map-assets.ts) → [manifest](../frontend/src/offline/manifest.ts) → [storage](../frontend/src/offline/storage.ts) and [service worker](../frontend/public/offline-worker.js) | [Offline journeys](../e2e/offline.spec.ts) |
 | Manage the fleet | [Dashboard](../frontend/src/admin) → [pairing](../backend/src/pairing.ts) → [phone sender](../frontend/src/tracker) or [practice worker](../backend/src/gps-worker.ts) | [Pairing](../e2e/pairing.spec.ts) · [practice](../e2e/practice.spec.ts) |
 | Build the public preview | [Static pages](../backend/src/pages.ts) → [browser simulation](../frontend/src/preview.worker.ts) | [Preview on phone and desktop](../e2e/pages.preview.ts) |
-| Measure capacity | [Trial series](../tools/benchmarks/run.py) → [load driver](../tools/benchmarks/capacity.ts) · [replay](../tools/benchmarks/replay.ts) · [chart generator](../tools/benchmarks/charts.py) | [One nginx service](benchmarks/nginx.md) · [Earlier trials](benchmarks/iterations.md) · [Recorded data](benchmarks/trials.csv) |
+| Measure capacity | [Trial series](../tools/benchmarks/run.ts) → [load driver](../tools/benchmarks/capacity.ts) · [replay](../tools/benchmarks/replay.ts) · [chart generator](../tools/benchmarks/charts.ts) | [One nginx service](benchmarks/nginx.md) · [Earlier trials](benchmarks/iterations.md) · [Recorded data](benchmarks/trials.csv) |
 
 For the older Flask layout, see [moving from the starter](architecture.md#moving-from-the-starter).
 For changes to the application or use beyond local evaluation, see

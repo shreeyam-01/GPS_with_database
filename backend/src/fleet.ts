@@ -195,11 +195,13 @@ export class FleetStore {
             shape: string;
           },
           []
-        >(`
+        >(
+          `
         SELECT d.id AS deviceId,v.route_id AS routeId,f.lon,f.lat,f.heading,f.speed,f.distance,
                f.off_route AS offRoute,f.shape_version AS shape FROM fixes f
         JOIN devices d ON d.id=f.device_id JOIN vehicles v ON d.vehicle_id=v.id
-        WHERE v.simulated=0`)
+        WHERE v.simulated=0`,
+        )
         .all();
       const update = db.query(
         "UPDATE fixes SET distance=?,direction=?,off_route=?,shape_version=? WHERE device_id=?",

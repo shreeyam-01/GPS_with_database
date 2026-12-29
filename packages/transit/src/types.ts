@@ -94,8 +94,17 @@ export function readRoster(value: unknown, version: string): Roster {
     !Array.isArray(value.vehicles)
   )
     throw new Error("Invalid roster or catalogue version.");
-  const vehicles = value.vehicles.map((v) => {
-    if (typeof v?.name !== "string" || typeof v.routeId !== "string" || typeof v.gps !== "boolean")
+  const vehicles = value.vehicles.map((v: unknown) => {
+    if (
+      !v ||
+      typeof v !== "object" ||
+      !("name" in v) ||
+      typeof v.name !== "string" ||
+      !("routeId" in v) ||
+      typeof v.routeId !== "string" ||
+      !("gps" in v) ||
+      typeof v.gps !== "boolean"
+    )
       throw new Error("Invalid roster entry.");
     return { name: v.name, routeId: v.routeId, gps: v.gps };
   });

@@ -87,7 +87,12 @@ export function Coverage({ filter, otherStop, pick, close }: Props) {
   const { t, ne, name, mode } = useLanguage();
   const [area, setArea] = useState<number | null>(null);
   const title = t("Route coverage", "मार्गको पहुँच");
-  const compass = [t("North", "उत्तर"), t("East", "पूर्व"), t("South", "दक्षिण"), t("West", "पश्चिम")];
+  const compass = [
+    t("North", "उत्तर"),
+    t("East", "पूर्व"),
+    t("South", "दक्षिण"),
+    t("West", "पश्चिम"),
+  ];
   const { lines, shape, stops, terminals, centre, direct } = useMemo(() => {
     const lines = [...index.lines.values()].filter(
       (line) => filter === "all" || line.route.mode === filter,

@@ -175,7 +175,9 @@ export function stagger(
   // Two ticks ensure the initial samples clear the device rate limit.
   let timer: ReturnType<typeof setInterval> | undefined;
   const start = setTimeout(() => {
-    timer = setInterval(tick, cadence / groups);
+    timer = setInterval(() => {
+      void tick().catch(() => console.warn("Could not schedule GPS reports."));
+    }, cadence / groups);
   }, cadence / groups);
   return {
     replace,

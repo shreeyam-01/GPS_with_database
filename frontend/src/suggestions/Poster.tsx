@@ -62,7 +62,9 @@ export default function Poster({ box }: { box: SuggestionBox }) {
         <div className="text-xl font-semibold">
           {office && <strong className="block">{office}</strong>}
           <span lang="ne" className="block">
-            {office ? "सुझाव यस कम्पनीको कार्यालयमा मात्र जान्छ।" : "सुझाव यस सवारीको चालकलाई मात्र जान्छ।"}
+            {office
+              ? "सुझाव यस कम्पनीको कार्यालयमा मात्र जान्छ।"
+              : "सुझाव यस सवारीको चालकलाई मात्र जान्छ।"}
           </span>
           {office
             ? "Only this company’s office receives your note."

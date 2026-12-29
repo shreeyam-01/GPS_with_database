@@ -122,7 +122,7 @@ export async function mountWeb(app: Hono, root: string) {
       if (hash && !Bun.SHA256.hash(bytes, "hex").startsWith(hash))
         throw new Error(`Incorrect compiled map content: ${path}`);
       if (/^assets\/(valley|streets)-/.test(path) && hash) {
-        const index = JSON.parse(new TextDecoder().decode(bytes));
+        const index = JSON.parse(new TextDecoder().decode(bytes)) as { tiles: { url: string }[] };
         for (const tile of index.tiles) tiles.add(tile.url);
       }
       if (path === "walking.json") {

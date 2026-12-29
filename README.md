@@ -111,6 +111,11 @@ respectively. With the same load generator and Caddy on GPS, two more
 minutes passed at 34,000 reads/s. In [separate tests](docs/benchmarks/nginx.md#individual-connections),
 10,000 riders and 300 trackers each had their own TLS connection.
 
+**[29 December repeat](docs/performance.md#bun-toolchain-recheck):** Both
+builds completed two minutes each at 8,000 reads/s with 2,000 trackers.
+At 34,000 reads/s, both filled the test client’s queue and missed reads.
+Treat that rate as a historical local result when sizing a host.
+
 **Why bandwidth matters:** On a simulated 500 Mbit/s link, a fleet edit
 with 15,000 riders and 300 trackers used 456 Mbit/s in the first five
 seconds. [Caching seven static files](docs/benchmarks/iterations.md#an-empty-nginx-cache)
@@ -119,7 +124,7 @@ change brought it to 102 Mbit/s. Real cache hit rates still need measuring.
 
 **[Performance report](docs/performance.md)** · [28 charts](docs/benchmarks/README.md) ·
 [One nginx service](docs/benchmarks/nginx.md) ·
-[49 new trials](docs/benchmarks/single-proxy.csv) · [115 earlier trials](docs/benchmarks/trials.csv) ·
+[35 repeats](docs/benchmarks/bun-tools.csv) · [49 proxy trials](docs/benchmarks/single-proxy.csv) · [115 earlier trials](docs/benchmarks/trials.csv) ·
 [500 Mbit/s and 1 Gbit/s estimates](docs/performance.md#bandwidth-and-recovery)
 
 ## Code and checks
@@ -132,9 +137,12 @@ change brought it to 102 Mbit/s. Real cache hit rates still need measuring.
 | [tools](tools) · [benchmarks](tools/benchmarks) · [e2e](e2e) | Data checks, recovery drills, performance tests and Playwright journeys |
 | [deploy](deploy) · [docs](docs/README.md) | Service configuration, setup guides, design decisions and measurements |
 
-After installation, `bun run check` and `bun run test:unit` run the quick
-checks. On Linux with Python 3.12+, `bun run verify` also builds both sites
-and the GPS worker, checks the charts and rehearses a backup and restore.
+`bun run check` runs Bun’s type checker, linter and formatter. Use
+`bun run test:unit` for the quick tests. On Linux, `bun run verify` also
+checks AOT compilation, validates the maps and charts, builds both sites
+and the GPS worker, and rehearses a backup and restore. These checks use
+Bun 1.5.0 and Node.js 24. Python is only needed to [regenerate the map
+and routes](docs/geography.md#rebuild) or test a [separate gRPC client](docs/deployment.md#enable-grpc-for-trackers).
 See the [release checklist](docs/verification.md#run-the-release-checks) for
 browser and Windows tests and the [code guide](docs/README.md#find-the-code)
 for entry points.

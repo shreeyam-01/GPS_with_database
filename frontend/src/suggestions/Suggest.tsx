@@ -37,7 +37,7 @@ export default function Suggest({ vehicle, box, poster, source }: Props) {
       });
       if (response.status === 404) return null;
       if (!response.ok) throw new Error("Could not check recipient.");
-      const current: SuggestionBox = await response.json();
+      const current = (await response.json()) as SuggestionBox;
       return current.id === box && current.vehicle.id === vehicle ? current : null;
     },
     networkMode: "always",
@@ -59,7 +59,10 @@ export default function Suggest({ vehicle, box, poster, source }: Props) {
           {query.isError ? (
             <>
               <p role="alert">
-                {t("Check your connection and try again.", "इन्टरनेट जाँचेर फेरि प्रयास गर्नुहोस्।")}
+                {t(
+                  "Check your connection and try again.",
+                  "इन्टरनेट जाँचेर फेरि प्रयास गर्नुहोस्।",
+                )}
               </p>
               <button type="button" className="primary" onClick={() => void query.refetch()}>
                 {t("Try again", "फेरि प्रयास गर्नुहोस्")}
@@ -74,7 +77,9 @@ export default function Suggest({ vehicle, box, poster, source }: Props) {
             </p>
           )}
           <BackAction className="account-link" back={back ?? "/"}>
-            {back ? t("Back to vehicle", "सवारीमा फर्कनुहोस्") : t("Open the map", "नक्सा खोल्नुहोस्")}
+            {back
+              ? t("Back to vehicle", "सवारीमा फर्कनुहोस्")
+              : t("Open the map", "नक्सा खोल्नुहोस्")}
           </BackAction>
         </section>
       </Page>
@@ -199,7 +204,10 @@ function Write({ box, back }: { box: SuggestionBox; back: Back }) {
           <Vehicle link={box} />
           {network.demo && (
             <p className="text-sm font-medium text-amber-900">
-              {t("Demo only. Use a test message.", "डेमो मात्र। परीक्षणका लागि मात्र सुझाव लेख्नुहोस्।")}
+              {t(
+                "Demo only. Use a test message.",
+                "डेमो मात्र। परीक्षणका लागि मात्र सुझाव लेख्नुहोस्।",
+              )}
             </p>
           )}
           <div>

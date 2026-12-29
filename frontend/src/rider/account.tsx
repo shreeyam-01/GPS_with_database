@@ -1,7 +1,8 @@
-import type { Preferences, Session } from "@aayo/transit";
+import type { Account, Preferences, Session } from "@aayo/transit";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useOnline } from "../online";
+import { privateRequest, readResult } from "../private-api";
 import { sessionQuery } from "../queries";
 import {
   applyEdit,
@@ -16,43 +17,38 @@ const saveKey = ["preferences"];
 const fallback = "Check your connection and try again.";
 type Change = Edit & { username: string };
 
-function send(path: string, init: RequestInit) {
-  return fetch(`/api/${path}`, {
-    cache: "no-store",
-    credentials: "same-origin",
-    ...init,
-    signal: init.signal
-      ? AbortSignal.any([init.signal, AbortSignal.timeout(12_000)])
-      : AbortSignal.timeout(12_000),
-  });
-}
-async function read<T>(path: string, init: RequestInit): Promise<T> {
-  const result = await send(path, init);
-  const body = await result.json().catch(() => null);
-  if (!result.ok || !body) throw new Error(body?.message || fallback);
-  return body;
-}
-
-export function accountRequest<T>(path: string, method: "POST" | "PUT" | "DELETE", body?: object) {
-  return read<T>(path, {
+export async function accountRequest<T>(
+  path: string,
+  method: "POST" | "PUT" | "DELETE",
+  body?: object,
+) {
+  const result = await privateRequest(path, {
     method,
     headers: { "Content-Type": "application/json" },
     body: body && JSON.stringify(body),
   });
+  return readResult<T>(result, fallback);
 }
 
 async function putPreferences(username: string, preferences: Preferences, revision: string) {
   const header = "X-Aayo-Preference-Revision";
-  const response = await send("preferences", {
+  const response = await privateRequest("preferences", {
     method: "PUT",
     headers: { "Content-Type": "application/json", "X-Aayo-User": username, [header]: revision },
     body: JSON.stringify(preferences),
   });
-  const body = await response.json().catch(() => null);
-  if (response.status === 409 && body?.current) return { current: body.current };
+  if (response.status === 409) {
+    const conflict = (await response.json().catch(() => null)) as {
+      current?: Account;
+      message?: unknown;
+    } | null;
+    if (conflict?.current) return { current: conflict.current };
+    throw new Error(typeof conflict?.message === "string" ? conflict.message : fallback);
+  }
+  const preferencesSaved = await readResult<Preferences>(response, fallback);
   const preferenceRevision = response.headers.get(header);
-  if (!response.ok || !body || !preferenceRevision) throw new Error(body?.message || fallback);
-  return { preferences: body, preferenceRevision };
+  if (!preferenceRevision) throw new Error(fallback);
+  return { preferences: preferencesSaved, preferenceRevision };
 }
 
 const guideKey = "aayo:guide-language";

@@ -178,7 +178,7 @@ and `--receivers` also encode each mature compact fleet and delta at
 Brotli quality 11, verify the decoded bytes and report job submission
 and completion times (`*EnqueueUs` and `*Us`). These are isolated timings.
 The Node 24 command tests bilingual ranking separately from browser layout.
-To repeat a complete series, start with `python3 tools/benchmarks/run.py together --list`.
+To repeat a complete series, start with `bun tools/benchmarks/run.ts together --list`.
 The [series runner](benchmarks/iterations.md#how-to-read-the-evidence)
 can check the counts and limits after each step and keep a local CSV.
 
@@ -240,8 +240,8 @@ bun run capacity 10 10 https-grpc-preconnect --nginx-only
 bun run capacity 100 100 https-grpc-preconnect --nginx-only
 bun run capacity 1000 1000 https-grpc-preconnect --nginx-only
 bun run capacity 1000 300 https-mtls --nginx-only
-python3 tools/benchmarks/run.py single --list
-AAYO_NGINX_POOL=64 python3 tools/benchmarks/run.py single --steps 3
+bun tools/benchmarks/run.ts single --list
+AAYO_NGINX_POOL=64 bun tools/benchmarks/run.ts single --steps 3
 ```
 
 To count rider connections, prefix an nginx trial with `AAYO_NGINX_POOL=96`
@@ -258,7 +258,7 @@ For [high-rate rider tests](benchmarks/nginx.md#sustained-rider-rates),
 also reuse request headers per snapshot and share the earliest four-second
 timeout across GETs started within 1 ms. This changes only the load
 generator. Polls still use their own cursor and download a separate
-response. Start at `AAYO_NGINX_POOL=64 python3 tools/benchmarks/run.py shared --steps 1`.
+response. Start at `AAYO_NGINX_POOL=64 bun tools/benchmarks/run.ts shared --steps 1`.
 
 The [asset cache comparison](benchmarks/iterations.md#an-empty-nginx-cache)
 requires `--nginx` and a link limit. It starts a second local nginx process
@@ -986,7 +986,7 @@ on every accepted POST.
 Use the [two-site deployment](deployment.md#mutual-tls-for-gps-hardware)
 and start with `bun run smoke:mtls`. The compiled worker first verified
 delivery through Caddy to the live server. For the timing comparison use
-the same [temporary sites and certificates](../tools/mtls-smoke.py) with a
+the same [temporary sites and certificates](../tools/mtls-smoke.ts) with a
 Python 3.14.4 client instead of the worker. The server, Caddy and client
 shared the usual four CPU equivalents, 8 GiB and zero swap. Caddy used
 `GOMAXPROCS=2`. Allow 8,192 file descriptors per process.
@@ -1044,7 +1044,7 @@ and an independent token per device. The original HTTPS endpoint stays
 available on the same GPS site. A [second trial](#flow-control-on-a-dedicated-tracker)
 reduced the stream to **142 bytes** by changing the client.
 
-To compare the three choices, start the [mTLS fixture](../tools/mtls-smoke.py)
+To compare the three choices, start the [mTLS fixture](../tools/mtls-smoke.ts)
 with `staging(True)` in a private temporary directory. Use the compiled
 server, Caddy 2.11.9, a Python supervisor and a Go 1.27.4 client in
 **one** four-CPU, 8 GiB group. Set `GOMAXPROCS=2` for Caddy and the client.
@@ -1243,7 +1243,7 @@ failure, restore service or establish a new connection.
 
 #### How to repeat the comparison
 
-1. Use the [temporary mTLS sites](../tools/mtls-smoke.py) and the
+1. Use the [temporary mTLS sites](../tools/mtls-smoke.ts) and the
    [Go settings above](#flow-control-on-a-dedicated-tracker). Run one
    process per client configuration, all sharing the four-CPU, 8 GiB
    group with the relay and server. Use a different token and one
@@ -2066,7 +2066,7 @@ The [updated calculator](benchmarks/iterations.md#budget-for-a-restart)
 uses the same formula and the latest guest page sample (494,623 bytes,
 471,930 immutable). At 10,000 riders and 300 GPS devices it estimates
 228.22 Mbit/s warm and 328.15 Mbit/s during a full refresh. To vary
-arrivals, use `python3 tools/benchmarks/bandwidth.py 10000 300 500 --guests 2`.
+arrivals, use `bun tools/benchmarks/bandwidth.ts 10000 300 500 --guests 2`.
 
 ### Allow for a full refresh
 

@@ -148,10 +148,10 @@ describe("operator access", () => {
   });
 
   test("requires a secure deployment configuration and separate demo state", async () => {
-    expect(settings({}, false)).rejects.toThrow("ADMIN_PASSWORD");
-    expect(settings({ HOST: "0.0.0.0" }, true)).rejects.toThrow("local only");
-    expect(settings({ HOST: "0.0.0.0" }, false)).rejects.toThrow("HTTPS");
-    expect(settings({ SIM_FLEET: "2.5" }, true)).rejects.toThrow("SIM_FLEET");
+    await expect(settings({}, false)).rejects.toThrow("ADMIN_PASSWORD");
+    await expect(settings({ HOST: "0.0.0.0" }, true)).rejects.toThrow("local only");
+    await expect(settings({ HOST: "0.0.0.0" }, false)).rejects.toThrow("HTTPS");
+    await expect(settings({ SIM_FLEET: "2.5" }, true)).rejects.toThrow("SIM_FLEET");
     const demo = await settings({}, true);
     const { login, admin, request } = fixture(":memory:", demo);
     expect(await (await request("/api/session")).json()).toEqual({
@@ -284,9 +284,8 @@ describe("foreground sender pairing", () => {
     expect((await request(claim, "POST", { code: "123" })).status).toBe(422);
     tick(500);
     expect((await report(key)).status).toBe(202);
-    const claims = await Promise.all(
-      [1, 2].map(() => request(claim, "POST", { code }, { Cookie: "" })),
-    );
+    const claimOnce = () => Promise.resolve(request(claim, "POST", { code }, { Cookie: "" }));
+    const claims = await Promise.all([claimOnce(), claimOnce()]);
     expect(claims.map((r) => r.status).sort()).toEqual([200, 401]);
     const result = claims.find((r) => r.ok);
     expect(result?.headers.get("Cache-Control")).toBe("no-store");

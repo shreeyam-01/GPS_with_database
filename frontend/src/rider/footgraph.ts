@@ -78,7 +78,7 @@ export function footpath(tiles: number[][], from: Point, to: Point): Footpath | 
     let id = 0,
       x = 0,
       y = 0;
-    for (let i = 0; i < tile.length; ) {
+    for (let i = 0; i < tile.length;) {
       const n = tile[i++];
       if (!Number.isSafeInteger(n) || n < 2 || i + 3 * n > tile.length)
         throw new Error("Invalid walking tile");
