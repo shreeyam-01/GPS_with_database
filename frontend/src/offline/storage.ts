@@ -55,7 +55,7 @@ export async function inspect() {
 }
 
 async function read(path: string, signal: AbortSignal) {
-  const response = await fetch(path, {
+  const request = {
     mode: "same-origin",
     credentials: "omit",
     referrerPolicy: "no-referrer",
@@ -63,7 +63,20 @@ async function read(path: string, signal: AbortSignal) {
     redirect: "error",
     headers: { "X-Aayo-Download": "1" },
     signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]),
-  });
+  } satisfies RequestInit;
+  let response = await fetch(path, request);
+  // A single unavailable tile would otherwise discard the entire download.
+  // Retry only that GET, within its original deadline and with the same privacy settings.
+  if (
+    [502, 503, 504].includes(response.status) &&
+    !response.headers.has("Retry-After") &&
+    !response.headers.has("X-Aayo-Offline")
+  ) {
+    await response.body?.cancel();
+    await new Promise<void>((resolve) => setTimeout(resolve, 500));
+    request.signal.throwIfAborted();
+    response = await fetch(path, request);
+  }
   if (response.status !== 200 || response.headers.has("X-Aayo-Offline"))
     throw new Error("Download failed");
   return response;

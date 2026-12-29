@@ -52,6 +52,9 @@ site settings alone. An already open page may still show its in-memory data.
   In the [pilot download test](capacity.md#saving-the-map-offline), about
   2.8 MB transferred over HTTPS for 8.2 MB of saved files. The size depends
   on the routes and build.
+- If a file returns HTTP 502, 503 or 504 without `Retry-After`, Aayo waits
+  half a second and retries that file once within the same 25-second limit.
+  A checksum mismatch stops the download immediately.
 - A cancelled, interrupted or failed update leaves the previous complete copy
   selected. If the site changed during the download, reload online and retry.
   If space runs out, free storage first. Browsers can evict site data; private

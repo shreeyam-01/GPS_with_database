@@ -194,6 +194,47 @@ test("a fresh offline tab can plan, reload, use location and zoom into downloade
   }
 });
 
+test("a temporary tile outage gets one retry, unless the host asks us to wait", async ({
+  page,
+}) => {
+  await page.goto("/offline");
+  const download = button(page, "Download routes and map");
+  const status = page.getByRole("status");
+  const manifest = await page.request.get("/offline.json");
+  const files = (await manifest.json()) as { path: string }[];
+  const tile = files.find(({ path }) => path.startsWith("/assets/walk-"));
+  if (!tile) throw new Error("Missing walking tile");
+
+  for (const [error, expected] of [
+    [{ status: 404 }, 1],
+    [{ status: 503, headers: { "Retry-After": "60" } }, 1],
+    [{ status: 503 }, 2],
+  ] as const) {
+    let requests = 0;
+    await page.route(tile.path, (route) => {
+      requests++;
+      return route.fulfill(error);
+    });
+    await download.click();
+    await expect(status).toContainText("Download failed");
+    expect(requests).toBe(expected);
+    expect(await keys(page)).toEqual([]);
+    await page.unroute(tile.path);
+  }
+
+  const attempts: string[] = [];
+  await page.context().addCookies([{ url: page.url(), name: "example", value: "present" }]);
+  await page.route(tile.path, async (route) => {
+    const headers = await route.request().allHeaders();
+    expect(headers.cookie || headers.referer || headers.authorization).toBeUndefined();
+    attempts.push(headers["x-aayo-download"]);
+    return attempts.length === 1 ? route.fulfill({ status: 503 }) : route.continue();
+  });
+  await download.click();
+  await expect(status).toContainText("Ready offline", { timeout: 15000 });
+  expect(attempts).toEqual(["1", "1"]);
+});
+
 test("a damaged update leaves the last complete copy usable; replacement and removal are explicit", async ({
   page,
 }) => {

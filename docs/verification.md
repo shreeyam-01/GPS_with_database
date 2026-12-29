@@ -92,6 +92,13 @@ passed in Chromium, phone emulation, Firefox and WebKit. After closing
 the local static server and relaunching each browser with its saved
 profile offline, both README journeys reopened with the map and fares.
 
+A walking tile on the public site briefly returned HTTP 503. A
+[browser test](../e2e/offline.spec.ts) now makes one tile unavailable
+and checks that a single retry can finish the download without sending
+cookies, authorization or a referrer. A persistent 503, a 404 or a
+`Retry-After` response leaves no partial package. An upgrade rehearsal
+also kept the last complete map usable when a tile stayed unavailable.
+
 ## One proxy for both sites · 27 December 2026
 
 The [nginx comparison](benchmarks/nginx.md) uses the application from
